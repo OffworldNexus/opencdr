@@ -5,7 +5,9 @@ import OpenCDR.Audit
 # Kernel-evaluated non-vacuity witnesses (no `sorry`, no theorem with `sorry` used)
 
 Evaluated by the Lean kernel against the **spec**, so the spec can be neither trivially true nor
-trivially false. An accept-all verifier fails T1 and a reject-all verifier fails T2.
+trivially false. An accept-all verifier fails T1 and a reject-all verifier fails T2. The cases
+run under `Profile.v1` (pages and alpha twin included), which enables colour spaces 1 and 2 at
+8 bit and no 16-bit row; only the `withRec2020` cases add the row (4, `.d16`) in a test profile.
 
 `Cases.fixture` is a small hand-written test table (ASCII, a few Latin-1, Arabic, Devanagari
 letters, two combining marks and one emoji base). It is **not** `Tables.v1`: it only exercises the
@@ -97,10 +99,17 @@ example : xRun (fun _ => true) deep [FSI, 0x61, LRI, 0x62, PDI, PDI, LRM] = deep
 
 /-! ## Streams -/
 
-def still (width height layout : Nat) (rows : List (List UInt8)) : Doc :=
-  ⟨[], [⟨width, height, layout, 1, 1, 0, [⟨0, rows⟩]⟩]⟩
+def still (width height layout : Nat) (rows : List (List UInt8)) (cs : Nat := 1) : Doc :=
+  ⟨[], [⟨width, height, layout, cs, 1, 0, [⟨0, rows⟩]⟩]⟩
 
-def params (layout : Nat) : Params := ⟨16, 16, 1, layout, false, .none, 256⟩
+/-- sRGB, no animation, no metadata, one page, no alpha twin, 16 × 16 and 256 pixels at most. -/
+def params (layout : Nat) : Params := ⟨16, 16, 1, layout, false, .none, false, false, 256⟩
+
+/-- An `ImageHeader` written field by field, independently of `headerFrame`: width, height,
+layout, frame count, meta count, page count (colour space 1 sRGB and loop count 0, as every
+`still` here). -/
+def hdr (w h l fc mc pc : Nat) : Frame :=
+  frame TAG_HEADER (u32 w ++ u32 h ++ u16 l ++ u16 1 ++ u32 fc ++ u32 0 ++ u32 mc ++ u32 pc)
 
 def gray8 : Doc := still 1 1 3 [[0x7F]]
 def rgba8 : Doc := still 2 1 2 [[1, 2, 3, 4, 5, 6, 7, 8]]
@@ -117,8 +126,8 @@ example : safeIRb P (params 6) (serialise rgba16) = true := by decide
 /-- The wire bytes of the minimal gray8 stream, frame by frame (for reviewers and other hosts). -/
 example : serialise gray8 =
     [[0x01, 0, 0, 0, 0x08, 0, 0, 0, 0x4F, 0x43, 0x49, 0x52, 0x01, 0, 0x01, 0],
-     [0x01, 0x01, 0, 0, 0x18, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 3, 0, 1, 0, 1, 0, 0, 0,
-      0, 0, 0, 0, 0, 0, 0, 0],
+     [0x01, 0x01, 0, 0, 0x1C, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 3, 0, 1, 0, 1, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
      [0x03, 0x01, 0, 0, 0x04, 0, 0, 0, 0, 0, 0, 0],
      [0x04, 0x01, 0, 0, 0x01, 0, 0, 0, 0x7F],
      [0x02, 0, 0, 0, 0, 0, 0, 0]] := by decide
@@ -159,8 +168,9 @@ example : safeIRb P (params 9) (serialise (still 1 1 9 [[0]])) = false := by dec
 example : safeIRb P { params 3 with colorSpace := 2 } (serialise gray8) = false := by decide
 -- Hostile u32 values (2³¹ and 2³² − 1) in the header: refused, never wrapped.
 example : safeIRb P (params 3) (serialise (still (2 ^ 31) 1 3 [[0]])) = false := by decide
-example : safeIRb P (params 3) (g.set 1 (frame TAG_HEADER (u32 1 ++ u32 1 ++ u16 3 ++ u16 1
-    ++ u32 (2 ^ 32 - 1) ++ u32 0 ++ u32 0))) = false := by decide
+example : g.getD 1 [] = hdr 1 1 3 1 0 1 := by decide
+example : safeIRb P (params 3) (g.set 1 (hdr 1 1 3 (2 ^ 32 - 1) 0 1)) = false := by decide
+example : safeIRb P (params 3) (g.set 1 (hdr 1 1 3 1 0 (2 ^ 32 - 1))) = false := by decide
 -- Animation without opt-in; a still with a delay.
 example : safeIRb P (params 3) (serialise ⟨[], [⟨1, 1, 3, 1, 2, 0,
     [⟨100, [[0]]⟩, ⟨100, [[0]]⟩]⟩]⟩) = false := by decide
@@ -174,7 +184,7 @@ example : safeIRb P { params 3 with animation := true } (serialise ⟨[], [⟨1,
 -- A control frame longer than `CONTROL_WINDOW` (a header padded to 4,104 bytes).
 set_option maxRecDepth 20000 in
 example : safeIRb P (params 3)
-    (g.set 1 (frame TAG_HEADER (body (g.getD 1 []) ++ List.replicate 4072 0))) = false := by decide
+    (g.set 1 (frame TAG_HEADER (body (g.getD 1 []) ++ List.replicate 4068 0))) = false := by decide
 -- Metadata: accepted when opted in; refused without opt-in, out of order, repeated, unreduced,
 -- out of range, impossible date, bad text.
 def make : MetaEntry := ⟨1, .text (utf8EncodeAll [0x43, 0x61, 0x6D])⟩
@@ -192,12 +202,106 @@ example : safeIRb P pk (serialise (withMeta [⟨1, .text (utf8EncodeAll [0x202E,
 example : safeIRb P pk (serialise (withMeta [⟨1, .text []⟩])) = false := by decide
 example : safeIRb P pk (serialise (withMeta [⟨15, .count 1⟩])) = false := by decide
 
--- Two pages: the page slot of v1 admits one. A profile admitting more reads each page, with the
--- metadata after the first page header only; every page must use the policy's layout.
-example : safeIRb P (params 3) (serialise ⟨[], gray8.pages ++ gray8.pages⟩) = false := by decide
-def manyPages : Profile := { P with pagesOk := fun _ => true }
-example : safeIRb manyPages pk (serialise ⟨[make], gray8.pages ++ gray8.pages⟩) = true := by decide
-example : safeIRb manyPages pk (serialise ⟨[make], gray8.pages ++ rgba8.pages⟩) = false := by decide
+/-! ## Pages, alpha twin and colour-space rows (ADR-0002 decisions 1-3 and 8, amended by #128) -/
+
+/-- Every `ImageHeader` body is 28 bytes, whatever its fields hold. -/
+example (pg : Page) (m n : Nat) : (body (headerFrame pg m n)).length = 28 := by
+  simp [body, headerFrame, frame, u32, u16, le, FRAME_HEADER]
+
+def pagesOn : Params := { params 3 with pages := true }
+def two : Doc := ⟨[], gray8.pages ++ gray8.pages⟩
+/-- `Begin`, header 1, `FrameStart`, `Rows`, header 2, `FrameStart`, `Rows`, `End`. -/
+def tw : List Frame := serialise two
+
+-- Two pages under `Profile.v1`: accepted with the pages flag (metadata after the first header
+-- only), refused without it; `Meta` after a later header refused.
+example : SafeIR P pagesOn tw := ⟨two, by decide, rfl⟩
+example : safeIRb P pagesOn tw = true := by decide
+example : safeIRb P (params 3) tw = false := by decide
+example : safeIRb P { pk with pages := true } (serialise ⟨[make], two.pages⟩) = true := by decide
+example : safeIRb P { pk with pages := true } (tw.take 5 ++ [metaFrame make] ++ tw.drop 5) = false :=
+  by decide
+-- `page_count` is declared in the first header and is 0 in later ones; `meta_count` too.
+example : tw.getD 1 [] = hdr 1 1 3 1 0 2 ∧ tw.getD 4 [] = hdr 1 1 3 1 0 0 := by decide
+-- First header: `page_count` 0, 1 (two pages present) or 3.
+example : safeIRb P pagesOn (tw.set 1 (hdr 1 1 3 1 0 0)) = false := by decide
+example : safeIRb P pagesOn (tw.set 1 (hdr 1 1 3 1 0 1)) = false := by decide
+example : safeIRb P pagesOn (tw.set 1 (hdr 1 1 3 1 0 3)) = false := by decide
+-- First header: `meta_count` other than the `Meta` frames present (1 for 2; 1 for none).
+def gm : List Frame := serialise (withMeta [make, iso])
+example : gm.getD 1 [] = hdr 1 1 3 1 2 1 := by decide
+example : safeIRb P pk (gm.set 1 (hdr 1 1 3 1 1 1)) = false := by decide
+example : safeIRb P pk (g.set 1 (hdr 1 1 3 1 1 1)) = false := by decide
+-- Later header: `page_count` or `meta_count` non-zero.
+example : safeIRb P pagesOn (tw.set 4 (hdr 1 1 3 1 0 2)) = false := by decide
+example : safeIRb P pagesOn (tw.set 4 (hdr 1 1 3 1 0 1)) = false := by decide
+example : safeIRb P { pk with pages := true } (tw.set 4 (hdr 1 1 3 1 1 0)) = false := by decide
+-- No page at all; the page slot is `1 ≤ page_count < 2³²`.
+example : safeIRb P pagesOn (serialise ⟨[], []⟩) = false := by decide
+example : (P.pagesOk 0, P.pagesOk 1, P.pagesOk (2 ^ 32 - 1), P.pagesOk (2 ^ 32))
+    = (false, true, true, false) := by decide
+-- A later page changing layout (GRAY8 then RGBA8) under the pages flag.
+example : safeIRb P pagesOn (serialise ⟨[], gray8.pages ++ rgba8.pages⟩) = false := by decide
+-- Two pages of different widths: each page's band length is derived from its own width.
+def narrow : Doc := still 1 2 3 [[1, 2]]
+def wide : Doc := still 3 2 3 [[1, 2, 3, 4, 5, 6]]
+example : safeIRb P pagesOn (serialise ⟨[], narrow.pages ++ wide.pages⟩) = true := by decide
+example : safeIRb P pagesOn (serialise ⟨[], wide.pages ++ narrow.pages⟩) = true := by decide
+example : safeIRb P pagesOn (serialise ⟨[], narrow.pages ++ (still 3 2 3 [[1, 2]]).pages⟩) = false :=
+  by decide
+example : safeIRb P pagesOn (serialise ⟨[], (still 1 2 3 [[1, 2, 3, 4, 5, 6]]).pages ++ wide.pages⟩)
+    = false := by decide
+
+def rgb8 : Doc := still 1 1 1 [[1, 2, 3]]
+def rgb16 : Doc := still 1 1 5 [[1, 2, 3, 4, 5, 6]]
+def twin (layout : Nat) : Params := { params layout with alphaTwin := true }
+
+/-- `flags`: bit 3 pages, bit 4 alpha twin, bits 8-15 layout (here 1 + 2·1 + 8 + 16 + 256·5). -/
+example : ({ twin 5 with animation := true, metaMode := .keep, pages := true } : Params).flags
+    = 0x051B := by decide
+
+-- Alpha twin: with bit 4, RGB8 params accept RGB8 and RGBA8 (1 → 2), RGB16 params accept RGB16
+-- and RGBA16 (5 → 6); without bit 4 the twin is refused.
+example : SafeIR P (twin 1) (serialise rgba8) := ⟨rgba8, by decide, rfl⟩
+example : safeIRb P (twin 1) (serialise rgb8) = true := by decide
+example : safeIRb P (twin 1) (serialise rgba8) = true := by decide
+example : safeIRb P (twin 5) (serialise rgb16) = true := by decide
+example : safeIRb P (twin 5) (serialise rgba16) = true := by decide
+example : safeIRb P (params 1) (serialise rgba8) = false := by decide
+example : safeIRb P (params 5) (serialise rgba16) = false := by decide
+-- The twin is `code + 1` only: RGB8 twin params refuse GRAY8 (3) and RGB16 (5).
+example : safeIRb P (twin 1) (serialise gray8) = false := by decide
+example : safeIRb P (twin 1) (serialise rgb16) = false := by decide
+-- Bit 4 with a layout other than RGB makes the params invalid, so nothing is accepted.
+example : (List.range 10).filter (fun l => (twin l).ok P) = [1, 5] := by decide
+example : (List.range 10).filter (fun l => (params l).ok P) = [1, 2, 3, 4, 5, 6, 7, 8] := by decide
+-- Layout 6 (RGBA16) when the params say 3 (GRAY8).
+example : safeIRb P (params 3) (serialise rgba16) = false := by decide
+-- One layout per document: under bit 4, pages may all be the twin, never a mix.
+def twinPages : Params := { twin 1 with pages := true }
+example : safeIRb P twinPages (serialise ⟨[], rgba8.pages ++ rgba8.pages⟩) = true := by decide
+example : safeIRb P twinPages (serialise ⟨[], rgb8.pages ++ rgb8.pages⟩) = true := by decide
+example : safeIRb P twinPages (serialise ⟨[], rgb8.pages ++ rgba8.pages⟩) = false := by decide
+example : safeIRb P twinPages (serialise ⟨[], rgba8.pages ++ rgb8.pages⟩) = false := by decide
+
+-- Colour spaces: v1 enables 1 and 2 only; the reserved codes 3-8 are refused even with a 16-bit
+-- layout, and a page's colour space must be the params'.
+example : (List.range 16).filter (fun cs => ({ params 5 with colorSpace := cs } : Params).ok P)
+    = [1, 2] := by decide
+example : safeIRb P { params 5 with colorSpace := 2 } (serialise (still 1 1 5 [[1, 2, 3, 4, 5, 6]] 2))
+    = true := by decide
+example : safeIRb P { params 5 with colorSpace := 4 } (serialise (still 1 1 5 [[1, 2, 3, 4, 5, 6]] 4))
+    = false := by decide
+example : safeIRb P { params 3 with colorSpace := 3 } (serialise (still 1 1 3 [[0x7F]] 3)) = false :=
+  by decide
+-- A test profile enabling a 16-bit row (4, Rec.2020) pairs it with 16-bit layouts only.
+def withRec2020 : Profile := { P with colorSpaces := P.colorSpaces ++ [(4, .d16)] }
+example : safeIRb withRec2020 { params 5 with colorSpace := 4 }
+    (serialise (still 1 1 5 [[1, 2, 3, 4, 5, 6]] 4)) = true := by decide
+example : safeIRb withRec2020 { params 1 with colorSpace := 4 }
+    (serialise (still 1 1 1 [[1, 2, 3]] 4)) = false := by decide
+example : (List.range 10).filter (fun l => ({ params l with colorSpace := 4 } : Params).ok withRec2020)
+    = [5, 6, 7, 8] := by decide
 
 /-! ## The obligations are not trivially met -/
 

@@ -71,22 +71,51 @@ structure Profile where
   /-- `ImageHeader.layout` wire code ↦ layout. -/
   layouts : List (Nat × Layout)
   layoutsFit : ∀ r ∈ layouts, FitsBand r.2 := by decide
-  /-- `color_space` wire codes (the generated `ColorSpace` table). -/
-  colorSpaces : List Nat
-  /-- Which page counts this version can express (the page slot). -/
+  /-- The enabled rows of the generated `ColorSpace` table: `color_space` wire code ↦ the minimum
+  sample depth a layout needs to carry it. -/
+  colorSpaces : List (Nat × Depth)
+  /-- Which `page_count` values this version can express (the page slot). -/
   pagesOk : Nat → Bool
   /-- The Unicode tables of the text predicate. -/
   text : Tables
 
-/-- IR v1. Layout codes 1 and 2 are ADR-0002's RGB8 and RGBA8; codes 3-8 are the #125/#128 layout set,
-**provisional until the #125/#128 amendment fixes the wire codes**. One page per stream until the
-same amendment defines the page wire slot. -/
+/-- The `Layout` table of IR v1 (ADR-0002 decision 2; wire codes final). -/
+def layoutsV1 : List (Nat × Layout) :=
+  [(1, ⟨.rgb, .d8⟩), (2, ⟨.rgba, .d8⟩), (3, ⟨.gray, .d8⟩), (4, ⟨.grayAlpha, .d8⟩),
+   (5, ⟨.rgb, .d16⟩), (6, ⟨.rgba, .d16⟩), (7, ⟨.gray, .d16⟩), (8, ⟨.grayAlpha, .d16⟩)]
+
+/-- The enabled `ColorSpace` rows of IR v1 (ADR-0002 decision 3): 1 sRGB and 2 Display P3, both
+from 8 bits. Codes 3-8 are **reserved, not enabled**, so v1 refuses them like any unknown code
+(minimum depth in brackets): 3 Adobe RGB (1998) (8), 4 Rec.2020 SDR (16), 5 Rec.2100 PQ (16),
+6 Rec.2100 HLG (16), 7 linear sRGB (16), 8 linear Rec.2020 (16). Enabling one is a row here, an
+ADR and a new IR version. -/
+def colorSpacesV1 : List (Nat × Depth) := [(1, .d8), (2, .d8)]
+
+/-- IR v1 (ADR-0002 as amended by #128): eight layouts, two enabled colour spaces, and from 1 to
+2³² − 1 pages (`page_count` is a `u32`; `> 1` needs the pages flag, checked by `docOk`). -/
 def Profile.v1 (T : Tables) : Profile where
-  layouts := [(1, ⟨.rgb, .d8⟩), (2, ⟨.rgba, .d8⟩), (3, ⟨.gray, .d8⟩), (4, ⟨.grayAlpha, .d8⟩),
-              (5, ⟨.rgb, .d16⟩), (6, ⟨.rgba, .d16⟩), (7, ⟨.gray, .d16⟩), (8, ⟨.grayAlpha, .d16⟩)]
-  colorSpaces := [1, 2]
-  pagesOk := (· == 1)
+  layouts := layoutsV1
+  colorSpaces := colorSpacesV1
+  pagesOk n := 1 ≤ n && n < 2 ^ 32
   text := T
+
+/-- `code` has an alpha twin: it is an RGB layout and `code + 1` is RGBA at the same depth. In v1
+exactly codes 1 (RGB8 ↦ RGBA8) and 5 (RGB16 ↦ RGBA16); see the kernel check below. -/
+def alphaTwinIn (layouts : List (Nat × Layout)) (code : Nat) : Bool :=
+  match layouts.lookup code, layouts.lookup (code + 1) with
+  | some l, some t => l.channels == .rgb && t == ⟨.rgba, l.depth⟩
+  | _, _ => false
+
+def Profile.hasAlphaTwin (P : Profile) : Nat → Bool := alphaTwinIn P.layouts
+
+/-- Kernel-checked: of the 256 codes flags bits 8-15 can carry, v1 gives a twin to 1 and 5 only. -/
+example : (List.range 256).filter (alphaTwinIn layoutsV1) = [1, 5] := by decide
+
+/-- The colour-space row `cs` is enabled and the layout `code` is deep enough to carry it. -/
+def Profile.colorFits (P : Profile) (cs code : Nat) : Bool :=
+  match P.colorSpaces.lookup cs, P.layouts.lookup code with
+  | some minDepth, some l => minDepth.bytes ≤ l.depth.bytes
+  | _, _ => false
 
 /-! ## Verifier parameters (the 24-byte `VerifierParams`, typed) -/
 
@@ -106,20 +135,28 @@ structure Params where
   layout : Nat
   animation : Bool
   metaMode : MetaMode
-  /-- Per picture: `width × height ≤ maxPixels` (no total over frames or pages, #125/#128). -/
+  /-- More than one page permitted (policy `pages = "all"` and a multi-page target). -/
+  pages : Bool
+  /-- `channels = "auto"`: the layout's alpha twin (code + 1) is accepted too. -/
+  alphaTwin : Bool
+  /-- Per page: `width × height ≤ maxPixels` (no total over frames or pages, #125/#128). -/
   maxPixels : Nat
   deriving DecidableEq, Repr
 
 def Params.ok (P : Profile) (p : Params) : Bool :=
-  p.maxWidth ≤ MAX_SIDE && p.maxHeight ≤ MAX_SIDE && P.colorSpaces.contains p.colorSpace
-    && (P.layouts.lookup p.layout).isSome && p.maxPixels < 2 ^ 64
+  p.maxWidth ≤ MAX_SIDE && p.maxHeight ≤ MAX_SIDE && p.maxPixels < 2 ^ 64
+    -- a layout of the table, an enabled colour-space row, and a depth that meets the row's
+    && P.colorFits p.colorSpace p.layout
+    -- the twin flag only on a layout that has one (v1: 1 RGB8, 5 RGB16)
+    && (!p.alphaTwin || P.hasAlphaTwin p.layout)
     -- the codes must fit their wire fields (`layout` in flags bits 8-15, `color_space` a u16)
     && p.layout < 256 && p.colorSpace < 2 ^ 16
 
-/-- `flags u16`: bit 0 animation, bits 1-2 metadata mode, bits 8-15 layout code (the layout bits
-are provisional until the #125/#128 amendment fixes them). -/
+/-- `flags u16`: bit 0 animation, bits 1-2 metadata mode, bit 3 pages permitted, bit 4 alpha twin
+accepted, bits 5-7 zero, bits 8-15 the layout code (ADR-0002 decision 8). -/
 def Params.flags (p : Params) : Nat :=
-  (if p.animation then 1 else 0) + 2 * p.metaMode.code + 256 * p.layout
+  (if p.animation then 1 else 0) + 2 * p.metaMode.code + 8 * (if p.pages then 1 else 0)
+    + 16 * (if p.alphaTwin then 1 else 0) + 256 * p.layout
 
 /-- The 24 bytes the host writes into the verifier's window. -/
 def Params.bytes (p : Params) : List UInt8 :=
@@ -190,24 +227,27 @@ def MetaValue.bytes : MetaValue → List UInt8
 def beginFrame : Frame := frame TAG_BEGIN (MAGIC ++ u16 IR_VERSION ++ u16 KIND_IMAGE)
 def endFrame : Frame := frame TAG_END []
 
-def headerFrame (pg : Page) (metaCount : Nat) : Frame :=
+/-- The 28-byte `ImageHeader` body. The document's counts (`meta_count`, `page_count`) are not page
+fields: `serialise` writes them from the document in the first header and `0` in every later one. -/
+def headerFrame (pg : Page) (metaCount pageCount : Nat) : Frame :=
   frame TAG_HEADER (u32 pg.width ++ u32 pg.height ++ u16 pg.layout ++ u16 pg.colorSpace
-    ++ u32 pg.frameCount ++ u32 pg.loopCount ++ u32 metaCount)
+    ++ u32 pg.frameCount ++ u32 pg.loopCount ++ u32 metaCount ++ u32 pageCount)
 
 def metaFrame (e : MetaEntry) : Frame := frame TAG_META (u16 e.field ++ e.value.bytes)
 
 def animFrames (f : AnimFrame) : List Frame :=
   frame TAG_FRAMESTART (u32 f.delayMs) :: f.bands.map (frame TAG_ROWS)
 
-def pageFrames (pg : Page) (metaCount : Nat) (metas : List Frame) : List Frame :=
-  headerFrame pg metaCount :: metas ++ (pg.frames.map animFrames).flatten
+def pageFrames (pg : Page) (metaCount pageCount : Nat) (metas : List Frame) : List Frame :=
+  headerFrame pg metaCount pageCount :: metas ++ (pg.frames.map animFrames).flatten
 
-/-- `Begin`, then each page (its header; after the first header, the metadata), then `End`. -/
+/-- `Begin`, then each page (its header; after the first header, the metadata), then `End`. The
+first header declares `meta_count` and `page_count`; later headers write `0` for both. -/
 def serialise (d : Doc) : List Frame :=
   beginFrame :: (match d.pages with
     | [] => []
-    | pg :: rest => pageFrames pg d.metadata.length (d.metadata.map metaFrame)
-        ++ (rest.map fun q => pageFrames q 0 []).flatten) ++ [endFrame]
+    | pg :: rest => pageFrames pg d.metadata.length d.pages.length (d.metadata.map metaFrame)
+        ++ (rest.map fun q => pageFrames q 0 0 []).flatten) ++ [endFrame]
 
 /-! ## Validity of a document -/
 
@@ -248,11 +288,15 @@ def animFrameOk (still : Bool) (width height : Nat) (l : Layout) (f : AnimFrame)
   (if still then f.delayMs == 0 else f.delayMs ≤ MAX_DELAY_MS)
     && f.bands.map List.length == bandLengths width height l
 
+/-- The page's layout is the policy's, or its alpha twin when the params accept it. -/
+def layoutAdmitted (p : Params) (code : Nat) : Bool :=
+  code == p.layout || (p.alphaTwin && code == p.layout + 1)
+
 def pageOk (P : Profile) (p : Params) (pg : Page) : Bool :=
   match P.layouts.lookup pg.layout with
   | none => false
   | some l =>
-    pg.layout == p.layout && pg.colorSpace == p.colorSpace
+    layoutAdmitted p pg.layout && pg.colorSpace == p.colorSpace
       && 1 ≤ pg.width && pg.width ≤ p.maxWidth && 1 ≤ pg.height && pg.height ≤ p.maxHeight
       && pg.width * pg.height ≤ p.maxPixels
       && 1 ≤ pg.frameCount && pg.frameCount < 2 ^ 32 && (pg.frameCount == 1 || p.animation)
@@ -260,9 +304,14 @@ def pageOk (P : Profile) (p : Params) (pg : Page) : Bool :=
       && pg.frames.length == pg.frameCount
       && pg.frames.all (animFrameOk (pg.frameCount == 1) pg.width pg.height l)
 
+/-- One layout per document: every page repeats the first page's (owner decision Q9). -/
+def oneLayout : List Page → Bool
+  | [] => true
+  | pg :: rest => rest.all (·.layout == pg.layout)
+
 def docOk (P : Profile) (p : Params) (d : Doc) : Bool :=
-  p.ok P && !d.pages.isEmpty && P.pagesOk d.pages.length && metaOk P p d.metadata
-    && d.pages.all (pageOk P p)
+  p.ok P && !d.pages.isEmpty && P.pagesOk d.pages.length && (d.pages.length == 1 || p.pages)
+    && metaOk P p d.metadata && d.pages.all (pageOk P p) && oneLayout d.pages
 
 /-! ## The acceptance predicate -/
 
@@ -306,7 +355,9 @@ def parseAnims : Nat → List Frame → List AnimFrame × List Frame
       (⟨field (body f) 0 4, rows.map body⟩ :: more, out)
     else ([], f :: rest)
 
-/-- Pages until `End`; metadata only after the first header. -/
+/-- Pages until `End`; metadata only after the first header. Of the 28-byte header body it reads the
+page fields (offsets 0-19); `meta_count` (offset 20) and `page_count` (offset 24) are left to
+`serialise`, which writes them from the document, so `safeIRb` checks them byte for byte. -/
 def parsePages : Nat → Bool → List Frame → Option (List MetaEntry × List Page)
   | 0, _, _ => none
   | _, _, [] => none

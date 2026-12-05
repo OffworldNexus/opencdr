@@ -34,6 +34,8 @@ Mapping of ADR-0002's properties:
 
 Stream-level totals (frames, pages, IR and output bytes, time) are bounded by the host's byte caps and fuel, never by a verifier theorem.
 
+*Note (#146):* the spec counts in mathematical `Nat` (it is never compiled), but #87's verifier must keep its page, frame, row and metadata counters in `UInt32`/`UInt64` state words, never a `Nat`: declared counts reach 2³² − 1, and a wasm32 `Nat` above 2³¹ − 1 is a bignum, whose runtime path traps (decision 4).
+
 **4. No Lean `Prop` for bounded work.** A budget-style statement is satisfied by a verifier that ignores its budget (`review-sec`, `review-arch`), and Lean's semantics observes neither work nor allocation. Three mechanical controls replace it:
 
 - **The verifier-subset audit.** It refuses `unsafe`, `partial`, `opaque`, well-founded recursion, any 16/32/64-bit→`Nat` road, the spec's byte readers, `native_decide`, and any primitive outside a reviewed allow list of Lean's own libraries. It does not bound loop nesting; the measured fuel does.
