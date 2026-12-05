@@ -20,7 +20,7 @@ flowchart LR
   pol -.-> enc
 ```
 
-The **host** (Rust, Python or Node) owns the VMs. It checks the input's kind against `allow`, sets each VM's `max_memory` and `max_fuel` before instantiation, and carries IR frames across. Exactly one VM runs at a time: the decoder's `write` returns only after the encoder has consumed that frame, so the first failure is deterministic (lockstep, ADR-0001). The host returns `Disarmed(output)` or `Rejected(code, key, limit)` and never interprets the document.
+The **host** (Rust, Python or Node) owns the VMs. It checks the input's kind against `allow`, sets each VM's `max_memory` and `max_fuel` before instantiation, and carries IR frames across. Exactly one VM runs at a time: the decoder's `write` returns only after the encoder has consumed that frame, so the first failure is deterministic (lockstep, ADR-0001). The host returns `Disarmed(output, alternative)`, naming the policy alternative it applied, or one `Rejected(code, key, limit)` per alternative tried; it never interprets the document.
 
 ## 2. Trust zones
 
@@ -45,11 +45,13 @@ The frame set is closed: `Begin`, `ImageHeader`, `Meta`, `FrameStart`, `Rows`, `
 
 The layout (channels × depth × colour space) comes from a closed table generated in `opencdr-ir`. Gray, gray-alpha and 16-bit layouts change that table, hence a new `ir_version` and an ADR (ADR-0002 §8).
 
-> **Owner answers recorded on #125.** ADR-0002, ADR-0003 and `docs/design/images-ir.md` are amended by #128; until then the ADRs state IR v1 as 8-bit RGB/RGBA, first page only, and `max_pixels` summed over frames. This file states the owner's answers: channels (`gray`, `gray-alpha`, `rgb`, `rgba`; default `auto`), `color_space` (sRGB default), `bit_depth` (8 default, or 16), `pages` (`single`, the first page and default, or `all`, each page with its own size), `background` (a colour; its values are defined in #128), animation opt-in with no `max_frames` and no animation-wide pixel budget, and `max_pixels` bounding the pixels of each output frame.
+> **Owner answers recorded on #125.** ADR-0002, ADR-0003 and `docs/design/images-ir.md` are amended by #128; until then the ADRs state IR v1 as 8-bit RGB/RGBA, `max_pixels` summed over frames, and ADR-0002 §4 says "a multi-page TIFF decodes its first page only, documented (pending Q5)". This file states the owner's answers: channels (`gray`, `gray-alpha`, `rgb`, `rgba`; default `auto`), `color_space` (sRGB default), `bit_depth` (8 default, or 16), `pages` (`reject`, the default, or `all`, each page fitted separately into a multi-page TIFF), `background` (a colour; its values are defined in #128), animation opt-in with no `max_frames` and no animation-wide pixel budget, an ordered list of alternatives whose matched one the result names, and `max_pixels` bounding the pixels of each output frame (a still's single frame included).
 
 Nested content (embedded PDF images and fonts) is specified when M2 starts (ADR-0002 §9); each nested stream runs its own decoder, verifier and encoder pass, so no nested bytes reach an encoder.
 
-Before any frame reaches the encoder, the verifier checks the declared layout against the policy's request. At `ImageHeader` it also bounds `frame_count` by `max_ir_bytes`; this is the amended rule replacing `frame_count × W × H <= max_pixels` (pending #128). Encoders never pre-size memory from a declared count. The layout fixes `C`, bytes per pixel; at 16 bits a full-width row can exceed the 262_144-byte band, so the amendment caps width per layout to keep one row within a band (#128).
+**Policy alternatives (pending #128).** A policy is an ordered list of alternatives; a list of one is a single policy. The host core tries them in order and applies the first that accepts the input as it is (kind, pages, animation, constraints, output format); fitting counts as accepting and is reported. `Disarmed` names the applied alternative (index and name). If none accepts, the result is one `Rejected` with a reason per alternative. Selection is host and policy logic outside the verifier: the verifier receives only the matched alternative's parameters.
+
+Before any frame reaches the encoder, the verifier checks the declared layout against the policy's request. At `ImageHeader` it also bounds `frame_count` by `max_ir_bytes`; this is the amended rule replacing `frame_count × W × H <= max_pixels` (pending #128). Encoders never pre-size memory from a declared count. The layout fixes `C`, bytes per pixel; at 16 bits a full-width row can exceed the 262_144-byte band, so the amendment caps width per layout to keep one row within a band (#128). The `frame_count` bound and the 16-bit width cap are additions beyond the per-page frames, settled in #128.
 
 ## 5. Resources
 
@@ -76,9 +78,9 @@ Default: nothing survives. EXIF orientation is always applied to the pixels. Opt
 ## 7. Formats
 
 - **Images (M1):** PNG, JPEG, GIF, WebP, BMP and baseline TIFF, one decoder module per format. libjpeg-turbo and libwebp are C, compiled to WASM under the same licence and zero-capability rules as any guest.
-- **Output:** lossy WebP by default, lossless WebP or PNG on request. Lossy WebP is a whole-picture encoder; the default is the encoder that passes its ADR-0002 §7 gates, otherwise a fallback. A fallback changes the output bytes, so `Disarmed.encoder` names whichever encoder ran.
-- **Pages (pending #128):** `single` (first page, default) or `all`. Per-page dimensions and multi-page TIFF are IR and encoder changes: `ImageHeader` carries one W × H and ADR-0002 §6 lists TIFF as later, so both need an ADR and a new `ir_version`. Multi-page output also needs the encoder trust gate before it ships; any other format returns `output-not-available` naming `pages`.
-- **Animation:** opt-in (`animation = "keep"`), with no frame-count cap and no animation-wide pixel budget; it is bounded by fuel, `max_ir_bytes`, `max_output_bytes` and `max_memory` per VM. Each frame fits the output box.
+- **Output:** lossy WebP by default, lossless WebP or PNG on request. Lossy WebP is a whole-picture encoder; the default is the encoder that passes its ADR-0002 §7 gates, otherwise a fallback. A fallback changes the output bytes, so `Disarmed.encoder` names whichever encoder ran. **TIFF (pending #128):** a later addition under ADR-0002 §6, required for multi-page output.
+- **Pages (pending #128):** `reject` (default: a multi-page input is refused with `pages-not-allowed`) or `all`: each page is fitted separately into a multi-page TIFF, the only multi-page output in M1. Per-page sizes need the IR change (`ImageHeader` carries one W × H today), and the TIFF encoder passes the encoder trust gate before it ships. Any other output returns `output-not-available` naming `pages`.
+- **Animation (pending #128):** `reject` (default, `animation-not-allowed`) or `keep`, with no frame-count cap and no animation-wide pixel budget; it is bounded by fuel, `max_ir_bytes`, `max_output_bytes` and `max_memory` per VM. Each frame fits the output box; an output that cannot hold animation returns `output-not-available` naming `animation`, never a silent first frame.
 - **PDF (M2):** not implemented; specified when M2 starts. The design does not rasterize: page content goes into a safe vector, text and image subset, and fonts are regenerated from verified outlines.
 - **Audio, video, containers (M3):** sample and frame IR with allow-listed container metadata; camera RAW (epic [#36](https://github.com/OffworldNexus/opencdr/issues/36)) moves into M3; other containers are settled at the M2 gate.
 
