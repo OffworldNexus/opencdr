@@ -49,7 +49,7 @@
 | `fuel_verify` | `v0 + v_f × frames + v_b × control bytes` | frame | a `Rows` frame costs its header: samples are never parsed |
 | `fuel_encode` | `e0 + e_px(C) × Σ_p F_p × P_p` | frame | measured per layout |
 
-A HEIC, HEIF or AVIF input is refused after identification (ADR-0001 decision 7) and needs no model.
+Any `unsupported-format` row (ADR-0001 decision 7) is refused after identification and needs no model.
 
 **4. Whole-frame exceptions are pixel budgets** (OD-6): the generated page states, per variant, `max input pixels = (max_memory − fixed terms) / k_px` at the configured `max_memory` (WebP references from #60: 4.6, 7 and 10.5 B/px for the pure-Rust decoder; libwebp coefficients replace them once measured). Exceeding it is `memory-exceeded`, never a dimension rejection: input dimensions are never a reject reason by themselves.
 
