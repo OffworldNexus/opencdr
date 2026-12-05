@@ -1,0 +1,91 @@
+# Test inputs: Git LFS budget and job pull plan
+
+Scope: how much of the GitHub Git LFS allowance the test inputs under `tests/inputs/` and `corpus/` may use, and what each CI job pulls. Input sizes come from `docs/research/test-inputs.md`, section 5. The CI decision belongs to the owner, on #55.
+
+## Quota
+
+| Item | Included (GitHub Free) | How usage is counted | Source, read 2026-12-05 |
+|---|---|---|---|
+| Bandwidth | 10 GiB per billing cycle | every LFS download, including each CI checkout | GitHub Docs, "About billing for Git Large File Storage" |
+| Storage | 10 GiB | all LFS objects of the repository, each committed version in full, accrued hourly and reset each billing cycle | same page |
+
+Units: sizes are in MB (10^6 bytes); quotas are in GiB (2^30 bytes), so 1 GiB = 1,073.7 MB and 10 GiB = 10,737 MB. Guard caps are written in MiB and KiB, as `tools/guard.py` writes them.
+
+Bandwidth and storage count against the repository owner's account, so other repositories on that account add to every number below. With a $0 budget, LFS is blocked for the rest of the calendar month once the bandwidth quota is used up, so pulls fail and CI goes red.
+
+## Caps
+
+| Cap | Value | Reason | Enforced by |
+|---|---|---|---|
+| Materialised LFS, total | 1 GiB (1,074 MB) | 10 % of the storage allowance; four versions at the cap are 4 GiB (40 %), still under the 5 GiB trigger, so re-commits fit | `tools/guard.py` `LFS_TOTAL_MAX_BYTES`, enforced by `make guard` |
+| Per LFS file | 8 MiB (8.4 MB) | valid inputs are each at most 5 MiB (#57), leaving headroom; the malicious set is assumed at most 20 MB in total | `tools/guard.py` `LFS_MAX_FILE_BYTES`, enforced by `make guard` |
+| Plain file under `corpus/` or `tests/inputs/` | 64 KiB (65.5 KB) | text stays in plain git and must stay small, so history stays light | `tools/guard.py` `CORPUS_MAX_FILE_BYTES`; enforced today |
+
+The 128 MiB sizing existed only for camera RAW, which is out of M1 (#66), so it is dropped.
+
+**What the guard does and does not see.** `make guard` reads the declared `size` of every LFS pointer in the index under `corpus/` and `tests/inputs/`, and checks each one against the 8 MiB per-file cap and the 1 GiB total. It trusts the declared size: a pointer that lies about its size is not caught by the guard. The backstops are the upload itself, which stores the real bytes, and CI's `lfs: true` checkout. The guard runs only through `make guard`; a `--no-verify` push or a clone with `GIT_LFS_SKIP_SMUDGE=1` is covered only by CI. LFS paths outside `corpus/` and `tests/inputs/` are not counted in the total.
+
+**The 1 GiB cap protects storage, not bandwidth.** One full pull at the cap is about 1,074 MB, so about 10 such pulls use the whole 10 GiB bandwidth quota. Bandwidth is protected by the pull plan (B with cache) and the re-plan trigger below. The cap value is the owner's decision on #55. The alternative is 256 MiB (268 MB): the planned set is 31.9 MB, so 256 MiB still leaves about 8x headroom.
+
+## The wild set
+
+`tests/inputs/wild/` holds 318 real-world files: 167 accepted now and 151 pending a per-file check (research note, section 2b). They are Git LFS-tracked and count against the same account quota and the same guard caps as the generated set. Nothing under `tests/inputs/wild/` enters a published wheel, npm package or crate. Its `NOTICE.md` and licence texts are plain text.
+
+## Pull plan per job
+
+`.github/workflows/ci.yml` has two jobs, and both check out with `lfs: true`, so each run downloads every LFS object. `fast-check` runs `make fast-check`, which does not run the CVE gate; `check` runs `make check`.
+
+Input sizes: generated set 6.7 MB (worst case) plus wild set 5.2 MB (4.7 MB measured, 0.5 MB estimated) = 11.9 MB valid set, 456 files. Malicious set (#58, not built yet): assumed at most 20 MB. Full pull = 11.9 + 20 = 31.9 MB, planned as 32 MB per job. The 20 MB is an upper bound and 6.7 MB is worst case, so the margin sits in those inputs, not in the rounding.
+
+- **A: both jobs pull everything.** 32 MB per job per run. No cache and no workflow logic.
+- **B (recommended): `fast-check` checks out with `lfs: false`; `check` restores `.git/lfs` from an Actions cache, then runs `git lfs pull`.** Cache key: `hashFiles('tests/inputs/provenance.toml', 'tests/inputs/wild/provenance.toml', 'corpus/**/cve.toml')`, once the manifests exist. fast-check pulls 0 MB. check pulls 32 MB on a cache miss and 0 MB on a hit, because `git lfs pull` reads the local objects.
+
+```mermaid
+flowchart LR
+  P["push or PR"] --> F["fast-check: lfs false"]
+  P --> C["check: restore .git/lfs"]
+  F --> F0["0 MB"]
+  C --> H{"cache hit?"}
+  H -- yes --> C0["0 MB"]
+  H -- no --> C1["git lfs pull: 32 MB"]
+  C1 --> S["save cache"]
+```
+
+Two conditions for B. `make fast-check` must not run `tools/lfs_check.py` over the inputs, because it refuses pointer files. If a host critical suite needs the valid set in fast-check, that job uses the same cache key: a miss costs 11.9 MB and a hit costs 0 MB. The fourth row of the projection counts 20 misses (20 × 11.9 MB = 238 MB); without the cache it would be 110 × 11.9 MB = 1,309 MB (1.22 GiB, 12.2 %). The Actions cache has its own limits and is separate from the LFS quota.
+
+Recommendation: B. Decision: owner, on #55.
+
+## Monthly projection
+
+Assumed: 80 pull-request pushes plus 30 develop or release runs, which is 110 runs a month, each running both jobs. For B, 20 cache misses per job per month (a manifest change or a branch's first run).
+
+| Scenario | Arithmetic | Bandwidth | Of 10 GiB |
+|---|---|---|---|
+| A | 110 × 2 × 32 MB = 7,040 MB | 6.56 GiB | 66 %, 0.44 GiB under the 7 GiB trigger |
+| B without cache | 110 × 32 MB = 3,520 MB | 3.28 GiB | 33 % |
+| B with cache (recommended) | 20 × 32 MB = 640 MB | 0.60 GiB | 6.0 % |
+| B with cache, fast-check needs valid set | 20 × 32 MB + 20 × 11.9 MB = 878 MB | 0.82 GiB | 8.2 % |
+
+Storage, where every committed version counts in full:
+
+| Case | Arithmetic | Stored | Of 10 GiB |
+|---|---|---|---|
+| Planned set (includes the 20 MB assumption for #58) | 31.9 MB | 0.03 GiB | 0.3 % |
+| Each file re-committed up to 3 times this month | 4 versions × 31.9 MB = 127.6 MB | 0.12 GiB | 1.2 % |
+| Worst case, every file at the 1 GiB cap | 4 versions × 1 GiB | 4 GiB | 40 % |
+
+Deleting LFS objects mid-month does not lower that month's storage. The only levers are fewer and smaller commits.
+
+## Re-plan trigger
+
+Re-plan when LFS bandwidth in the billing cycle passes 7 GiB (70 %), or stored LFS passes 5 GiB (50 %). The lead of the next epic reads the GitHub Billing page at the start of the epic and records both numbers on the epic issue. If a trigger fires, the lead re-plans before the next push: B with cache, fewer re-commits, or a budget decision for the owner. GitHub also sends emails at 90 % and 100 % of included usage; those are backstops, not the trigger.
+
+## Refresh when
+
+#57 phase 2 and the wild per-file check (E2, 151 files) replace the estimates with measured `bytes` in the two provenance manifests; the wild count may fall if items are trimmed. #58 close replaces the 20 MB assumption with the measured malicious set. Then recompute the 32 MB pull, the cap headroom and the tables.
+
+## See also
+
+- `CONTRIBUTING.md`, "Test inputs and Git LFS"
+- `docs/research/test-inputs.md`, sections 2b and 5
+- `.github/workflows/ci.yml`

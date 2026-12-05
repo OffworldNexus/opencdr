@@ -8,7 +8,7 @@ live under `corpus/fuzz/`. The manifest schema, the outcome oracle and the inert
 
 - **Everything under `corpus/` is Git LFS, except text files** (the types listed in `.gitattributes`, at most
   64 KiB each). Routing is by pattern, so `corpus/fuzz/` crashes with no extension are LFS too.
-- **The generator is the source of truth.** `gen.py` is stdlib only and deterministic; run it with
+- **The generator is the source of truth.** `gen.py` is deterministic, stdlib first (any library is pinned exactly in its PEP 723 header); run it with
   `uv run --no-project`.
 - **The sha256 comparison with the manifest happens once the `cve` gate is wired.** Until then `make cve` is a
   stub and nothing compares hashes; do not rely on it yet.

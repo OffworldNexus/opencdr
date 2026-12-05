@@ -7,7 +7,7 @@ inert fixtures: no test or agent opens one by hand.
 
 - **Everything here is Git LFS, except text files** (the types `.gitattributes` resets, at most 64 KiB each).
   Routing is by pattern. The manifest carries the sha256 of each LFS file.
-- **The generator is the source of truth.** `gen.py` is stdlib only and deterministic; run it with
+- **The generator is the source of truth.** `gen.py` is deterministic, stdlib first (any library is pinned exactly in its PEP 723 header); run it with
   `uv run --no-project`.
 - **Never hand-edit a committed LFS file.** Regenerate it from `gen.py`.
 - **Re-commit only when a generator changes.** Every new version of an LFS file costs storage again.

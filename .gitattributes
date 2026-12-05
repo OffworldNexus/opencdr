@@ -7,7 +7,7 @@
 [attr]lfs filter=lfs diff=lfs merge=lfs -text
 # Text inside the LFS folders: no filter, and an ordinary text diff and merge. Scoped to those folders,
 # so text elsewhere in the repository keeps its normal diff.
-[attr]plain -filter -diff -merge !text
+[attr]plain -filter !diff !merge !text
 
 corpus/** lfs
 tests/inputs/** lfs

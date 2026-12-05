@@ -10,8 +10,8 @@ text where the real bytes belong, so tests fail confusingly or pass on nothing. 
 file that `.gitattributes` marks `filter=lfs` under the given paths. Hidden directories are checked too;
 only `.git` is skipped. It fails on the first pointer it finds and never prints file bytes.
 
-Pointer detection: the first line starts with `version `, and an `oid sha256:` line follows within the
-first 1 KiB. That also matches legacy pointer headers.
+Pointer detection is lenient on purpose (it also catches legacy headers); strict validation of a
+pointer is `parse_pointer` in tools/lfs_git.py, which is what guard.py uses.
 
 Run: `uv run --no-project tools/lfs_check.py tests/inputs`
 Fix: `git lfs install --local && git lfs pull`
@@ -27,20 +27,17 @@ Importable: `scan(paths)` returns a `Report` or raises `NothingToCheck`.
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-VERSION = "2"
-POINTER_PREFIX = b"version "
-OID_PREFIX = b"oid sha256:"
+from lfs_git import GitError, lfs_filtered, looks_like_pointer, parse_argv, printable
+
+VERSION = "3"
 POINTER_HEAD_BYTES = 1024
-LFS_FILTER = "lfs"
 GIT_DIR = ".git"
 FIX = "git lfs install --local && git lfs pull"
-VALID_OPTIONS = ("-h", "--help", "--version")
 USAGE = (
     "usage: lfs_check.py <file-or-directory>...\n"
     "checks that every Git LFS-tracked file under the paths holds real bytes, not a pointer\n"
@@ -59,10 +56,6 @@ class NothingToCheck(ValueError):
     """The given paths hold no Git LFS-tracked file, so the check would prove nothing."""
 
 
-class GitAttributesError(RuntimeError):
-    """git could not report the `filter` attribute of the files."""
-
-
 @dataclass(frozen=True, slots=True)
 class Report:
     """The outcome of a scan: how many Git LFS files were read and which are pointers."""
@@ -73,11 +66,7 @@ class Report:
 
 def is_pointer(path: Path) -> bool:
     with path.open("rb") as handle:
-        head = handle.read(POINTER_HEAD_BYTES)
-    lines = head.split(b"\n")
-    if not lines or not lines[0].startswith(POINTER_PREFIX):
-        return False
-    return any(line.startswith(OID_PREFIX) for line in lines[1:])
+        return looks_like_pointer(handle.read(POINTER_HEAD_BYTES))
 
 
 def _files_under(path: Path) -> list[Path]:
@@ -92,39 +81,11 @@ def _files_under(path: Path) -> list[Path]:
     ]
 
 
-def _git(cwd: Path, *args: str, stdin: str) -> str:
-    try:
-        result = subprocess.run(
-            ["git", *args],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            check=False,
-            input=stdin,
-        )
-    except OSError as error:
-        raise GitAttributesError(error.strerror or type(error).__name__) from error
-    if result.returncode != 0:
-        raise GitAttributesError(result.stderr.strip() or f"exit {result.returncode}")
-    return result.stdout
-
-
 def lfs_files(cwd: Path, files: Sequence[Path]) -> list[Path]:
-    """The files whose `filter` attribute is `lfs`, asked of git in one NUL-separated batch."""
-    if not files:
-        return []
-    payload = "".join(f"{os.path.relpath(f.resolve(), cwd.resolve())}\0" for f in files)
-    # `check-attr -z` prints one `path NUL attribute NUL value NUL` triple per input path, in order.
-    values = _git(cwd, "check-attr", "-z", "--stdin", "filter", stdin=payload).split(
-        "\0"
-    )[2::3]
-    if len(values) != len(files):
-        raise GitAttributesError(
-            "git check-attr returned an unexpected number of values"
-        )
-    return [
-        path for path, value in zip(files, values, strict=True) if value == LFS_FILTER
-    ]
+    """The files whose `filter` attribute is `lfs`: one batched `check-attr` call via lfs_git."""
+    names = [PurePosixPath(os.path.relpath(f.resolve(), cwd.resolve())) for f in files]
+    tracked = lfs_filtered(cwd, names)
+    return [f for f, name in zip(files, names, strict=True) if name in tracked]
 
 
 def scan(paths: Sequence[Path], cwd: Path | None = None) -> Report:
@@ -146,39 +107,37 @@ def scan(paths: Sequence[Path], cwd: Path | None = None) -> Report:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if args in (["-h"], ["--help"]):
-        print(USAGE)
-        return EXIT_OK
-    if args == ["--version"]:
-        print(f"lfs_check {VERSION}")
-        return EXIT_OK
-    unknown = next((arg for arg in args if arg.startswith("-")), None)
-    if unknown is not None:
-        valid = ", ".join(VALID_OPTIONS)
-        print(
-            f"lfs_check: unknown option '{unknown}'; valid options: {valid}",
-            file=sys.stderr,
-        )
-        return EXIT_USAGE
-    if not args:
+    handled, paths = parse_argv(
+        args, prog="lfs_check", usage=USAGE, version=VERSION, takes_paths=True
+    )
+    if handled is not None:
+        return handled
+    if not paths:
         print(f"lfs_check: give one or more paths\n{USAGE}", file=sys.stderr)
         return EXIT_USAGE
     try:
-        report = scan([Path(arg) for arg in args])
+        report = scan([Path(arg) for arg in paths])
     except NothingToCheck as error:
-        print(f"lfs_check: {error}; an empty input set must not pass", file=sys.stderr)
+        print(
+            f"lfs_check: {printable(str(error))}; an empty input set must not pass",
+            file=sys.stderr,
+        )
         return EXIT_NOTHING
-    except GitAttributesError as error:
-        print(f"lfs_check: cannot read Git LFS attributes: {error}", file=sys.stderr)
+    except GitError as error:
+        print(
+            f"lfs_check: cannot read Git LFS attributes: {printable(str(error))}",
+            file=sys.stderr,
+        )
         return EXIT_GIT
     except OSError as error:
-        name = error.filename or "<unknown>"
+        name = printable(str(error.filename or "<unknown>"))
         print(f"lfs_check: cannot read '{name}': {error.strerror}", file=sys.stderr)
         return EXIT_UNREADABLE
     if report.pointers:
+        first = printable(str(report.pointers[0]))
         print(
             f"lfs_check: {len(report.pointers)} Git LFS pointer file(s), not real bytes; "
-            f"first: {report.pointers[0]}\n  fix: {FIX}",
+            f"first: {first}\n  fix: {FIX}",
             file=sys.stderr,
         )
         return EXIT_POINTER

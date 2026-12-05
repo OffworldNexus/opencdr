@@ -23,7 +23,7 @@ new extension under those folders is Git LFS until it is listed as text.
 
 ### Add an input
 
-1. Write the generator first: `gen.py`, stdlib only, deterministic, no network. It is the source of truth.
+1. Write the generator first: `gen.py`, stdlib first (a library only where the stdlib cannot write the format, pinned exactly in its PEP 723 header), deterministic, no network. It is the source of truth.
 2. Run it to produce the file, then record the file's `sha256` in its manifest entry.
 3. Commit the generator, the manifest and the file together. A text file stays plain git (64 KiB at most).
 4. Never hand-edit a committed LFS file. Re-commit it only when its generator changes, because every new version
@@ -33,9 +33,13 @@ new extension under those folders is Git LFS until it is listed as text.
 ### Gates
 
 - `make guard` refuses a file over 5 MiB unless it is Git LFS-tracked under `corpus/` or `tests/inputs/` (an LFS
-  file is then checked against the 16 MiB cap, provisional until task #59). It also refuses a plain file over 64 KiB
-  under those folders, and a staged LFS file that was stored as raw bytes because git-lfs was not applied. Staged
-  files are sized from the Git index, so deleting or shrinking them after `git add` does not help.
+  file is then checked against the 8 MiB per-file cap, and all LFS files together against the 1 GiB total cap; see docs/testing/TEST-INPUTS-BUDGET.md). It also refuses a plain file over 64 KiB
+  under those folders, and an LFS file whose index entry is not a valid Git LFS pointer (raw bytes or a malformed pointer, committed or staged). Index entries are judged from the Git index.
+  A staged file is sized from its index blob, so
+  deleting or shrinking it after `git add` does not help.
+- On a clean checkout `make guard` judges only the index entries under `corpus/` and `tests/inputs/`. The 5 MiB,
+  `.env`, `.wasm` and banned-extension checks apply to staged and untracked files and to those entries; committed
+  files elsewhere are not re-judged (CI's fast-check covers the two LFS folders only).
 - `uv run --no-project tools/lfs_check.py corpus tests/inputs` refuses Git LFS pointer files.
 
 ### Licence rules
