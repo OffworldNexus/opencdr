@@ -1,6 +1,9 @@
 //! The status-to-code table (ADR-0001 decisions 8 and 11, design §4.2): one table, shared by every
 //! host, that turns a guest's status into a typed outcome, and the skip rule that lets an earlier
-//! attempt's refusal fact discard a later alternative of another kind.
+//! attempt's refusal fact discard a later alternative of another kind. The status numbers are the
+//! constants of `opencdr-core`, so this table never restates them.
+
+use opencdr_core::status::{decoder, encoder};
 
 use crate::code::Code;
 use crate::key;
@@ -70,31 +73,39 @@ pub enum DecodeOutcome {
 #[must_use]
 pub fn decoder_outcome(status: i32, source: Source, permits: Permits) -> DecodeOutcome {
     match status {
-        0 => DecodeOutcome::Done {
+        decoder::DONE => DecodeOutcome::Done {
             background_applied: false,
         },
-        9 => DecodeOutcome::Done {
+        decoder::DONE_BACKGROUND_APPLIED => DecodeOutcome::Done {
             background_applied: true,
         },
-        1 => refused(Rejected::new(Code::MalformedInput)),
-        2 => refused(Rejected::new(Code::UnsupportedInput)),
-        3 => refused(Rejected::new(Code::DimensionsExceeded).with_key(key::MAX_DIMENSIONS)),
-        4 => refused(Rejected::new(Code::PixelsExceeded).with_key(key::MAX_PIXELS)),
-        5 if permits.animation => refused(Rejected::new(Code::InvalidIr)),
-        5 => refused(
+        decoder::MALFORMED_INPUT => refused(Rejected::new(Code::MalformedInput)),
+        decoder::UNSUPPORTED_INPUT => refused(Rejected::new(Code::UnsupportedInput)),
+        decoder::DIMENSIONS_EXCEEDED => {
+            refused(Rejected::new(Code::DimensionsExceeded).with_key(key::MAX_DIMENSIONS))
+        }
+        decoder::PIXELS_EXCEEDED => {
+            refused(Rejected::new(Code::PixelsExceeded).with_key(key::MAX_PIXELS))
+        }
+        decoder::ANIMATED_INPUT if permits.animation => refused(Rejected::new(Code::InvalidIr)),
+        decoder::ANIMATED_INPUT => refused(
             Rejected::new(Code::AnimationNotAllowed)
                 .with_key(key::KIND)
                 .with_kind(permits.kind()),
         ),
-        7 if permits.pages => refused(Rejected::new(Code::InvalidIr)),
-        7 => refused(
+        decoder::MULTI_PAGE_INPUT if permits.pages => refused(Rejected::new(Code::InvalidIr)),
+        decoder::MULTI_PAGE_INPUT => refused(
             Rejected::new(Code::PagesNotAllowed)
                 .with_key(key::KIND)
                 .with_kind(permits.kind()),
         ),
-        8 => refused(Rejected::new(Code::AlphaNotAllowed).with_key(key::BACKGROUND)),
-        10 => refused(Rejected::new(Code::OutputNotAvailable).with_key(key::TONE_MAPPING)),
-        11 if source == Source::Tiff => {
+        decoder::ALPHA_REFUSED => {
+            refused(Rejected::new(Code::AlphaNotAllowed).with_key(key::BACKGROUND))
+        }
+        decoder::HDR_NEEDS_TONE_MAPPING => {
+            refused(Rejected::new(Code::OutputNotAvailable).with_key(key::TONE_MAPPING))
+        }
+        decoder::CAMERA_RAW_REFUSED if source == Source::Tiff => {
             refused(Rejected::new(Code::UnsupportedFormat).with_input_format("raw"))
         }
         _ => refused(Rejected::new(Code::InternalError)),
@@ -113,8 +124,8 @@ fn refused(rejected: Rejected) -> DecodeOutcome {
 /// The rejection of the encoder's refusal.
 pub fn encoder_outcome(status: i32) -> Result<(), Box<Rejected>> {
     match status {
-        0 => Ok(()),
-        1 => Err(Box::new(
+        encoder::DONE => Ok(()),
+        encoder::OUTPUT_NOT_AVAILABLE => Err(Box::new(
             Rejected::new(Code::OutputNotAvailable).with_key(key::OUTPUT_FORMAT),
         )),
         _ => Err(Box::new(Rejected::new(Code::InternalError))),
@@ -139,9 +150,9 @@ pub enum EarlierFact {
 #[must_use]
 pub fn fact_of(status: i32, source: Source, permits: Permits) -> Option<EarlierFact> {
     match status {
-        5 if !permits.animation => Some(EarlierFact::Animated),
-        7 if !permits.pages => Some(EarlierFact::MultiPage),
-        11 if source == Source::Tiff => Some(EarlierFact::CameraRaw),
+        decoder::ANIMATED_INPUT if !permits.animation => Some(EarlierFact::Animated),
+        decoder::MULTI_PAGE_INPUT if !permits.pages => Some(EarlierFact::MultiPage),
+        decoder::CAMERA_RAW_REFUSED if source == Source::Tiff => Some(EarlierFact::CameraRaw),
         _ => None,
     }
 }

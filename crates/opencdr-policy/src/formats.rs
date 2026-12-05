@@ -1,6 +1,10 @@
 //! Image formats (design §4.3, ADR-0001 decisions 7 and 8): the one `Format` type the docs use
 //! (`Format::Tiff` names an input format or an output), the format table that the identify guest's
 //! ids index, and the pure identification refusals that run before any decoder exists.
+//!
+//! The ids themselves are [`opencdr_core::FormatId`]: each exists once, in the core crate.
+
+use opencdr_core::FormatId;
 
 use crate::code::Code;
 use crate::key;
@@ -46,7 +50,7 @@ impl Format {
 /// One row of the format table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FormatRow {
-    /// The id the identify guest returns. Zero is never a row.
+    /// The id the identify guest returns, from [`FormatId`]. Zero is never a row.
     pub id: u16,
     /// The name a rejection gives as `input_format`.
     pub name: &'static str,
@@ -64,121 +68,121 @@ const STILL: &[Kind] = &[Kind::Image];
 /// refusal (`unsupported-format`) that needs no decoder and no model.
 pub const FORMAT_TABLE: &[FormatRow] = &[
     FormatRow {
-        id: 1,
+        id: FormatId::Png.code(),
         name: "png",
         decoder: Some(Format::Png),
         kinds: ALL_KINDS,
     },
     FormatRow {
-        id: 2,
+        id: FormatId::Jpeg.code(),
         name: "jpeg",
         decoder: Some(Format::Jpeg),
         kinds: ALL_KINDS,
     },
     FormatRow {
-        id: 3,
+        id: FormatId::Gif.code(),
         name: "gif",
         decoder: Some(Format::Gif),
         kinds: ALL_KINDS,
     },
     FormatRow {
-        id: 4,
+        id: FormatId::Webp.code(),
         name: "webp",
         decoder: Some(Format::Webp),
         kinds: ALL_KINDS,
     },
     FormatRow {
-        id: 5,
+        id: FormatId::Bmp.code(),
         name: "bmp",
         decoder: Some(Format::Bmp),
         kinds: ALL_KINDS,
     },
     FormatRow {
-        id: 6,
+        id: FormatId::Tiff.code(),
         name: "tiff",
         decoder: Some(Format::Tiff),
         kinds: ALL_KINDS,
     },
     FormatRow {
-        id: 7,
+        id: FormatId::Heic.code(),
         name: "heic",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 8,
+        id: FormatId::Heif.code(),
         name: "heif",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 9,
+        id: FormatId::Avif.code(),
         name: "avif",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 10,
+        id: FormatId::Jpeg2000.code(),
         name: "jpeg2000",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 11,
+        id: FormatId::Svg.code(),
         name: "svg",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 12,
+        id: FormatId::Cr2.code(),
         name: "cr2",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 13,
+        id: FormatId::Crw.code(),
         name: "crw",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 14,
+        id: FormatId::Cr3.code(),
         name: "cr3",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 15,
+        id: FormatId::Orf.code(),
         name: "orf",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 16,
+        id: FormatId::Rw2.code(),
         name: "rw2",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 17,
+        id: FormatId::Raf.code(),
         name: "raf",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 18,
+        id: FormatId::Mrw.code(),
         name: "mrw",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 19,
+        id: FormatId::X3f.code(),
         name: "x3f",
         decoder: None,
         kinds: STILL,
     },
     FormatRow {
-        id: 20,
+        id: FormatId::Raw.code(),
         name: "raw",
         decoder: None,
         kinds: STILL,

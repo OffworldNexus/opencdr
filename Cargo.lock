@@ -3,6 +3,26 @@
 version = 4
 
 [[package]]
+name = "opencdr-core"
+version = "0.0.0"
+
+[[package]]
+name = "opencdr-guest"
+version = "0.0.0"
+dependencies = [
+ "opencdr-core",
+ "opencdr-ir",
+]
+
+[[package]]
+name = "opencdr-guest-identify"
+version = "0.0.0"
+dependencies = [
+ "opencdr-core",
+ "opencdr-policy",
+]
+
+[[package]]
 name = "opencdr-ir"
 version = "0.0.0"
 
@@ -17,6 +37,7 @@ dependencies = [
 name = "opencdr-policy"
 version = "0.0.0"
 dependencies = [
+ "opencdr-core",
  "opencdr-ir",
  "opencdr-metadata",
 ]

@@ -8,7 +8,7 @@ use opencdr_ir::BAND_BYTES;
 use super::calibration::Constant;
 use super::expr::{Expr, Feature};
 use super::{Quantity, Scope, Tag, Term};
-use crate::orientation::Orientation;
+use opencdr_core::Orientation;
 
 /// `1 MiB`: the ceiling ADR-0003 gives the verifier's fixed memory.
 const VERIFIER_CEILING: u64 = 1_048_576;
