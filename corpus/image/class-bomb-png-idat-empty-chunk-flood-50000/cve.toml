@@ -5,6 +5,7 @@ family = "bomb"
 title = "PNG bomb: 50000 empty IDAT chunks before the real one"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P25"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

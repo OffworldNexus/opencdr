@@ -5,6 +5,7 @@ family = "prefix-code"
 title = "WebP VP8L prefix code: complete code with lengths 1..14 and two of 15 (second-level tables)"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W20"]
 bug_class = "table-oversubscription"
 reproducer = "generator"
 analogue_note = ""

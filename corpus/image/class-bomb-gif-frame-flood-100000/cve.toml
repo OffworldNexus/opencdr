@@ -5,6 +5,7 @@ family = "bomb"
 title = "GIF bomb: 100000 one-pixel frames"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G09"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

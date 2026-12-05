@@ -8,14 +8,18 @@
 Exit 1 when any of these fail:
 - the entry directories and the registry slugs (`scaffold.py --list`) differ in either direction
   (a deleted directory or a stray one);
+- an entry has no `rows` rule in `_lib/rows.py` (every entry must resolve);
 - a `cve.toml` differs from the manifest the registry renders for it: `expect`, `bug_class`, `family`,
-  `format`, `canary`, `must_not_contain`, `title`, `sha256`, `bytes` or any other key (this catches a
+  `format`, `rows`, `canary`, `must_not_contain`, `title`, `sha256`, `bytes` or any other key (this catches a
   loosened `expect` only when `cve.toml` alone was edited); a `gen.py` differs from the registry's text;
 - `gen.py --out <tmp>` fails, or its bytes differ from the manifest's `sha256` and `bytes` or from the
   committed file;
 - a fixture holds a URL, `//host` or UNC `\\\\host` name that is not a reserved `.invalid` host or an XML
   namespace name (scheme and host compared case-insensitively);
 - a file breaks the 8 MiB LFS cap, a text file breaks the 64 KiB cap, or the set breaks the 50 MiB budget.
+
+Ref names in `rows` are validated only by `make cve` (`scripts/cve_ledger.py`) against `docs/testing/CVE-COVERAGE.md`;
+this check only resolves them through `_lib/rows.py`.
 
 It does NOT check text hidden inside compressed data (zTXt, iCCP, deflate or LZW payloads, zip stubs): the
 URL scan reads plain bytes only. It compares against the registry, which is source in the same tree: a
@@ -39,6 +43,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from _lib.registry import all_variants, gen_script, manifest
+from _lib.rows import unmapped
 
 NAMESPACE_HOSTS = {"www.w3.org", "ns.adobe.com", "purl.org", "example.invalid"}
 SCHEME_URL = re.compile(rb"(?i)\b[a-z][a-z0-9+.-]*://([^/\s\"'<>\\)}\]]*)")
@@ -115,15 +120,17 @@ def main(argv: list[str]) -> int:
         return 2
     variants = {v.slug: v for v in all_variants()}
     dirs = {p.name for p in HERE.iterdir() if p.is_dir() and p.name not in SKIP_DIRS}
+    bad = unmapped(variants.values())
     errors = [
         f"{s}: in the registry, no entry directory"
         for s in sorted(variants.keys() - dirs)
     ]
+    errors += list(bad.values())
     errors += [
         f"{d}: entry directory not in the registry"
         for d in sorted(dirs - variants.keys())
     ]
-    entries = sorted(HERE / s for s in variants.keys() & dirs)
+    entries = sorted(HERE / s for s in variants.keys() & dirs if s not in bad)
     for entry in entries:
         if not (entry / "cve.toml").is_file():
             errors.append(f"{entry.name}: cve.toml missing")

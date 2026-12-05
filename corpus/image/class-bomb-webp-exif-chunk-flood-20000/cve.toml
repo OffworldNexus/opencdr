@@ -5,6 +5,7 @@ family = "bomb"
 title = "WebP bomb: 20000 EXIF chunks carrying the canary"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["M13"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

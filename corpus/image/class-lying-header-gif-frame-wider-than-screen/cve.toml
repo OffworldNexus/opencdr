@@ -5,6 +5,7 @@ family = "lying-header"
 title = "GIF lying structure: frame 9x4 inside a 4x4 screen"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G06"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "bomb"
 title = "TIFF bomb: SubIFDs pointer back to IFD0"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T24"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

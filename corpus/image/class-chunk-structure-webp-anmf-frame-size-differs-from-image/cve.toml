@@ -5,6 +5,7 @@ family = "chunk-structure"
 title = "WebP chunk structure: ANMF says 4x4, VP8L says 1x1"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W18"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "bomb"
 title = "TIFF bomb: 100000x100000 grey declared, 64 bytes present"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T10"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

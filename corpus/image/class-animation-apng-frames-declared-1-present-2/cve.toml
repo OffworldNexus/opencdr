@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: acTL declares 1 frame, two exist"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A03"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

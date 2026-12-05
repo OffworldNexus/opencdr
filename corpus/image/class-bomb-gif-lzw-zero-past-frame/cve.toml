@@ -5,6 +5,7 @@ family = "bomb"
 title = "GIF bomb: 4x4 frame whose LZW stream expands to 2^28 pixels"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G20"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

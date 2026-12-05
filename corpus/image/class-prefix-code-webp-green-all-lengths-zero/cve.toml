@@ -5,6 +5,7 @@ family = "prefix-code"
 title = "WebP VP8L prefix code: no symbol has a code"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W20"]
 bug_class = "table-oversubscription"
 reproducer = "generator"
 analogue_note = ""

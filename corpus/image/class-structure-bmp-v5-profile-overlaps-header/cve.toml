@@ -5,6 +5,7 @@ family = "structure"
 title = "BMP: V5 embedded profile at offset 0 (the header itself)"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B10"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

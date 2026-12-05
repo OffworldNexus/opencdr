@@ -5,6 +5,7 @@ family = "polyglot"
 title = "BMP polyglot: trailing shell comment"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B08"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""

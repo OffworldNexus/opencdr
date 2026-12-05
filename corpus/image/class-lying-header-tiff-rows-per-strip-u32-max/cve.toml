@@ -5,6 +5,7 @@ family = "lying-header"
 title = "TIFF lying structure: RowsPerStrip 0xFFFFFFFF"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T10"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

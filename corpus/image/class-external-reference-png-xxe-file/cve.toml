@@ -5,6 +5,7 @@ family = "external-reference"
 title = "PNG XMP reference: xxe file (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P11"]
 bug_class = "external-reference"
 reproducer = "generator"
 analogue_note = ""

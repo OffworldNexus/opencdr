@@ -5,6 +5,7 @@ family = "segment-structure"
 title = "JPEG segment structure: ICC profile header declares 0xFFFFFFFF bytes"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J16"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

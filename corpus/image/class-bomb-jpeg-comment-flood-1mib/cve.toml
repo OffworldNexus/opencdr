@@ -5,6 +5,7 @@ family = "bomb"
 title = "JPEG bomb: sixteen 64 KiB COM segments"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J25", "M13"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

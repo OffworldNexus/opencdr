@@ -5,6 +5,7 @@ family = "structure"
 title = "BMP: RLE8 of 16384x16384 zero pixels from about 2 MB"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B18", "B03"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

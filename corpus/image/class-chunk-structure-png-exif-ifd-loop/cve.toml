@@ -5,6 +5,7 @@ family = "chunk-structure"
 title = "PNG chunk structure: eXIf IFD whose Exif pointer and next-IFD point back to IFD0"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P13"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

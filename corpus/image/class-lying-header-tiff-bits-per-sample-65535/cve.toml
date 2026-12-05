@@ -5,6 +5,7 @@ family = "lying-header"
 title = "TIFF lying structure: BitsPerSample 65535"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T22"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

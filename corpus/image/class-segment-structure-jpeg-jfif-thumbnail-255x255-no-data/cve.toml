@@ -5,6 +5,7 @@ family = "segment-structure"
 title = "JPEG segment structure: JFIF thumbnail 255x255 with no pixels"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J19"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

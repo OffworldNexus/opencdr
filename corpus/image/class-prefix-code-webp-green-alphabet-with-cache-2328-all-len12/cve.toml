@@ -5,6 +5,7 @@ family = "prefix-code"
 title = "WebP VP8L prefix code: 2328-symbol alphabet (cache 11 bits), every length 12"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W20"]
 bug_class = "table-oversubscription"
 reproducer = "generator"
 analogue_note = ""

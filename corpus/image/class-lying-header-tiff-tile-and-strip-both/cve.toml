@@ -5,6 +5,7 @@ family = "lying-header"
 title = "TIFF lying structure: tile tags next to strip tags, tile size 0"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T22"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

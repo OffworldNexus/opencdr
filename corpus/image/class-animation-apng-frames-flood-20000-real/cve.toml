@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: 20000 real 1x1 frames"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A02"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

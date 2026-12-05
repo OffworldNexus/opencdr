@@ -5,6 +5,7 @@ family = "lying-header"
 title = "BMP lying structure: 65536x65536 at 32 bpp (row bytes * height wraps)"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B15"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

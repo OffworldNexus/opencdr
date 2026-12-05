@@ -5,6 +5,7 @@ family = "deflate"
 title = "PNG hostile deflate: dynamic block whose code-length code has Kraft sum 1.5"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P24"]
 bug_class = "table-oversubscription"
 reproducer = "generator"
 analogue_note = ""

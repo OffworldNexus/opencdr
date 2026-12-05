@@ -5,6 +5,7 @@ family = "lying-header"
 title = "PNG lying structure: IHDR 65535x65535 over 8x8 worth of data"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P05"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

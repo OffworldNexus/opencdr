@@ -5,6 +5,7 @@ family = "lying-header"
 title = "BMP lying structure: DIB header size 41"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B04"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "lying-header"
 title = "JPEG lying structure: 0xFF followed by 0x12 in entropy data"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J23"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

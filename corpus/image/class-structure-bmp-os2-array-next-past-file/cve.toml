@@ -5,6 +5,7 @@ family = "structure"
 title = "BMP: OS/2 bitmap array whose next-header offset is beyond the file"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B17"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

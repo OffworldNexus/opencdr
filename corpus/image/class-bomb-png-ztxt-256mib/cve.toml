@@ -5,6 +5,7 @@ family = "bomb"
 title = "PNG bomb: zTXt inflating to 256 MiB"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P26"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

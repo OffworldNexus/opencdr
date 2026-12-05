@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: fcTL blend_op 9"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A03"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

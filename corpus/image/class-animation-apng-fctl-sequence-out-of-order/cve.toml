@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: sequence numbers 0, 7, 3"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A03"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

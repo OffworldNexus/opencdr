@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: frame data with 3 of 8 rows"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A03"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

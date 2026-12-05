@@ -5,6 +5,7 @@ family = "segment-structure"
 title = "JPEG segment structure: scan before any frame header"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J23"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

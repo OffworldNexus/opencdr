@@ -5,6 +5,7 @@ family = "bomb"
 title = "PNG bomb: 100000x100000 grey (10 GB) declared, 64 MiB of rows present"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P05"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: IDAT before any fcTL, frames after"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A05"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

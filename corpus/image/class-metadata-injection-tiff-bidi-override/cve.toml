@@ -5,6 +5,7 @@ family = "metadata-injection"
 title = "TIFF metadata text: bidi override (inert text)"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["M05"]
 bug_class = "active-content-in-metadata"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "polyglot"
 title = "WEBP polyglot: trailing shell comment"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W09"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""

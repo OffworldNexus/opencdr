@@ -5,6 +5,7 @@ family = "external-reference"
 title = "TIFF XMP reference: unc (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T19"]
 bug_class = "external-reference"
 reproducer = "generator"
 analogue_note = ""

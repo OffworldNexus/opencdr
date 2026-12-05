@@ -5,6 +5,7 @@ family = "lying-header"
 title = "WebP lying structure: VP8L 16384x16384 from a few dozen bytes (1 GiB of ARGB)"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W05"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

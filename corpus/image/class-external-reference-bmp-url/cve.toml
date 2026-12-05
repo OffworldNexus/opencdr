@@ -5,6 +5,7 @@ family = "external-reference"
 title = "BMP XMP reference: url (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B09"]
 bug_class = "external-reference"
 reproducer = "generator"
 analogue_note = ""

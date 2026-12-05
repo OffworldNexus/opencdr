@@ -5,6 +5,7 @@ family = "metadata-injection"
 title = "GIF metadata text: invalid utf8 (inert text)"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["M01"]
 bug_class = "active-content-in-metadata"
 reproducer = "generator"
 analogue_note = ""

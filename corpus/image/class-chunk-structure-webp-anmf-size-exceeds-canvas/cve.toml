@@ -5,6 +5,7 @@ family = "chunk-structure"
 title = "WebP chunk structure: ANMF 16384x16384 on a 4x4 canvas"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W18"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

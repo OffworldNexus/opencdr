@@ -5,6 +5,7 @@ family = "lying-header"
 title = "WebP lying structure: EXIF chunk before any image chunk"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W16"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "lying-header"
 title = "JPEG lying structure: Ah/Al = 0xFF in a baseline scan"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J24"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

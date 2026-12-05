@@ -5,6 +5,7 @@ family = "bomb"
 title = "GIF bomb: 1000 frames each declaring a 65535x65535 area"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G09", "G08"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

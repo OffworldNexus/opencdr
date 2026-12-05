@@ -5,6 +5,7 @@ family = "lying-header"
 title = "JPEG lying structure: SOF 65535x65535 grey over a 4-byte scan"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J11", "J10"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

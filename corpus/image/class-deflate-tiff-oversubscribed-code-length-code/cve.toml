@@ -5,6 +5,7 @@ family = "deflate"
 title = "TIFF Deflate strip whose code-length code has Kraft sum 1.5"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T12"]
 bug_class = "table-oversubscription"
 reproducer = "generator"
 analogue_note = ""

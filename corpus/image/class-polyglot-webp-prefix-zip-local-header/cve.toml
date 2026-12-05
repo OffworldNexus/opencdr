@@ -5,6 +5,7 @@ family = "polyglot"
 title = "WEBP polyglot: prefix zip local header"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["C03"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""
