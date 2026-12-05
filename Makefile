@@ -32,7 +32,7 @@ endef
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
         rs-format rs-fmt rs-lint rs-doc rs-test deny coverage mutants \
         py-format py-lint host-test cve-test \
-        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz \
+        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
         docs-check docs-serve
 
 help: ## Show available Make targets
@@ -121,6 +121,9 @@ e2e-hosts: ## Rust, Python and Node give byte-identical output (scripts/e2e-host
 
 fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)
 	$(call gate,fuzz)
+
+verifier: ## Verifier wasm: two clean builds, smoke test, shape check; dist/verifier/verifier.placeholder.wasm (not in fast-check or check)
+	bash scripts/verifier-build.sh
 
 wiring-report: # Non-failing status of the stub gates (part of fast-check)
 	@for g in $(GATES); do if [ -f scripts/$$g.sh ]; then s=wired; else s="NOT WIRED"; fi; printf '  gate %-10s %s\n' $$g "$$s"; done

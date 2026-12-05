@@ -103,16 +103,24 @@ def viramaBefore (T : Tables) (rev : List UInt64) : Bool :=
   | p :: _ => decide (cccOf T.ccc p = viramaCcc)
   | [] => false
 
+/-- The joining code of the first code point of `cs` that is not transparent, if there is one. A
+local `dropWhile` and `head?` (see `Bytes.firstByte`). -/
+def nearestNonT (tbl : List (Nat × Nat × JoiningType)) : List UInt64 → Option UInt64
+  | [] => none
+  | c :: rest =>
+    if decide (joiningOf tbl c = transparent) then nearestNonT tbl rest
+    else some (joiningOf tbl c)
+
 /-- RFC 5892 A.1, left: skipping transparent code points, the nearest one is `L` or `D`. -/
 def joinsLeft (T : Tables) (rev : List UInt64) : Bool :=
-  match (rev.dropWhile fun c => decide (joiningOf T.joining c = transparent)).head? with
-  | some c => decide (joiningOf T.joining c = 1) || decide (joiningOf T.joining c = 3)
+  match nearestNonT T.joining rev with
+  | some j => decide (j = 1) || decide (j = 3)
   | none => false
 
 /-- RFC 5892 A.1, right: skipping transparent code points, the nearest one is `R` or `D`. -/
 def joinsRight (T : Tables) (after : List UInt64) : Bool :=
-  match (after.dropWhile fun c => decide (joiningOf T.joining c = transparent)).head? with
-  | some c => decide (joiningOf T.joining c = 2) || decide (joiningOf T.joining c = 3)
+  match nearestNonT T.joining after with
+  | some j => decide (j = 2) || decide (j = 3)
   | none => false
 
 /-- May `c` follow `rev` (reversed) with `after` still to come? -/

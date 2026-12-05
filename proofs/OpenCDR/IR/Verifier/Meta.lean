@@ -58,13 +58,30 @@ def utcOk (z : UInt64) : Bool :=
   leW 32048 b && leW b 33608
     && (if leW 32768 z then decide ((z - 1) % 15 = 0) else decide (z % 15 = 0))
 
-/-- Euclid's algorithm, with its fuel given as a list (`fuel64`: 47 steps bound 32-bit inputs).
-Running out of fuel yields `0`, which refuses. -/
-def gcdFuel : List Unit → UInt64 → UInt64 → UInt64
-  | [], _, _ => 0
-  | _ :: fs, a, b => if decide (b = 0) then a else gcdFuel fs b (a % b)
+/-- A unary counter, the fuel of `gcdFuel`. Built from the verifier's own constructor and function,
+so the compiled closure links no `Init` list function (`List.replicate` is refused). -/
+inductive Fuel where
+  | z
+  | s (f : Fuel)
 
-def fuel64 : List Unit := List.replicate 64 ()
+def Fuel.plus : Fuel → Fuel → Fuel
+  | .z, g => g
+  | .s f, g => .s (Fuel.plus f g)
+
+/-- 64 steps of fuel: Euclid's algorithm on 32-bit inputs takes at most 47. Doubling six times. -/
+def fuel64 : Fuel :=
+  let f1 := Fuel.s .z
+  let f2 := Fuel.plus f1 f1
+  let f4 := Fuel.plus f2 f2
+  let f8 := Fuel.plus f4 f4
+  let f16 := Fuel.plus f8 f8
+  let f32 := Fuel.plus f16 f16
+  Fuel.plus f32 f32
+
+/-- Euclid's algorithm within the fuel. Running out of fuel yields `0`, which refuses. -/
+def gcdFuel : Fuel → UInt64 → UInt64 → UInt64
+  | .z, _, _ => 0
+  | .s fs, a, b => if decide (b = 0) then a else gcdFuel fs b (a % b)
 
 /-- A reduced rational: both terms at least 1 and `gcd = 1`. -/
 def ratOk (n d : UInt64) : Bool :=

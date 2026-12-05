@@ -91,7 +91,7 @@ def afterFrame (m : Machine) : Machine :=
 
 /-- `Begin`: exactly the 16 bytes of `beginFrame`. -/
 def beginStep (m : Machine) (fr : List UInt8) : Option Machine := do
-  need (decide (fr = beginFrame))
+  need (sameBytes fr beginFrame)
   pure { m with phase := phaseHeader }
 
 /-- `ImageHeader` (28-byte body). The first header declares the document's counts and the page

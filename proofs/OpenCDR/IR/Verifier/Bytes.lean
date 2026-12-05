@@ -37,9 +37,25 @@ def takeExact : List UInt8 → UInt64 → Option (List UInt8)
   | [], n => if decide (n = 0) then some [] else none
   | b :: bs, n => if decide (n = 0) then some [] else (takeExact bs (n - 1)).map (b :: ·)
 
+/-- The first element of a list, if any. A local `List.head?`: the compiled verifier links no `Init`
+list function (ADR-0004 decision 6), so the verifier defines the few list operations it needs. -/
+def firstByte : List UInt8 → Option UInt8
+  | [] => none
+  | b :: _ => some b
+
+/-- Byte equality of two lists, structural and word-by-word (no `instDecidableEq` of lists or bytes:
+both are `Init` declarations the link check refuses). -/
+def sameBytes : List UInt8 → List UInt8 → Bool
+  | [], [] => true
+  | [], _ :: _ => false
+  | _ :: _, [] => false
+  | a :: as, b :: bs => decide (a.toUInt64 = b.toUInt64) && sameBytes as bs
+
 /-- The byte at offset `i`, if the list has one. -/
 def byteAt (bs : List UInt8) (i : UInt64) : Option UInt64 :=
-  (dropW bs i).head?.map UInt8.toUInt64
+  match firstByte (dropW bs i) with
+  | some b => some b.toUInt64
+  | none => none
 
 /-- Little-endian `u16` at byte offset `i`. -/
 def u16At (bs : List UInt8) (i : UInt64) : Option UInt64 := do
