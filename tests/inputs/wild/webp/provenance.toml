@@ -1,0 +1,171 @@
+# Provenance of the third-party test inputs in this format directory. Accepted entries only.
+# Schema: docs/research/test-inputs.md, section 6; the rules are in tools/manifest_rules.py.
+# Only field names and values of the upstream files are recorded; removed metadata values are never stored.
+
+[[file]]
+name = "wild/webp/dispose_background.webp"
+class = "wild"
+kind = "webp"
+status = "accepted"
+sha256 = "90c00a77fdf87f2e6d1578a62322cda263e2bb9fd877b807480972717887754a"
+sha256_upstream = "90c00a77fdf87f2e6d1578a62322cda263e2bb9fd877b807480972717887754a"
+bytes = 1392
+modified = false
+origin = "https://github.com/image-rs/image-webp/tree/main/tests/images"
+source_url = "https://github.com/image-rs/image-webp/blob/main/tests/images/animated/dispose_background.webp"
+author = "Jay Hemnani"
+fetched = 2026-12-05
+licence = "Apache-2.0"
+licence_file = "wild/licenses/image-webp-LICENSE-APACHE.txt"
+evidence = "E2"
+features = ["webp", "animated"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/webp/lossless_indexed_1bit_palette.webp"
+class = "wild"
+kind = "webp"
+status = "accepted"
+sha256 = "1ea4a670f30492b93ea2a008edcebf4a4d9c9354a8b7f5408871a063b5ec708c"
+sha256_upstream = "1ea4a670f30492b93ea2a008edcebf4a4d9c9354a8b7f5408871a063b5ec708c"
+bytes = 554
+modified = false
+origin = "https://github.com/image-rs/image-webp/tree/main/tests/images"
+source_url = "https://github.com/image-rs/image-webp/blob/main/tests/images/regression/lossless_indexed_1bit_palette.webp"
+author = "Sergey \"Shnatsel\" Davidoff"
+fetched = 2026-12-05
+licence = "Apache-2.0"
+licence_file = "wild/licenses/image-webp-LICENSE-APACHE.txt"
+evidence = "E2"
+features = ["webp", "regression"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/webp/lossless_indexed_2bit_palette.webp"
+class = "wild"
+kind = "webp"
+status = "accepted"
+sha256 = "e6ba9f187b5095413cc774d9bf97c0ef03732ad979ea4b7184ec6e1a86d43a4f"
+sha256_upstream = "e6ba9f187b5095413cc774d9bf97c0ef03732ad979ea4b7184ec6e1a86d43a4f"
+bytes = 650
+modified = false
+origin = "https://github.com/image-rs/image-webp/tree/main/tests/images"
+source_url = "https://github.com/image-rs/image-webp/blob/main/tests/images/regression/lossless_indexed_2bit_palette.webp"
+author = "Sergey \"Shnatsel\" Davidoff"
+fetched = 2026-12-05
+licence = "Apache-2.0"
+licence_file = "wild/licenses/image-webp-LICENSE-APACHE.txt"
+evidence = "E2"
+features = ["webp", "regression"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/webp/lossless_indexed_4bit_palette.webp"
+class = "wild"
+kind = "webp"
+status = "accepted"
+sha256 = "ee85a860cbc3ecfa7177db9ae0d49811be0a05ff6dc1167b1fdb9984bf9890c1"
+sha256_upstream = "ee85a860cbc3ecfa7177db9ae0d49811be0a05ff6dc1167b1fdb9984bf9890c1"
+bytes = 17828
+modified = false
+origin = "https://github.com/image-rs/image-webp/tree/main/tests/images"
+source_url = "https://github.com/image-rs/image-webp/blob/main/tests/images/regression/lossless_indexed_4bit_palette.webp"
+author = "Sergey \"Shnatsel\" Davidoff"
+fetched = 2026-12-05
+licence = "Apache-2.0"
+licence_file = "wild/licenses/image-webp-LICENSE-APACHE.txt"
+evidence = "E2"
+features = ["webp", "regression"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/webp/random_lossless.webp"
+class = "wild"
+kind = "webp"
+status = "accepted"
+sha256 = "5988f42bfae86fb813d27dafc3fc8e259024d1048c9e41edb6bd008289b1b80a"
+sha256_upstream = "5988f42bfae86fb813d27dafc3fc8e259024d1048c9e41edb6bd008289b1b80a"
+bytes = 36742
+modified = false
+origin = "https://github.com/image-rs/image-webp/tree/main/tests/images"
+source_url = "https://github.com/image-rs/image-webp/blob/main/tests/images/animated/random_lossless.webp"
+author = "Jonathan Behrens"
+fetched = 2026-12-05
+licence = "Apache-2.0"
+licence_file = "wild/licenses/image-webp-LICENSE-APACHE.txt"
+evidence = "E2"
+features = ["webp", "animated"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/webp/random_lossy.webp"
+class = "wild"
+kind = "webp"
+status = "accepted"
+sha256 = "23a17de1e9ec907f2d503e8eda4036fcdb87ff55ac7f2a7468cf05dfbdb6d7f6"
+sha256_upstream = "23a17de1e9ec907f2d503e8eda4036fcdb87ff55ac7f2a7468cf05dfbdb6d7f6"
+bytes = 22666
+modified = false
+origin = "https://github.com/image-rs/image-webp/tree/main/tests/images"
+source_url = "https://github.com/image-rs/image-webp/blob/main/tests/images/animated/random_lossy.webp"
+author = "Jonathan Behrens"
+fetched = 2026-12-05
+licence = "Apache-2.0"
+licence_file = "wild/licenses/image-webp-LICENSE-APACHE.txt"
+evidence = "E2"
+features = ["webp", "animated"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/webp/reset_animation.webp"
+class = "wild"
+kind = "webp"
+status = "accepted"
+sha256 = "900c90b29f540c95b2d2b24db7d82101a7db767f02f0cf5b57bc2e2083fc96ef"
+sha256_upstream = "900c90b29f540c95b2d2b24db7d82101a7db767f02f0cf5b57bc2e2083fc96ef"
+bytes = 188
+modified = false
+origin = "https://github.com/image-rs/image-webp/tree/main/tests/images"
+source_url = "https://github.com/image-rs/image-webp/blob/main/tests/images/animated/reset_animation.webp"
+author = "Sergey \"Shnatsel\" Davidoff"
+fetched = 2026-12-05
+licence = "Apache-2.0"
+licence_file = "wild/licenses/image-webp-LICENSE-APACHE.txt"
+evidence = "E2"
+features = ["webp", "animated"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"

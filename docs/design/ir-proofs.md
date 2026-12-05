@@ -49,9 +49,9 @@ flowchart LR
 
 | Slot | v1 content | To extend | Re-proved | Kernel cases |
 |---|---|---|---|---|
-| Layout (channels × depth) | {gray, gray+alpha, RGB, RGBA} × {8, 16}. Wire codes 1–2 from ADR-0002; codes 3–8 provisional until #125/#128 | a row in `Profile.layouts` for an existing pair. A new channel count or depth edits `Channels` or `Depth` and needs an ADR | nothing | one minimal stream per row |
-| Colour space | codes {1, 2} | a row in `colorSpaces` | nothing | one case |
-| Pages | `page_count = 1`; metadata belongs to the document and follows the first page header | a spec edit: the `page_count` wire slot in `headerFrame` and `parse`, and a new IR version | T1, T2 and T4 | positive and negative two-page cases (present, under a test profile) |
+| Layout (channels × depth) | {gray, gray+alpha, RGB, RGBA} × {8, 16}, wire codes 1–8 final (ADR-0002 decision 2). The alpha twin is derived from the table (an RGB code whose code + 1 is RGBA at the same depth), kernel-checked to be exactly codes 1 and 5 | a row in `Profile.layouts` for an existing pair. A new channel count or depth edits `Channels` or `Depth` and needs an ADR | nothing | one minimal stream per row; twin cases |
+| Colour space | enabled rows (code, minimum depth) `[(1, 8), (2, 8)]`; codes 3–8 reserved (ADR-0002 decision 3) and refused like any unknown code; `Params.ok` requires the layout's depth to meet the row's | a row in `colorSpaces`, an ADR and a new IR version | nothing | enabled, reserved and too-shallow cases; a 16-bit row under a test profile |
+| Pages | `page_count` from 1 to 2³² − 1 (`Profile.pagesOk`), `> 1` only with the pages flag; declared in the first header, `0` in later ones (written by `serialise`); metadata follows the first header; one layout per document. In v1 since ADR-0002 decision 8 | a change to `pagesOk`, an ADR and a new IR version | nothing | two-page and twin-page cases under `Profile.v1` |
 | Unicode tables | generated `Tables.v1` | regeneration, which makes a new IR version | nothing; T1, T2 and T5 hold for every well-formed table | unchanged |
 
 For the amendment: 16-bit samples are little-endian, like every other IR field (ADR-0004 decision 8). Samples are opaque to the verifier, but encoders must agree on the byte order for byte identity.

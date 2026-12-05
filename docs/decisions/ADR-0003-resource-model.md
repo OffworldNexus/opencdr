@@ -1,8 +1,8 @@
 # ADR-0003: Resource model, size caps, fuel and time
 
-- Status: Accepted (amended by #128 and #126; strategist, 2026-12-05)
-- Date: 2026-12-05 (accepted); amended 2026-12-05 (#128, #126)
-- Issue: #23 (epic #9); amendments #128 (owner answers #125) and #126 (policy kinds); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
+- Status: Accepted (amended by #128, #152 and #126; strategist, 2026-12-05)
+- Date: 2026-12-05 (accepted); amended 2026-12-05 (#128, #152, #126)
+- Issue: #23 (epic #9); amendments #128 (owner answers #125), #152 (TIFF camera RAW pre-scan) and #126 (policy kinds); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
 - Design: [images-ir.md](../design/images-ir.md) §6
 - Inputs: [node-cpu-budget.md](../research/node-cpu-budget.md), [guest-abi.md](../research/guest-abi.md) F4b/F10, [2026-12-05-c-codecs-wasm.md](../research/2026-12-05-c-codecs-wasm.md) "Inputs for ADR #22 and #23", [image-codecs.md](../research/image-codecs.md) §4.1; owner decisions OD-6, OD-7, OD-10, OD-11
 
@@ -29,7 +29,7 @@
 | BMP (top-down or bottom-up) | `c_bmp + b_in × W_in` | band | positional reads, any row order |
 | BMP RLE4/RLE8 | `+ P_in` | frame (in) | delta records move the cursor |
 | TIFF strips or tiles, any page | `c_tiff + k_strip × r × W_in` | band | one strip or tile row; `r = H_in` makes it a frame |
-| TIFF pre-scan | `c_ifd` | band | walks the IFD chain once to count pages and read alpha; keeps a count and two cursors (Floyd cycle detection: a loop is `malformed-input`), not the offsets |
+| TIFF pre-scan | `c_ifd` | band | walks the IFD chain once to count pages, read alpha and look for camera RAW markers (also in at most 8 `SubIFDs` of IFD0, entry headers only; status `11`, ADR-0001 decision 3); keeps a count and two cursors (Floyd cycle detection: a loop is `malformed-input`), not the offsets |
 
 | Quantity | Formula | Tag | Reason |
 |---|---|---|---|
@@ -45,11 +45,11 @@
 | `ir_bytes` | `24 + M + Σ_p (36 + F_p × (12 + 8 × ceil(H_p / band_rows_p) + C × P_p))`, `band_rows_p = max(1, floor(BAND_BYTES / (W_p × C)))` | frame (out) | `Begin` 16 + `End` 8; one `ImageHeader` (36) per page; `FrameStart` 12; `M` = metadata frame bytes |
 | colour conversion (decoders) | `c_cms + k_cms × W_in` | band | per-row transform; the component is a follow-up survey |
 | channel, depth and alpha conversion (decoders) | `k_cv × C × W` | band | per output row, after resampling |
-| `fuel_decode` | `f0 + f_b × B + Σ_p (f_in × P_in,p + (f_out + f_cv) × F_p × P_p) + f_ifd × N` | frame | ref. 13.6 per input pixel, JPEG at 1/8; `f_cv` covers gray/RGB, depth, compositing and colour space at the output size; `f_ifd` the page pre-scan |
+| `fuel_decode` | `f0 + f_b × B + Σ_p (f_in × P_in,p + (f_out + f_cv) × F_p × P_p) + f_ifd × (N + 8) × E_max` | frame | ref. 13.6 per input pixel, JPEG at 1/8; `f_cv` covers gray/RGB, depth, compositing and colour space at the output size; `f_ifd` is the TIFF pre-scan per IFD entry read: the `N` chain IFDs plus at most 8 `SubIFDs` of IFD0, at most `E_max = 65_535` entries each; Floyd's second cursor reads only entry counts and next offsets (at most `2N` hops, inside `f_ifd`'s constant). Measured on 9 IFDs (IFD0 and 8 SubIFDs) of 65,535 entries each |
 | `fuel_verify` | `v0 + v_f × frames + v_b × control bytes` | frame | a `Rows` frame costs its header: samples are never parsed |
 | `fuel_encode` | `e0 + e_px(C) × Σ_p F_p × P_p` | frame | measured per layout |
 
-A HEIC, HEIF or AVIF input is refused after identification (ADR-0001 decision 7) and needs no model.
+Any `unsupported-format` row (ADR-0001 decision 7) is refused after identification and needs no model, except TIFF-based camera RAW (`raw`): it is identified as TIFF and refused by the TIFF pre-scan (status `11`), so the `c_ifd` and `f_ifd` terms apply.
 
 **4. Whole-frame exceptions are pixel budgets** (OD-6): the generated page states, per variant, `max input pixels = (max_memory − fixed terms) / k_px` at the configured `max_memory` (WebP references from #60: 4.6, 7 and 10.5 B/px for the pure-Rust decoder; libwebp coefficients replace them once measured). Exceeding it is `memory-exceeded`, never a dimension rejection: input dimensions are never a reject reason by themselves.
 
@@ -76,7 +76,7 @@ There is no page, frame or animation-wide pixel cap: `frames × canvas` appears 
 
 **10. Defaults** (`max_dimensions`, `max_pixels`, `max_memory`, `max_fuel`, `max_time`, byte caps) are generated from the models for a documented reference workload; nothing is typed into an ADR or a page. The measurement contract of the draft stands: `measured <= model <= 1.25 × measured`, band terms flat when `H` doubles and when `N` doubles, each limit a typed stop with a healthy host, the three hosts within one 64 KiB page.
 
-**11. Alternatives do not share budgets** (#125). Each attempt runs under its own alternative's `max_memory`, `max_fuel`, byte caps and `max_time`, and the deadline restarts per attempt. A run attempt's rejection then depends only on its own alternative's keys, so its `reasons[]` entry names a key that really changes that outcome, and fuel counts per attempt stay deterministic. (An alternative skipped from an earlier attempt's refusal status, ADR-0001 decision 11 (c), carries a derived reason; for an honest decoder a skip never changes the winner, and a lying one can only steer among the developer's own later alternatives, discarding those of the other kinds (amended by #126).) A shared fuel pool or deadline would let alternative 1's spend refuse alternative 2 under a key alternative 2 does not own. Cost: attempts run one after another and their VMs are dropped in between, so peak memory per document is the largest alternative's; worst-case CPU and wall time are the sums over the alternatives tried plus one identify run, and a list holds at most 8 alternatives (ADR-0001 decision 11, owner decision Q10), so the multiplier an input can trigger is the developer's and bounded. The generated page and `opencdr budget` state both, and the policy page advises putting the cheapest alternative first.
+**11. Alternatives do not share budgets** (#125). Each attempt runs under its own alternative's `max_memory`, `max_fuel`, byte caps and `max_time`, and the deadline restarts per attempt. A run attempt's rejection then depends only on its own alternative's keys, so its `reasons[]` entry names a key that really changes that outcome, and fuel counts per attempt stay deterministic. (An alternative skipped from an earlier attempt's refusal status, ADR-0001 decision 11 (c), carries a derived reason; for an honest decoder a skip never changes the winner, and a lying one can only steer among the developer's own later alternatives, discarding those of the other kinds, or with status `11` every later one (amended by #126).) A shared fuel pool or deadline would let alternative 1's spend refuse alternative 2 under a key alternative 2 does not own. Cost: attempts run one after another and their VMs are dropped in between, so peak memory per document is the largest alternative's; worst-case CPU and wall time are the sums over the alternatives tried plus one identify run, and a list holds at most 8 alternatives (ADR-0001 decision 11, owner decision Q10), so the multiplier an input can trigger is the developer's and bounded. The generated page and `opencdr budget` state both, and the policy page advises putting the cheapest alternative first.
 
 ## Amendments
 
@@ -90,7 +90,12 @@ There is no page, frame or animation-wide pixel cap: `frames × canvas` appears 
 - Decision 11 is new: budgets per alternative, at most 8 alternatives.
 - Decisions 1 and 3 also gain per-page and per-frame encoder bookkeeping terms (`k_pg`, `k_fr`), the `host_result` term, and `C` at the alpha twin under `channels = "auto"`.
 
-**2026-12-05, #126** (owner decision: policy kinds; ADR-0001 decision 11). No formula, term, cap or budget changes. Decision 11: the parenthesis on a lying refusal status now says it can discard later alternatives of the other kinds, not only refuse its own attempt; the worst case (one identify run plus N attempts) is unchanged, since a skip only removes attempts.
+**2026-12-05, #152** (conductor decision on Q12, owner may override):
+
+- Decision 3: the TIFF pre-scan also reads up to 8 `SubIFDs` of IFD0 for camera RAW markers (status `11`); `fuel_decode`'s pre-scan term becomes `f_ifd × (N + 8) × E_max`; TIFF-based RAW is the one `unsupported-format` case with a model.
+- Q12/Q13 default applied by conductor decision, owner may override; accepted by strategist, 2026-12-05.
+
+**2026-12-05, #126** (owner decision: policy kinds; ADR-0001 decision 11). No formula, term, cap or budget changes. Decision 11: the parenthesis on a lying refusal status now says it can discard later alternatives of the other kinds, not only refuse its own attempt; the worst case (one identify run plus N attempts) is unchanged, since a skip only removes attempts. The #152 terms (TIFF pre-scan over 8 `SubIFDs`, `f_ifd × (N + 8) × E_max`) stand.
 
 ## Rejected alternatives
 

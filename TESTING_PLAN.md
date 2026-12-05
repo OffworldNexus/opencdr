@@ -1,6 +1,6 @@
 # OpenCDR Testing Plan
 
-> **Status: PROPOSED — awaiting owner validation.** Nothing below is validated until the owner closes the `kind:human`, `human:review` issue "Validate TESTING_PLAN.md (initial plan)". No test or production code may be written for a story until it is. Later changes follow the same gate.
+> **Status: PROPOSED — awaiting owner validation.** Nothing below is validated until the owner closes the `kind:human`, `human:review` issue "Validate TESTING_PLAN.md (initial plan)". No test or production code may be written for a story until it is. Later changes follow the same gate. The image stories named in section 2 are validated (#127).
 
 ## 1. Testing Philosophy
 
@@ -12,7 +12,7 @@ Each story has an id; every test carries it in its name. No test exists unless i
 
 ## 2. Images (Milestone 1)
 
-> **PROPOSED — awaiting owner validation (issue #127).** IMG-1, IMG-2, IMG-4, IMG-5, IMG-6, IMG-8, IMG-9, IMG-10, IMG-11, IMG-12, IMG-13, IMG-14 and IMG-15, and RES-1, are proposals; no test or code for them starts before the owner validates them.
+> **Validated by the owner on #127** (IMG-1, IMG-2, IMG-4, IMG-5, IMG-6, IMG-8, IMG-9, IMG-10, IMG-11, IMG-12, IMG-13, IMG-14, IMG-15, and the changed RES-1, RES-3 and DX-2).
 
 - **IMG-1 Any image in, a clean image out:** Hand OpenCDR a valid PNG, JPEG, GIF, WebP, BMP or TIFF and get back a fresh, well-formed image (a still image, or an animation or paged document an outcome accepts, see IMG-5) whose pixels match the original within the documented tolerance, readable by independent image tools.
 - **IMG-2 Constraints decide what comes out:** Within an outcome (one acceptable result the developer describes, see IMG-10), an image larger than the requested width, height or, for a still image, its pixel count is fitted into the box by default, never enlarged, and the result says it was resized; an outcome that refuses instead rejects it with the limit and the setting to change. An outcome accepts only the kinds it names (see IMG-5) and, optionally, only some input formats. A format outside those is refused right after identification, before any decoder runs; a shape mismatch (kind) is reported as soon as the header reveals it, before any pixel is decoded; both name the setting. Under the default, a large image is stopped only by the memory, time and size limits, never by its dimensions as such.

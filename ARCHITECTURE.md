@@ -7,7 +7,7 @@ This document records the decisions OpenCDR has accepted and the invariants ever
 ```mermaid
 flowchart LR
   subgraph untrusted ["Z0–Z1 untrusted"]
-    in["input bytes"] --> id["identify VM<br/>reads 64 bytes"]
+    in["input bytes"] --> id["identify VM<br/>reads 256 bytes"]
     dec["decoder VM<br/>no capabilities"]
   end
   id -- "format id" --> gate{"host gate<br/>before any decoder"}

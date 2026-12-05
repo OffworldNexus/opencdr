@@ -1,0 +1,22 @@
+#!/usr/bin/env -S uv run --no-project --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Entry class-lying-header-png-rgb-row-bytes-wrap-u32: PNG lying structure: width*3 wraps a 32-bit multiply to 2.
+
+Inert reproducer (structure plus a canary, no payload). Writes input.png next to this file, or into
+--out DIR, and prints "<sha256> <bytes>". Manifest and rules: cve.toml, corpus/README.md.
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from _lib.registry import run
+
+SLUG = "class-lying-header-png-rgb-row-bytes-wrap-u32"
+
+if __name__ == "__main__":
+    run(SLUG, Path(__file__), sys.argv)

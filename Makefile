@@ -29,7 +29,7 @@ define gate
 @if [ -f scripts/$(1).sh ]; then bash scripts/$(1).sh $(2); else echo "NOT WIRED: $(1) (scripts/$(1).sh does not exist yet)" >&2; fi
 endef
 
-.PHONY: help setup fast-check check clean guard wiring wiring-report \
+.PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
         rs-format rs-fmt rs-lint rs-doc rs-test deny coverage mutants \
         py-format py-lint host-test \
         wasm cve budgets budgets-check e2e-hosts fuzz \
@@ -47,8 +47,11 @@ check: fast-check deny cve budgets-check e2e-hosts fuzz docs-check ## Epic/relea
 
 clean: rs-format py-format ## Format Rust and Python
 
-guard: ## Refuse >5 MiB files, .env secrets, oversized corpus files, committed WASM
+guard: ## Refuse .env secrets, committed WASM and archives, files over 5 MiB, plain files over 64 KiB under corpus/ and tests/inputs/, Git LFS inputs over 8 MiB each or 1 GiB total
 	$(UV) run --no-project tools/guard.py
+
+inputs-check: ## Refuse Git LFS pointer files in tests/inputs and corpus (fails on a tree with no LFS inputs: exit 4)
+	$(UV) run --no-project tools/lfs_check.py tests/inputs corpus
 
 rs-format: ## Format the Rust workspace
 	$(call rs,$(CARGO) fmt --all)
@@ -94,7 +97,8 @@ host-test: ## Python and Node host suites (when the hosts exist)
 wasm: ## Build the guest WASM modules (scripts/wasm.sh)
 	$(call gate,wasm)
 
-cve: ## Run the CVE corpus on every host and regenerate docs/testing/CVE-COVERAGE.md (scripts/cve.sh)
+# cve runs inputs-check first: a corpus run over zero entries or over pointer files must never pass.
+cve: inputs-check ## Run the CVE corpus on every host and regenerate docs/testing/CVE-COVERAGE.md (scripts/cve.sh)
 	$(call gate,cve)
 
 budgets: ## Measure the resource models and regenerate docs/reference/resources.md (scripts/budgets.sh)

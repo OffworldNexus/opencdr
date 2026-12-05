@@ -135,7 +135,7 @@ structure Params where
   layout : Nat
   animation : Bool
   metaMode : MetaMode
-  /-- More than one page permitted (policy `pages = "all"` and a multi-page target). -/
+  /-- More than one page permitted (derived from the alternative's `kind = "pages"`, whose output is multi-page). -/
   pages : Bool
   /-- `channels = "auto"`: the layout's alpha twin (code + 1) is accepted too. -/
   alphaTwin : Bool

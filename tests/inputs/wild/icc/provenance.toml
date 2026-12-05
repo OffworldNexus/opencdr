@@ -1,0 +1,243 @@
+# Provenance of the third-party test inputs in this format directory. Accepted entries only.
+# Schema: docs/research/test-inputs.md, section 6; the rules are in tools/manifest_rules.py.
+# Only field names and values of the upstream files are recorded; removed metadata values are never stored.
+
+[[file]]
+name = "wild/icc/AdobeCompat-v2.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "60fb2adecacf82132db0b1c09b303316f3bbd9e2823e7ba096d01627d12d57c9"
+sha256_upstream = "60fb2adecacf82132db0b1c09b303316f3bbd9e2823e7ba096d01627d12d57c9"
+bytes = 374
+modified = false
+origin = "https://github.com/saucecontrol/Compact-ICC-Profiles"
+source_url = "https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/profiles/AdobeCompat-v2.icc"
+author = "saucecontrol"
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["icc", "AdobeCompat-v2"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/AdobeCompat-v4.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "1e35b53d118eba6835a7bac06137ea87cd5ad6eee97b20a88b29ab6356b00e43"
+sha256_upstream = "1e35b53d118eba6835a7bac06137ea87cd5ad6eee97b20a88b29ab6356b00e43"
+bytes = 480
+modified = false
+origin = "https://github.com/saucecontrol/Compact-ICC-Profiles"
+source_url = "https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/profiles/AdobeCompat-v4.icc"
+author = "saucecontrol"
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["icc", "AdobeCompat-v4"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/DisplayP3Compat-v2-micro.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "a917f04df365b7331e614a32ea309975006e851b5a39ecb9ace8f07172e9ef6e"
+sha256_upstream = "a917f04df365b7331e614a32ea309975006e851b5a39ecb9ace8f07172e9ef6e"
+bytes = 456
+modified = false
+origin = "https://github.com/saucecontrol/Compact-ICC-Profiles"
+source_url = "https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/profiles/DisplayP3Compat-v2-micro.icc"
+author = "saucecontrol"
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["icc", "DisplayP3Compat-v2-micro"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/DisplayP3Compat-v4.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "231752984cd4a5278e1b8d2390fe496767d4511fc81f54e1a5c69ae9ab4c42b5"
+sha256_upstream = "231752984cd4a5278e1b8d2390fe496767d4511fc81f54e1a5c69ae9ab4c42b5"
+bytes = 480
+modified = false
+origin = "https://github.com/saucecontrol/Compact-ICC-Profiles"
+source_url = "https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/profiles/DisplayP3Compat-v4.icc"
+author = "saucecontrol"
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["icc", "DisplayP3Compat-v4"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/libjpeg-turbo-test1.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "1a996ebe6b5d1e7a21620993ce1903df16e4e8fa6cca312bedfb5ae133e62b4d"
+sha256_upstream = "1a996ebe6b5d1e7a21620993ce1903df16e4e8fa6cca312bedfb5ae133e62b4d"
+bytes = 557536
+modified = false
+origin = "https://github.com/libjpeg-turbo/libjpeg-turbo/tree/main/testimages"
+source_url = "https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/testimages/test1.icc"
+author = "Marti Maria Saguer (Little CMS)"
+fetched = 2026-12-05
+licence = "MIT"
+licence_file = "wild/licenses/libjpeg-turbo-testimages.txt"
+evidence = "E1"
+features = ["icc", "lcms", "test1"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/libjpeg-turbo-test3.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "cfc64b172c5f4f054d39e4eceeda4b9ed8e598ecb022e51936d501d84c34c381"
+sha256_upstream = "cfc64b172c5f4f054d39e4eceeda4b9ed8e598ecb022e51936d501d84c34c381"
+bytes = 28484
+modified = false
+origin = "https://github.com/libjpeg-turbo/libjpeg-turbo/tree/main/testimages"
+source_url = "https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/testimages/test3.icc"
+author = "Marti Maria Saguer (Little CMS)"
+fetched = 2026-12-05
+licence = "MIT"
+licence_file = "wild/licenses/libjpeg-turbo-testimages.txt"
+evidence = "E1"
+features = ["icc", "lcms", "test3"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/sRGB-v2-magic.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "af4efe28f6d311799865f325ba39184a2e978b113ca74124d60af7de22b105f4"
+sha256_upstream = "af4efe28f6d311799865f325ba39184a2e978b113ca74124d60af7de22b105f4"
+bytes = 736
+modified = false
+origin = "https://github.com/saucecontrol/Compact-ICC-Profiles"
+source_url = "https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/profiles/sRGB-v2-magic.icc"
+author = "saucecontrol"
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["icc", "sRGB-v2-magic"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/sRGB-v4.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "c56e1685d888f5edb92fe07f2750f387f8fe8e91b32ff8fb0b56bfbbb9458353"
+sha256_upstream = "c56e1685d888f5edb92fe07f2750f387f8fe8e91b32ff8fb0b56bfbbb9458353"
+bytes = 480
+modified = false
+origin = "https://github.com/saucecontrol/Compact-ICC-Profiles"
+source_url = "https://github.com/saucecontrol/Compact-ICC-Profiles/blob/master/profiles/sRGB-v4.icc"
+author = "saucecontrol"
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["icc", "sRGB-v4"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/sRGB_IEC61966-2-1_black_scaled.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "c4c1153168e817be61a676e403c370ce2c485a6bd54fbb59c3850845cfefad00"
+sha256_upstream = "c4c1153168e817be61a676e403c370ce2c485a6bd54fbb59c3850845cfefad00"
+bytes = 3048
+modified = false
+origin = "https://github.com/python-pillow/Pillow/tree/main/Tests/icc"
+source_url = "https://github.com/python-pillow/Pillow/blob/main/Tests/icc/sRGB_IEC61966-2-1_black_scaled.icc"
+author = "International Color Consortium"
+fetched = 2026-12-05
+licence = "ICC no-change grant"
+licence_file = "wild/licenses/ICC-no-change-grant.txt"
+evidence = "E1*"
+features = ["icc", "sRGB", "sRGB_IEC61966-2-1_black_scaled"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/icc/sRGB_v4_ICC_preference.icc"
+class = "wild"
+kind = "icc"
+status = "accepted"
+sha256 = "83174717332326ddc198d9df188a4daec27b8979ba152cebbfc470c793d0bb11"
+sha256_upstream = "83174717332326ddc198d9df188a4daec27b8979ba152cebbfc470c793d0bb11"
+bytes = 60960
+modified = false
+origin = "https://github.com/python-pillow/Pillow/tree/main/Tests/icc"
+source_url = "https://github.com/python-pillow/Pillow/blob/main/Tests/icc/sRGB_v4_ICC_preference.icc"
+author = "International Color Consortium"
+fetched = 2026-12-05
+licence = "ICC no-change grant"
+licence_file = "wild/licenses/ICC-no-change-grant.txt"
+evidence = "E1*"
+features = ["icc", "sRGB", "sRGB_v4_ICC_preference"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 ImageCms (LittleCMS) profile parse"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"

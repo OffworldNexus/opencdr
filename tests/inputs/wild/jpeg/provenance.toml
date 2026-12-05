@@ -1,0 +1,57 @@
+# Provenance of the third-party test inputs in this format directory. Accepted entries only.
+# Schema: docs/research/test-inputs.md, section 6; the rules are in tools/manifest_rules.py.
+# Only field names and values of the upstream files are recorded; removed metadata values are never stored.
+
+[[file]]
+name = "wild/jpeg/CMYK_closeup.jpg"
+class = "wild"
+kind = "jpeg"
+status = "accepted"
+sha256 = "e20f3124cb6826a2c12a51d3affa05a5a813d755196e07430b8275cdde665dba"
+sha256_upstream = "e20f3124cb6826a2c12a51d3affa05a5a813d755196e07430b8275cdde665dba"
+bytes = 2081826
+modified = false
+origin = "https://commons.wikimedia.org/wiki/File:CMYK_closeup.jpg"
+source_url = "https://commons.wikimedia.org/wiki/File:CMYK_closeup.jpg"
+author = "Psi\u0125edelisto"
+upload_timestamp = "2018-02-24T09:51:27Z"
+page_revid = 844026498
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_template = "{{self|cc-zero}}"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["jpeg", "cmyk"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/jpeg/CMYK_under_a_microscope.jpg"
+class = "wild"
+kind = "jpeg"
+status = "accepted"
+sha256 = "b8731ba414794137e80113ab783b152f13e4dbf70302aaa14e957b4d77286456"
+sha256_upstream = "b8731ba414794137e80113ab783b152f13e4dbf70302aaa14e957b4d77286456"
+bytes = 1854295
+modified = false
+origin = "https://commons.wikimedia.org/wiki/File:CMYK_under_a_microscope.jpg"
+source_url = "https://commons.wikimedia.org/wiki/File:CMYK_under_a_microscope.jpg"
+author = "Psi\u0125edelisto"
+upload_timestamp = "2018-02-24T09:51:27Z"
+page_revid = 844026551
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_template = "{{self|cc-zero}}"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["jpeg", "cmyk"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"
