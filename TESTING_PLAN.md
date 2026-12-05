@@ -20,6 +20,21 @@ Each story has an id; every test carries it in its name. No test exists unless i
 - **IMG-6 Broken input fails cleanly:** Truncated files, lying headers, unknown formats and empty input produce a typed rejection with a stable code, never a crash, a hang or partial output.
 - **IMG-7 Polyglots lose their second life:** An image that is also an archive, a script or a document comes out as only an image; the extra content is gone.
 
+### iPhone photos and AVIF (PROPOSED — awaiting owner validation)
+
+- **IMG-8 An iPhone photo in, a clean image out:** Hand OpenCDR a HEIC or HEIF photo of the kind an iPhone takes by default and get back a fresh image in the format the policy chooses (such as WebP), whose pixels match the original within the documented tolerance and which independent image tools open without complaint.
+- **IMG-9 AVIF in, the same clean result:** An AVIF image goes through the same policy and comes out the same way as an iPhone photo, with the same promises about a fresh, well-formed file, pixels and independent readability.
+- **IMG-10 The orientation tag is applied once:** A phone photo's orientation tag is applied exactly once, by the rebuild, so the picture comes out upright and no viewer turns it a second time. The other orientation rules are IMG-3's.
+- **IMG-11 Colours land in the target colour space:** A wide-colour phone photo comes out in the target colour space (sRGB by default), with its colours within the colour tolerance documented for IMG-1. A colour description OpenCDR does not support is rejected with a stable code that says the colour description is unsupported, copies nothing from the file's colour text (as DX-2 requires), and is never converted into wrong colours.
+- **IMG-12 Bursts and animations need an opt-in:** A file holding several pictures (a burst of photos or an animation) is refused unless the animation option is set. With it set, the frame policy and frame limit of IMG-5 apply, and a first-frame policy follows IMG-5 as it stands.
+- **IMG-13 Hidden extras stay out of the output by default:** Depth maps (extra distance pictures), HDR extras (brightness-boost data) and embedded thumbnails stored inside the file are dropped. No setting keeps them in this milestone unless the owner decides otherwise. The output of a Live Photo never contains its paired video or any reference to it, and the video is never read when it is supplied.
+- **IMG-14 Lying or truncated photos fail fast:** A truncated, lying or half-written file of these kinds gets a typed rejection with a stable code, within the time limit of RES-3, with no crash, no hang and no partial output. The rejection repeats no bytes from the file, as DX-2 requires.
+- **IMG-15 Every host gives the same answer:** The same phone photo or AVIF file, with the same policy, yields byte-identical output or the identical rejection from the CLI, the Rust library, the Python package and the Node package, as HOST-1 requires.
+- **IMG-16 A huge photo fits a small box without a huge detour:** Asking for an enormous phone photo to fit a small size needs memory that follows the requested size rather than the original size, as documented. Where a case cannot be done that way, the documentation says so and the result is a rejection naming the memory limit and the setting that raises it (RES-1, RES-2 and RES-3 apply).
+- **IMG-17 Location and camera data stay out unless asked for:** A phone photo's location, camera and capture time are dropped by default. When requested, only the allow-listed fields survive, or are returned separately as structured data, as IMG-4 describes. Any text kept or returned is valid, clean text.
+
+> Status: PROPOSED. These stories are validated only when the owner closes the `kind:human`, `human:review` issue "Validate TESTING_PLAN.md update for HEIC/HEIF/AVIF input". No test or production code for them may be written before then.
+
 ---
 
 ## 3. Constraints, Resources & Honest Numbers
