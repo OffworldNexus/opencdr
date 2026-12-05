@@ -1,7 +1,7 @@
 ---
-status: Accepted
+status: Accepted (amended by #181; strategist, 2026-12-06)
 owner: architect
-issue: "#86 (epic #83)"
+issue: "#86 (epic #83); amendment #181 (metadata field mask)"
 ---
 # IR v1 proofs: spec, theorems, gate and fallback conditions
 
@@ -55,6 +55,36 @@ flowchart LR
 | Unicode tables | generated `Tables.v1` | regeneration, which makes a new IR version | nothing; T1, T2 and T5 hold for every well-formed table | unchanged |
 
 For the amendment: 16-bit samples are little-endian, like every other IR field (ADR-0004 decision 8). Samples are opaque to the verifier, but encoders must agree on the byte order for byte identity.
+
+### 2.1 Amendment #181: the metadata field mask
+
+`VerifierParams` gains `meta_fields` (ADR-0002, #181 amendment). The delta, file by file; the verifier state and every other rule are unchanged.
+
+| File | Change |
+|---|---|
+| `Abi.lean` | `def PARAMS_BYTES : Nat := 32`; `RawParams` gains `w3 : UInt64`; `RawParams.ofBytes b := ⟨…, UInt64.ofNat (field b 24 8)⟩`; docstrings say 32 bytes, four words |
+| `Spec.lean` | `Params` gains `metaMask : Nat` (the wire's `meta_fields`; named apart from the `metaFields` table; bit `id − 1`: field `id` may appear). `Params.ok` adds `p.metaMask < 2 ^ 14 && ((p.metaMode == .none) == (p.metaMask == 0))`. `Params.bytes` appends `u16 p.metaMask ++ u16 0 ++ u32 0`. New `fieldKept (p : Params) (id : Nat) : Bool := 1 ≤ id && (p.metaMask >>> (id - 1)) % 2 == 1`; `metaOk` adds `metadata.all (fun e => fieldKept p e.field)` |
+| `Theorems.lean` | `Sound`: `paramBytes.length = PARAMS_BYTES` |
+| `Verifier/Layout.lean` | `VParams` gains `metaMask : UInt64`, set as `metaMask := raw.w3` in `decodeParams`'s `let p : VParams := { … }` literal; `decodeParams` adds `decide ((raw.w3 >>> 14) = 0)` and `decide (p.metaMode = 0) == decide (raw.w3 = 0)` |
+| `Verifier/Machine.lean` | `metaStep` takes `p : VParams`; after `metaFrameOk` returns `id` it adds `need (leW 1 id && decide (((p.metaMask >>> (id - 1)) &&& 1) = 1))` (the `1 ≤ id` test is local, so the rule does not lean on `lastMeta`'s initial value); `stepMachine` passes `p` |
+| `Cases.lean`, `VerifierCases.lean` | `params n` (positional today) is rewritten with named fields and sets `metaMask := 0`; `pk` and every case with a metadata mode set `metaMask := 0x3FFF`; `rawOf` gains a trailing `(mf : Nat := 0)`, written as `u64 mf` at offset 24, so existing call sites stay |
+| `runtime/glue.c` | `OPENCDR_PARAMS_BYTES 32u` (so `OPENCDR_STATE_AT` 32, `OPENCDR_FRAME_AT` 96, block 4,192 bytes); `raw_params` loads four words into `lean_alloc_ctor(0, 0, 32)`; comments say 32 |
+
+Kernel cases (each paired with `safeIRb` through `verdict` where a `Params` can carry it, otherwise `rawOf` and `step`):
+
+| Case | Params | Stream | Verdict |
+|---|---|---|---|
+| in-mask | `keep`, mask `0b11` (camera) | `Meta` 1 and 2 | accept |
+| out-of-mask | `keep`, mask `0b11` | `Meta` 13; separately `Meta` 3 | refuse |
+| bit `id − 1` boundary | `keep`, mask `1 <<< 13` | `Meta` 14 accepted; `Meta` 13 refused | both |
+| mode none with a mask | `none`, mask `1` | the gray8 stream, no `Meta` | refuse (`Params.ok`; `step` refuses `Begin`) |
+| mode on, no mask | `keep` and `external`, mask `0` | the gray8 stream, no `Meta` | refuse |
+| full mask | `keep`, mask `0x3FFF` | all 14 fields, ascending | accept |
+| id 0 | `keep`, mask `0x3FFF` | `Meta` 0 | refuse |
+| in-mask then out-of-mask | `keep` and `external`, mask `0b11` | `Meta` 1, then `Meta` 13 | refuse |
+| reserved bits | `rawOf` with `mf` ∈ {2¹⁴, 2¹⁵, 2¹⁶, 2⁴⁰, 2⁶³, 2⁶⁴ − 1}, under mode `keep` and under `none` | `Begin` | `step` returns `none`; `finish` is `false` |
+
+**Rust reference (#133) mirrors** (the mask check lands there: today's `opencdr-ir` `parse` and `serialise` take no params, and #181's slices do not add one) `decodeParams` on the 32 bytes (refusals for a fourth word with any bit above 13 and for the mode/mask mismatch) and the `Meta` bit test; its fuzz and differential draw the fourth word from `0`, every union of groups, each single bit 0–13, the reserved values above and random `u64`, each under every metadata mode, and run the exhaustive 14 × 14 matrix of single-bit masks against one-field streams of every id.
 
 **Independent review of `SafeIR_v1`.** The spec's author is not the verifier's author (#87). `review-sec` attacked the spec for streams it admits that `ir-contract` forbids, and found none (§9). Before T1 is claimed, a person who wrote neither the spec nor the verifier reviews `Spec.lean` and `Text.lean` against `images-ir.md` §4.4–§4.7.
 
@@ -119,6 +149,9 @@ Research go/no-go items 1–8 map as follows:
 | frame after `End`; `finish` without `End` | T1; cases | `viramaBefore` reads the next code point | case "ZWJ after virama" |
 | `Meta` order `≤`; `gcd` check removed | T1; cases | `bandCount` rounds down | case "8-bit RGBA at 65,535, three rows" |
 | a loop over `len` or a `UInt64` field | audit (`AuditCases`: `slow`, `wf`, `part`) | `BAND_BYTES = 262144` | `layoutsFit` fails to elaborate on the 16-bit rows |
+| `Meta` mask check removed (#181) | T1; "out-of-mask" | `metaOk` without `fieldKept` | case "out-of-mask" |
+| mask tested at bit `id` instead of `id − 1` | T1, T2; "bit `id − 1` boundary" | `Params.ok` without the mode/mask equivalence | cases "mode none with a mask", "mode on, no mask" |
+| `w3 >>> 14 = 0` dropped; mode/mask equivalence one-way | T1; "reserved bits", "mode on, no mask" | `Params.bytes` writes the mask as `u8` | T1 (bits 8–13); "full mask" |
 
 ## 6. Fallback conditions (ADR-0004 decision 7)
 
@@ -136,7 +169,7 @@ Research go/no-go items 1–8 map as follows:
 | F3 | module over **1 MiB**, one step over **4,000,000 fuel**, or over **10×** the Rust reference compiled to wasm on the same case | `wasm_bytes`; `max_step_fuel` and `ratio_vs_rust` are the maximum over the worst-case family and the fuzz corpus, under the pinned wasmtime and the engine of `images-ir.md` §6.1. The family: 1,024-byte text of 4-byte scalars; depth-4 isolates; the longest `T` run; the longest run of `Maybe` marks; a refused 4,096-byte frame; a `Rows` frame of `8 + BAND_BYTES` | escalate | 7,164 bytes, 0 imports; about 520 fuel per frame (1,614,064 for a whole 64 KiB document in one call); step and ratio #87 |
 | F4 | no independent oracle within **10 working days** of the first commit of `proofs/OpenCDR/Verifier.lean` | `oracle_present` (1 when the Rust reference differential runs and passes); `oracle_age_days`; `oracle_cases` (named theorems under `OpenCDR.Verifier.Cases`; slice 3 adds the counting command) | red until `oracle_present = 1` (differential smoke) | #87 and slice 4 |
 | F5 | the arena high-water mark grows at all with frame count (`hw_1m > hw_1k`), or exceeds **50 %** of the arena | `arena_bytes`, `hw_1k`, `hw_1m` (after 2¹⁰ and 2²⁰ frames), `hw_max` (worst-case family and fuzz corpus) | red | 65,616 of 262,144 bytes (25.0 %, 16 documents); growth #87 |
-| F6 | any hostile field value traps instead of returning a non-zero code, unfixed within **10 working days** | `u32_traps`: 2³¹ and 2³²−1 in every `u32` field, 2⁶³ and 2⁶⁴−1 in `max_pixels`; must be `0` | red on `u32_traps > 0` | #87; oversize allocations trapped as designed |
+| F6 | any hostile field value traps instead of returning a non-zero code, unfixed within **10 working days** | `u32_traps`: 2³¹ and 2³²−1 in every `u32` field, 2⁶³ and 2⁶⁴−1 in `max_pixels` and in the `meta_fields` word (#181); must be `0` | red on `u32_traps > 0` | #87; oversize allocations trapped as designed |
 
 Notes on the rows:
 

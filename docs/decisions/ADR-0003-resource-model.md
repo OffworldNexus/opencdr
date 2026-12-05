@@ -38,7 +38,7 @@
 | `encoder_memory`, lossless WebP | `c_ll + k_ll × P + output` | frame (out) | whole-picture encoder |
 | `encoder_memory`, PNG and APNG | `c_pe + 2 × C × W` | band | rows stream to `write`; the frame count is declared up front |
 | `encoder_memory`, TIFF | `c_te + k_te × C × W + k_pg × N + output` | frame (out) | strips compress per band, but IFD offsets need the output held until `End` (the candidate writes through `Seek`); `k_pg` is per-page IFD bookkeeping, linear in pages read, never in the declared count |
-| `verifier_memory` | constant, `<= 1 MiB` | band | fixed window (24 + 64 + 4096 bytes) and state |
+| `verifier_memory` | constant, `<= 1 MiB` | band | fixed window (32 + 64 + 4096 bytes, #181) and state |
 | `host_buffer` | `8 + BAND_BYTES` = 524,296 | band | lockstep: one host copy read by the verifier and the encoder (ADR-0001) |
 | `host_output` | `<= max_output_bytes` | frame (out) | released only on `Disarmed` |
 | `host_result` | `12 × N` | frame (out) | `Disarmed.pages`: width, height and frames per verified page; each page costs more output bytes than its record, so it stays under `max_output_bytes` |
