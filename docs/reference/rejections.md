@@ -1,6 +1,6 @@
 # Rejections
 
-Every outcome that is not `Disarmed`: its code, its exit status and the change that fixes it. A usage error stops before any input is read; a rejection is a verdict about the input or a limit.
+Every outcome that is not `Disarmed`: its code, its key, its exit status and the change that fixes it. A usage error stops before any input is read; a rejection is a verdict about the input or a limit.
 
 !!! warning "Nothing is released yet"
     Codes, exit statuses and keys are the design target until the first release settles them.
@@ -9,7 +9,7 @@ Every outcome that is not `Disarmed`: its code, its exit status and the change t
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm photo.heic -o clean --allow image
+    $ opencdr disarm photo.heic -o clean --kind image
     error[unsupported-format]: the input is HEIC, which OpenCDR recognises but does not decode
       change: none in OpenCDR; the sender must send JPEG or PNG
     $ echo $?
@@ -25,7 +25,7 @@ Every outcome that is not `Disarmed`: its code, its exit status and the change t
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    result = disarm(Path("photo.heic").read_bytes(), Policy(allow={"image"}))
+    result = disarm(Path("photo.heic").read_bytes(), Policy(kind="image"))
     if result.status == "rejected": print(result.code, result.input_format)
     ```
 
@@ -38,7 +38,7 @@ Every outcome that is not `Disarmed`: its code, its exit status and the change t
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const result = await disarm(await readFile("photo.heic"), { allow: ["image"] });
+    const result = await disarm(await readFile("photo.heic"), { kind: "image" });
     if (result.status === "rejected") console.log(result.code, result.inputFormat);
     ```
 
@@ -51,7 +51,7 @@ Every outcome that is not `Disarmed`: its code, its exit status and the change t
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
     use opencdr::{disarm, Kind, Policy};
-    let policy = Policy::builder().allow(Kind::Image).build()?;
+    let policy = Policy::builder().kind(Kind::Image).build()?;
     if let Err(r) = disarm(&std::fs::read("photo.heic")?, &policy) {
         println!("{} {:?}", r.code, r.input_format);
     }
@@ -71,38 +71,39 @@ flowchart LR
 | Exit | Meaning |
 |---|---|
 | 0 | `Disarmed`: the fresh file was written |
-| 2 | Usage error: a bad key or value, duplicate names, `quality` with `png`, `tiff` or `lossless`, or `--or` with `--policy`; names the valid choices and stops before any input is read |
+| 2 | Usage error: a bad key or value, a missing `kind`, duplicate names, `quality` or `lossless` set with an output they do not apply to (`png`, `tiff`, or the TIFF `kind = "pages"` implies), or `--or` with `--policy`; names the valid choices and stops before any input is read |
 | 3 | `Rejected`: every code below except `internal-error` |
 | 4 | `internal-error` |
 
 ## Shape
 
-A `Rejected` carries `code`; `key`, the setting that changes it (or none); `limit`, its value (or none); `allowed`, for `output-not-available`, the targets that can hold the request; `input_format`, set after identification (for example `heic`); and `reasons`, only for `no-alternative-accepted`: one `position`, `name`, `code`, `key`, `limit` and `allowed` per alternative. It never repeats input bytes.
+A `Rejected` carries `code`; `key`, the setting that changes it (`none` as a key means no setting changes the outcome); `limit`, its value (or none); `allowed`, for `output-not-available`, the targets that can hold the request; `input_format`, set after identification (for example `heic`); and `reasons`, only for `no-alternative-accepted`: one `position`, `name`, `code`, `key`, `limit`, `allowed` and `change` per alternative. It never repeats input bytes.
 
 ## Codes
 
-Until TIFF output ships, `--output-format tiff` and `--pages all` are `output-not-available` with `allowed` empty.
+Until TIFF output ships, `kind = "pages"` is `output-not-available` with `allowed` empty.
 
-| Code | Means | Change |
-|---|---|---|
-| `kind-not-allowed` | the identified kind is not in `allow` | `--allow <kind>` |
-| `unknown-format` | identification matched no format it knows | an input from the supported list |
-| `unsupported-format` | recognised, but OpenCDR has no decoder for it: HEIC, HEIF, AVIF (`input_format` names it) | none in OpenCDR: the sender must send JPEG or PNG |
-| `unsupported-input` | a supported format using a feature outside the safe subset (for example JPEG inside TIFF) | the supported list for that format |
-| `malformed-input` | a recognised format with broken structure | none: the file is broken |
-| `dimensions-exceeded`, `pixels-exceeded` | a page over its cap under `oversize = reject` | `--oversize fit` or a larger cap |
-| `pages-not-allowed` | multi-page input under `pages = reject` | `--pages all` with `--output-format tiff` |
-| `animation-not-allowed` | animated input under `animation = reject` | `--animation keep` |
-| `alpha-not-allowed` | the source has alpha, `channels` has none, and `background = reject` | `--background #RRGGBB` or `--channels rgba` |
-| `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` | a byte cap | a larger value of that key |
-| `memory-exceeded`, `fuel-exceeded`, `time-exceeded` | a per-VM memory or CPU cap, or the per-attempt time | a larger `max_memory`, `max_fuel` or `max_time` |
-| `output-not-available` | the target cannot hold the request; `key` names the setting | the key, or one of the `allowed` `--output-format` values; empty: none in this release |
-| `no-alternative-accepted` | every alternative of a list refused | one `change` line per alternative, under its `reasons` entry |
-| `invalid-ir` | the verifier refused the decoder's output | report the input's format and size |
-| `internal-error` (exit 4) | a fault in the encoder or host core | report the input's format and size |
+| Code | Key | Means | Change |
+|---|---|---|---|
+| `kind-not-allowed` | `kind` | the identified class differs from the alternative's kind, for example a PDF against `kind = "image"` | a `kind` that matches the input, or a later alternative with it |
+| `format-not-allowed` | `input_formats` | the format is not in the alternative's `input_formats` | add it to `input_formats` (`--input-formats`) |
+| `unknown-format` | none | identification matched no format it knows | an input from the supported list |
+| `unsupported-format` | none (`input_format` names it) | recognised, but OpenCDR has no decoder: HEIC, HEIF, AVIF | none in OpenCDR: the sender must send JPEG or PNG |
+| `unsupported-input` | none | a supported format using a feature outside the safe subset (for example JPEG inside TIFF) | the supported list for that format |
+| `malformed-input` | none | a recognised format with broken structure | none: the file is broken |
+| `pages-not-allowed` | `kind` | several pages, and the kind is not `pages` | `kind = "pages"` with a multi-page output |
+| `animation-not-allowed` | `kind` | animated input, and the kind is not `animation` | `kind = "animation"` |
+| `dimensions-exceeded`, `pixels-exceeded` | `max_dimensions`, `max_pixels` | a page over its cap under `oversize = reject` | `--oversize fit` or a larger cap |
+| `alpha-not-allowed` | `background` | the source has alpha, `channels` has none, and `background = reject` | `--background #RRGGBB` or `--channels rgba` |
+| `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` | that cap | a byte cap | a larger value of that key |
+| `memory-exceeded`, `fuel-exceeded`, `time-exceeded` | `max_memory`, `max_fuel`, `max_time` | a per-VM memory or CPU cap, or the per-attempt time | a larger value of that key |
+| `output-not-available` | `output_format`, or the setting named | the target cannot hold the request | the key, or one of the `allowed` values; empty: none in this release |
+| `no-alternative-accepted` | none | every alternative of a list refused | one `change` line per alternative, under its `reasons` entry |
+| `invalid-ir` | none | the verifier refused the decoder's output | report the input's format and size |
+| `internal-error` (exit 4) | none | a fault in the encoder or host core | report the input's format and size |
 
 ## Where next
 
 - [Policy](../policy.md): every key, the alternatives and the `policy.toml` form.
-- [Images guide](../guides/images.md): what fit, reject, pages and animation do to a photo.
+- [Images guide](../guides/images.md): what fit, reject, kinds and pages do to a photo.
 - [Quickstart](../quickstart.md): the three commands on every surface.

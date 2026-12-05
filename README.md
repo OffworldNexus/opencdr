@@ -9,7 +9,7 @@ OpenCDR decodes a file in one sandboxed VM, streams a deliberately dumb intermed
 
 ```console
 $ uv tool install opencdr
-$ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
+$ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
 $ opencdr budget image 4000x3000        # the memory and fuel this image size needs
 ```
 

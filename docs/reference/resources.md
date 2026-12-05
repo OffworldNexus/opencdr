@@ -7,7 +7,7 @@ What memory, fuel and intermediate data an image needs, as formulas of its width
     ```console
     $ uv tool install opencdr
     $ opencdr budget image 4000x3000
-    $ opencdr disarm upload.bin -o clean.webp --allow image --max-memory 256MiB
+    $ opencdr disarm upload.bin -o clean.webp --kind image --max-memory 256MiB
     ```
 
 === "Python"
@@ -19,7 +19,7 @@ What memory, fuel and intermediate data an image needs, as formulas of its width
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    clean = disarm(Path("upload.bin").read_bytes(), Policy(allow={"image"}, max_memory="256MiB"))
+    clean = disarm(Path("upload.bin").read_bytes(), Policy(kind="image", max_memory="256MiB"))
     ```
 
 === "Node"
@@ -31,7 +31,7 @@ What memory, fuel and intermediate data an image needs, as formulas of its width
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const clean = await disarm(await readFile("upload.bin"), { allow: ["image"], maxMemory: "256MiB" });
+    const clean = await disarm(await readFile("upload.bin"), { kind: "image", maxMemory: "256MiB" });
     ```
 
 === "Rust"
@@ -43,7 +43,7 @@ What memory, fuel and intermediate data an image needs, as formulas of its width
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
     use opencdr::{disarm, Kind, Policy};
-    let policy = Policy::builder().allow(Kind::Image).max_memory(256 << 20).build()?;
+    let policy = Policy::builder().kind(Kind::Image).max_memory(256 << 20).build()?;
     let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
     ```
 
@@ -123,5 +123,5 @@ The formulas are complete, including the TIFF encoder and per-page terms (`k_te`
 
 - [Policy](../policy.md): `max_memory`, `max_fuel`, `max_time` and their rejection codes.
 - [Rejections](rejections.md): every code and exit status.
-- [Images guide](../guides/images.md): what fit, reject, pages and animation do to a photo.
+- [Images guide](../guides/images.md): what fit, reject, kinds and pages do to a photo.
 - [Quickstart](../quickstart.md): the three commands on every surface.

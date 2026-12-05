@@ -6,7 +6,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
+    $ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
     $ opencdr budget image 4000x3000
     ```
 
@@ -19,7 +19,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    policy = Policy(allow={"image"}, max_dimensions=(2048, 2048))
+    policy = Policy(kind="image", max_dimensions=(2048, 2048))
     clean = disarm(Path("upload.bin").read_bytes(), policy)
     ```
 
@@ -32,7 +32,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const clean = await disarm(await readFile("upload.bin"), { allow: ["image"], maxDimensions: [2048, 2048] });
+    const clean = await disarm(await readFile("upload.bin"), { kind: "image", maxDimensions: [2048, 2048] });
     ```
 
 === "Rust"
@@ -44,7 +44,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
     use opencdr::{disarm, Kind, Policy};
-    let policy = Policy::builder().allow(Kind::Image).max_dimensions(2048, 2048).build()?;
+    let policy = Policy::builder().kind(Kind::Image).max_dimensions(2048, 2048).build()?;
     let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
     ```
 
@@ -53,7 +53,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
 ## What the commands do
 
-`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The image is lossy WebP unless your policy names another target. The output depends only on the verified IR and your policy; metadata is dropped unless you keep it, and EXIF orientation is applied. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --allow image --max-dimensions 2048x2048 > clean.webp`.
+`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The image is lossy WebP unless your policy names another target. The output depends only on the verified IR and your policy; metadata is dropped unless you keep it, and EXIF orientation is applied. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 > clean.webp`.
 
 ```mermaid
 flowchart LR
@@ -67,10 +67,10 @@ flowchart LR
 A 4000×3000 photo against `--max-dimensions 2048x2048` is fitted by default: it is decoded at 2048×1536, never enlarged, and the result reports `fitted`. With `--oversize reject` it is refused instead. Messages name the code, the limit and the setting to change, and never echo input bytes. The `note[fitted]` line goes to stderr and its wording is illustrative; the first run exits `0`, the second `3`.
 
 ```console
-$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048
+$ opencdr disarm photo.png -o clean.webp --kind image --max-dimensions 2048x2048
 note[fitted]: image is 4000x3000, written at 2048x1536
-$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048 --oversize reject
-error[dimensions-exceeded]: image is 4000x3000, the policy allows at most 2048x2048
+$ opencdr disarm photo.png -o clean.webp --kind image --max-dimensions 2048x2048 --oversize reject
+error[dimensions-exceeded]: image is 4000x3000, max_dimensions = 2048x2048 allows at most that
   change: --oversize fit or a larger --max-dimensions
 ```
 
@@ -83,7 +83,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    policy = Policy(allow={"image"}, max_dimensions=(2048, 2048))
+    policy = Policy(kind="image", max_dimensions=(2048, 2048))
     result = disarm(Path("upload.bin").read_bytes(), policy)
     if result.status == "rejected": print(result.code, result.key, result.limit)
     else: print("matched", result.matched.position, result.matched.name)
@@ -94,7 +94,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const policy = { allow: ["image"], maxDimensions: [2048, 2048] };
+    const policy = { kind: "image", maxDimensions: [2048, 2048] };
     const result = await disarm(await readFile("upload.bin"), policy);
     if (result.status === "rejected") console.log(result.code, result.key, result.limit);
     else console.log("matched", result.matched.position, result.matched.name);
@@ -105,7 +105,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
     use opencdr::{disarm, Kind, Policy};
-    let policy = Policy::builder().allow(Kind::Image).max_dimensions(2048, 2048).build()?;
+    let policy = Policy::builder().kind(Kind::Image).max_dimensions(2048, 2048).build()?;
     match disarm(&std::fs::read("upload.bin")?, &policy) {
         Ok(d) => println!("matched {} {}", d.matched.position, d.matched.name),
         Err(r) => eprintln!("{} {:?} {:?}", r.code, r.key, r.limit),
@@ -117,13 +117,13 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 | Exit | Meaning |
 |---|---|
 | 0 | Disarmed: the fresh image was written |
-| 2 | Usage error: a bad key or value, naming the valid choices; stopped before any input is read |
+| 2 | Usage error: a bad key or value, a missing `kind`, naming the valid choices; stopped before any input is read |
 | 3 | Rejected: a limit was reached, or the input was refused |
 | 4 | Internal error: a fault in the encoder or host core |
 
 ## Where next
 
-- [Images guide](guides/images.md): accepted formats, output, metadata options, orientation, pages and animation.
-- [Policy](policy.md): every key, its default, and the alternatives.
+- [Images guide](guides/images.md): accepted formats, output, metadata options, orientation, kinds and pages.
+- [Policy](policy.md): every key, its default, its rejection code, and the alternatives.
 - [Rejections](reference/rejections.md): every code and exit status, with the change that fixes it.
 - [Resources](reference/resources.md): the memory and fuel each image size needs.
