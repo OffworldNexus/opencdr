@@ -45,6 +45,9 @@ Each story has an id; every test carries it in its name. No test exists unless i
 - **WALL-2 Guests have no powers:** A decoder or encoder that tries to read files, reach the network, read the clock or environment, or call anything outside its small interface cannot, and the attempt ends the run.
 - **WALL-3 Nothing leaks between documents:** Processing a document never reveals or alters anything about the one before or after it.
 - **WALL-4 Identical runs, identical bytes:** The same input and policy always produce the same output, on every host and every run.
+- **WALL-5 The verifier's acceptance rules are machine-checked:** A security reviewer opens the published proofs and can check, with a machine-checked proof, that the verifier only accepts bounded, canonical intermediate data: whatever it accepts is well-formed and within its declared bounds, checking always finishes with bounded work, every accepted stream has exactly one encoding, and any text in metadata is valid, normalised text. The proofs are re-checked on every change to the intermediate data format, so a format change without its proof change cannot ship.
+
+*WALL-5 is the owner's validated addition (issues #1 and #3).*
 
 ---
 
