@@ -5,3 +5,17 @@ version = 4
 [[package]]
 name = "opencdr-ir"
 version = "0.0.0"
+
+[[package]]
+name = "opencdr-metadata"
+version = "0.0.0"
+dependencies = [
+ "opencdr-ir",
+]
+
+[[package]]
+name = "opencdr-policy"
+version = "0.0.0"
+dependencies = [
+ "opencdr-ir",
+]

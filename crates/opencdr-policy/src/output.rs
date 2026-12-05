@@ -1,0 +1,108 @@
+//! The output capability table (ADR-0002 decision 6, design §1): which output can hold which kind,
+//! depth and channels. A request an output cannot hold is `output-not-available`, decided from the
+//! policy alone, before any decoder runs.
+
+use crate::formats::Format;
+use crate::key;
+use crate::kind::Kind;
+use crate::policy::Policy;
+use crate::rejected::{Code, Rejected};
+use crate::value::{BitDepth, Channels};
+
+impl Format {
+    /// Whether this build writes the format as an output. TIFF stays off until its encoder passes
+    /// the trust gate (ADR-0002 decision 7), so every `pages` alternative is refused until then.
+    #[must_use]
+    pub const fn enabled(self) -> bool {
+        !matches!(self, Self::Tiff)
+    }
+
+    /// The default output of a kind: WebP for an image and an animation, TIFF for pages.
+    #[must_use]
+    pub const fn default_for(kind: Kind) -> Self {
+        match kind {
+            Kind::Image | Kind::Animation => Self::Webp,
+            Kind::Pages => Self::Tiff,
+        }
+    }
+
+    /// Whether the output can hold `kind`: WebP and PNG hold one still or an animation, TIFF holds
+    /// still pages.
+    #[must_use]
+    pub const fn holds_kind(self, kind: Kind) -> bool {
+        !matches!(
+            (self, kind),
+            (Self::Webp | Self::Png, Kind::Pages) | (Self::Tiff, Kind::Animation)
+        )
+    }
+
+    /// Whether the output can hold `depth`: WebP holds 8 bits only.
+    #[must_use]
+    pub const fn holds_depth(self, depth: BitDepth) -> bool {
+        !matches!((self, depth), (Self::Webp, BitDepth::Sixteen))
+    }
+
+    /// Whether the output can hold `channels`: WebP holds RGB and RGBA, and `auto` resolves to one
+    /// of them.
+    #[must_use]
+    pub const fn holds_channels(self, channels: Channels) -> bool {
+        !matches!(
+            (self, channels),
+            (Self::Webp, Channels::Gray | Channels::GrayAlpha)
+        )
+    }
+
+    /// Whether the output holds this channel layout at this depth.
+    #[must_use]
+    pub const fn holds(self, channels: Channels, depth: BitDepth) -> bool {
+        self.holds_depth(depth) && self.holds_channels(channels)
+    }
+}
+
+/// The enabled outputs that satisfy `holds`, in documentation order.
+fn enabled_that(holds: impl Fn(Format) -> bool) -> Vec<Format> {
+    Format::OUTPUTS
+        .into_iter()
+        .filter(|output| output.enabled() && holds(*output))
+        .collect()
+}
+
+/// The policy-only refusal of an alternative whose output cannot hold its request, checked in this
+/// order: the kind (`output_format`), the enabled state (`output_format`), the depth
+/// (`bit_depth`), the channels (`channels`). `None` when the output holds the request. The
+/// `allowed` list names only enabled outputs.
+#[must_use]
+pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
+    let output = policy.output_format();
+    let kind = policy.kind();
+    let channels = policy.channels();
+    let depth = policy.bit_depth();
+    let not_available = |key: &'static str, allowed: Vec<Format>| {
+        Rejected::new(Code::OutputNotAvailable)
+            .with_key(key)
+            .with_allowed(allowed)
+            .with_output(output)
+    };
+    if !output.holds_kind(kind) {
+        return Some(
+            not_available(
+                key::OUTPUT_FORMAT,
+                enabled_that(|other| other.holds_kind(kind)),
+            )
+            .with_kind(kind),
+        );
+    }
+    if !output.enabled() {
+        let allowed = enabled_that(|other| other.holds_kind(kind) && other.holds(channels, depth));
+        return Some(not_available(key::OUTPUT_FORMAT, allowed).with_kind(kind));
+    }
+    if !output.holds_depth(depth) {
+        let allowed = enabled_that(|other| other.holds(channels, depth));
+        return Some(not_available(key::BIT_DEPTH, allowed).with_value(depth.name()));
+    }
+    if !output.holds_channels(channels) {
+        let allowed = enabled_that(|other| other.holds(channels, depth));
+        return Some(not_available(key::CHANNELS, allowed).with_value(channels.name()));
+    }
+    None
+}
