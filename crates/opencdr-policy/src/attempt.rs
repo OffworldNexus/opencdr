@@ -1,0 +1,147 @@
+//! The one constructor of an attempt's verifier parameters and decoder and encoder options (design
+//! §4.2, ADR-0001 decision 11, ADR-0002 decision 8). The host core takes only an [`AttemptParams`],
+//! and the only way to build one is [`Policy::attempt_params`]: its fields are private, so no caller
+//! can pair a kind with flags the policy did not derive.
+//!
+//! Every flag is derived here from a valid policy. The animation and pages bits come from the kind
+//! (through [`Permits`], the derivation the status table uses), the alpha-optional bit from
+//! `channels = auto`, the layout from the channels and the depth, the metadata mode from the policy,
+//! and the colour space and the box from the policy. The output check is the capability table's
+//! [`output_refusal`], and the colour-depth rule is the IR's own [`opencdr_ir`] check, mapped to a
+//! rejection once, here.
+
+use opencdr_ir::{
+    DecoderOptions, EncoderOptions, IrError, MetaMode, VerifierFlags, VerifierParams,
+};
+
+use crate::code::Code;
+use crate::formats::Format;
+use crate::key;
+use crate::output::output_refusal;
+use crate::policy::Policy;
+use crate::rejected::Rejected;
+use crate::status::Permits;
+use crate::value::{Background, Channels, MetadataMode, Oversize};
+
+/// The verifier parameters and the decoder and encoder options of one attempt, built together by
+/// [`Policy::attempt_params`]. The fields are private: an `AttemptParams` exists only as the output
+/// of that constructor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttemptParams {
+    verifier: VerifierParams,
+    decoder: DecoderOptions,
+    encoder: EncoderOptions,
+}
+
+impl AttemptParams {
+    /// The verifier's parameters: the window the verifier reads before each frame.
+    #[must_use]
+    pub const fn verifier(&self) -> VerifierParams {
+        self.verifier
+    }
+
+    /// The decoder's options, as typed.
+    #[must_use]
+    pub const fn decoder(&self) -> DecoderOptions {
+        self.decoder
+    }
+
+    /// The encoder's options, as typed.
+    #[must_use]
+    pub const fn encoder(&self) -> EncoderOptions {
+        self.encoder
+    }
+}
+
+impl Policy {
+    /// The verifier parameters and the decoder and encoder options of an attempt with this policy.
+    ///
+    /// # Errors
+    ///
+    /// The policy-only `output-not-available` of the capability table: a kind, depth, channel set or
+    /// output the target cannot hold, such as `kind = pages` with WebP. Also `output-not-available`
+    /// with `key: color_space` when the colour space needs more bits than the depth. No error
+    /// carries input bytes, and the decoder never runs for either.
+    pub fn attempt_params(&self) -> Result<AttemptParams, Box<Rejected>> {
+        if let Some(refusal) = output_refusal(self) {
+            return Err(Box::new(refusal));
+        }
+        let depth = self.bit_depth();
+        // `auto` resolves per document to the RGB base; the alpha twin is what its flag admits.
+        let layout = self
+            .channels()
+            .layout(depth)
+            .or(Channels::Rgb.layout(depth))
+            .ok_or_else(internal_rejection)?;
+        let permits = Permits::for_kind(self.kind());
+        let flags = VerifierFlags::new(
+            permits.animation,
+            meta_mode(self.metadata()),
+            permits.pages,
+            self.channels() == Channels::Auto,
+            layout,
+        )
+        .map_err(refusal_of)?;
+        let caps = self.page_caps();
+        let verifier = VerifierParams::new(
+            caps.max_width,
+            caps.max_height,
+            self.color_space(),
+            flags,
+            caps.max_pixels,
+        )
+        .map_err(refusal_of)?;
+        let (background_reject, background_rgb) = background_parts(self.background());
+        let decoder = DecoderOptions::from_params(
+            &verifier,
+            self.oversize() == Oversize::Reject,
+            background_reject,
+            background_rgb,
+        )
+        .map_err(refusal_of)?;
+        // PNG and TIFF are lossless by construction; WebP is lossless only when asked.
+        let encoder = EncoderOptions::new(
+            self.lossless() || self.output_format() != Format::Webp,
+            self.metadata() == MetadataMode::Keep,
+        );
+        Ok(AttemptParams {
+            verifier,
+            decoder,
+            encoder,
+        })
+    }
+}
+
+/// The IR's metadata mode of the policy's spelling. This is the one mapping between the two.
+const fn meta_mode(mode: MetadataMode) -> MetaMode {
+    match mode {
+        MetadataMode::None => MetaMode::None,
+        MetadataMode::Keep => MetaMode::Keep,
+        MetadataMode::External => MetaMode::External,
+    }
+}
+
+/// The options' background bits: a reject flag and the colour, which is zero when rejecting.
+const fn background_parts(background: Background) -> (bool, u32) {
+    match background {
+        Background::Colour(rgb) => (false, rgb),
+        Background::Reject => (true, 0),
+    }
+}
+
+/// Maps a refusal of an IR constructor. A colour space too deep for the depth is the output's limit,
+/// named by its key. Every other refusal is a broken invariant of a policy that has been checked, so
+/// it is an internal error, never a rejection of the input.
+fn refusal_of(error: IrError) -> Box<Rejected> {
+    match error {
+        IrError::ColourTooShallow => {
+            Box::new(Rejected::new(Code::OutputNotAvailable).with_key(key::COLOR_SPACE))
+        }
+        _ => internal_rejection(),
+    }
+}
+
+/// The `internal-error` rejection of a broken invariant.
+fn internal_rejection() -> Box<Rejected> {
+    Box::new(Rejected::new(Code::InternalError))
+}

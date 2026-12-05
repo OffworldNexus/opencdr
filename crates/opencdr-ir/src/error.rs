@@ -64,6 +64,24 @@ pub enum IrError {
     TooLarge,
     /// Memory for a frame could not be reserved.
     Allocation,
+    /// The verifier parameters are not exactly `VERIFIER_PARAMS_BYTES` long.
+    ParamsLength,
+    /// A side of the verifier parameters is zero or above `MAX_SIDE`.
+    SideOutOfRange,
+    /// `max_pixels` of the verifier parameters is zero, so no page can ever fit.
+    PixelsOutOfRange,
+    /// A flags bit the verifier parameters do not define (bits 5 to 7) is set.
+    UnknownFlags,
+    /// The metadata mode of the flags is not `none`, `keep` or `external`.
+    UnknownMetaMode,
+    /// The alpha-optional flag is set on a layout without an alpha twin (only RGB8 and RGB16 have one).
+    AlphaTwinLayout,
+    /// The layout's sample depth is below the minimum depth of the colour space.
+    ColourTooShallow,
+    /// A reserved bit of an options word is set.
+    ReservedOptionBits,
+    /// The background colour has bits above `0xRRGGBB`.
+    BackgroundOutOfRange,
 }
 
 impl fmt::Display for IrError {
@@ -121,6 +139,27 @@ impl fmt::Display for IrError {
             Self::SamplesLength => f.write_str("a frame's samples do not match its page geometry"),
             Self::TooLarge => f.write_str("a length or count does not fit its wire field"),
             Self::Allocation => f.write_str("memory for a frame could not be reserved"),
+            Self::ParamsLength => f.write_str("the verifier parameters are not 24 bytes long"),
+            Self::SideOutOfRange => {
+                f.write_str("a side of the verifier parameters is 0 or above 65,535")
+            }
+            Self::PixelsOutOfRange => f.write_str("max_pixels of the verifier parameters is 0"),
+            Self::UnknownFlags => {
+                f.write_str("a verifier flags bit that IR v1 does not define is set")
+            }
+            Self::UnknownMetaMode => {
+                f.write_str("the metadata mode of the flags is not none, keep or external")
+            }
+            Self::AlphaTwinLayout => {
+                f.write_str("the alpha-optional flag needs an RGB layout, RGB8 or RGB16")
+            }
+            Self::ColourTooShallow => {
+                f.write_str("the layout's sample depth is below the colour space's minimum")
+            }
+            Self::ReservedOptionBits => f.write_str("a reserved bit of an options word is set"),
+            Self::BackgroundOutOfRange => {
+                f.write_str("the background colour has bits above 0xRRGGBB")
+            }
         }
     }
 }

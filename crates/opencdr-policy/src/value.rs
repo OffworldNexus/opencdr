@@ -6,8 +6,9 @@ use core::time::Duration;
 
 use opencdr_ir::{ColorSpace, Layout};
 
-/// The largest side the IR carries (`ImageHeader`'s `max_width` and `max_height`).
-pub const MAX_SIDE: u32 = 65_535;
+/// The largest side the IR carries: the IR's own constant, so the policy and the verifier share one
+/// number.
+pub use opencdr_ir::MAX_SIDE;
 
 /// The longest name an alternative may carry.
 const MAX_NAME_LENGTH: usize = 64;

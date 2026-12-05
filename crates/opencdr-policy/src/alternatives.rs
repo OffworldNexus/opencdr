@@ -1,8 +1,10 @@
 //! The ordered list of alternatives (ADR-0001 decision 11, owner decision Q10): one to eight, each
 //! with an effective name (its explicit name, or its 1-based position as text) unique in the list.
 
+use crate::attempt::AttemptParams;
 use crate::key;
 use crate::policy::Policy;
+use crate::rejected::Rejected;
 use crate::usage::{UsageError, UsageReason};
 
 /// The most alternatives one list holds (owner decision Q10).
@@ -63,6 +65,16 @@ impl Alternative {
     #[must_use]
     pub const fn policy(&self) -> &Policy {
         &self.policy
+    }
+
+    /// The attempt's verifier parameters and options, built from this alternative's policy. See
+    /// [`Policy::attempt_params`].
+    ///
+    /// # Errors
+    ///
+    /// The policy-only refusals of [`Policy::attempt_params`].
+    pub fn attempt_params(&self) -> Result<AttemptParams, Box<Rejected>> {
+        self.policy.attempt_params()
     }
 }
 

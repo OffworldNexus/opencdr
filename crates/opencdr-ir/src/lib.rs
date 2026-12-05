@@ -17,6 +17,12 @@
 //! and tools: cap the stream length before calling it. Encoders and the Rust reference verifier read
 //! frame by frame with [`Frame::read_expected`], which borrows each `Rows` body from the input.
 //!
+//! The verifier's parameters ([`VerifierParams`]), its flags and the decoder and encoder options
+//! share this crate's one encoding. Their constructors (`new`, `from_bytes`, `from_u64`) are wire and
+//! fixture builders for golden vectors, hostile guests and the verifier differential. The host core
+//! never builds them from a policy: `opencdr-policy`'s `Policy::attempt_params` is the one
+//! constructor it uses, and that is where a kind is paired with its output.
+//!
 //! ```text
 //! stream    = Begin FirstPage Page{page_count - 1} End
 //! FirstPage = ImageHeader Meta{meta_count} Frame{frame_count}
@@ -30,17 +36,23 @@
 mod constants;
 mod document;
 mod error;
+mod flags;
 mod frame;
 mod layout;
 mod meta;
+mod options;
+mod params;
 mod wire;
 
 pub use constants::{
-    BAND_BYTES, IR_VERSION, KIND_IMAGE, MAGIC, TAG_BEGIN, TAG_END, TAG_FRAME_START, TAG_HEADER,
-    TAG_META, TAG_ROWS,
+    BAND_BYTES, IR_VERSION, KIND_IMAGE, MAGIC, MAX_SIDE, TAG_BEGIN, TAG_END, TAG_FRAME_START,
+    TAG_HEADER, TAG_META, TAG_ROWS, VERIFIER_PARAMS_BYTES,
 };
 pub use document::{AnimFrame, Document, Page, parse, serialise};
 pub use error::IrError;
+pub use flags::{MetaMode, VerifierFlags};
 pub use frame::{Frame, ImageHeader};
 pub use layout::{ColorSpace, Geometry, Layout};
 pub use meta::{MetaEntry, MetaField, MetaKind, MetaValue};
+pub use options::{DecoderOptions, EncoderOptions};
+pub use params::VerifierParams;

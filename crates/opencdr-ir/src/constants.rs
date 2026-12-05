@@ -12,6 +12,13 @@ pub const KIND_IMAGE: u16 = 1;
 /// `BAND_BYTES`: the largest `Rows` body of one band (ADR-0004 decision 8).
 pub const BAND_BYTES: u64 = 524_288;
 
+/// `MAX_SIDE`: the largest side of a page and the largest `max_width` or `max_height` of the
+/// verifier's parameters (`proofs/OpenCDR/IR/Wire.lean`).
+pub const MAX_SIDE: u32 = 65_535;
+
+/// The byte length of `VerifierParams` v1 (ADR-0001 decision 6).
+pub const VERIFIER_PARAMS_BYTES: usize = 24;
+
 /// Tag of `Begin`.
 pub const TAG_BEGIN: u32 = 0x0001;
 /// Tag of `End`.

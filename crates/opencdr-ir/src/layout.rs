@@ -61,6 +61,15 @@ impl Layout {
         })
     }
 
+    /// The bits of one sample: 8 for the 8-bit layouts, 16 for the 16-bit ones.
+    #[must_use]
+    pub const fn sample_bits(self) -> u8 {
+        match self {
+            Self::Rgb8 | Self::Rgba8 | Self::Gray8 | Self::GrayAlpha8 => 8,
+            Self::Rgb16 | Self::Rgba16 | Self::Gray16 | Self::GrayAlpha16 => 16,
+        }
+    }
+
     /// `C`, the bytes per pixel of this layout.
     #[must_use]
     pub const fn bytes_per_pixel(self) -> u64 {
@@ -96,6 +105,29 @@ impl ColorSpace {
         match self {
             Self::Srgb => 1,
             Self::DisplayP3 => 2,
+        }
+    }
+
+    /// The smallest sample depth, in bits, this colour space needs (ADR-0002 decision 3). Both
+    /// enabled rows need 8.
+    #[must_use]
+    pub const fn min_bit_depth(self) -> u8 {
+        match self {
+            Self::Srgb | Self::DisplayP3 => 8,
+        }
+    }
+
+    /// Checks that `layout` carries this colour space: its sample depth must reach
+    /// [`ColorSpace::min_bit_depth`]. The one rule every params and options constructor shares.
+    ///
+    /// # Errors
+    ///
+    /// `ColourTooShallow` when the layout's samples are narrower than the minimum.
+    pub const fn check_fits(self, layout: Layout) -> Result<(), IrError> {
+        if self.min_bit_depth() > layout.sample_bits() {
+            Err(IrError::ColourTooShallow)
+        } else {
+            Ok(())
         }
     }
 

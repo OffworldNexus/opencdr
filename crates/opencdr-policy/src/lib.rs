@@ -10,6 +10,11 @@
 //! hosts build a [`Policy`] with [`Policy::builder`]. Text surfaces (the CLI, `policy.toml`, a
 //! binding's pairs) use [`Policy::from_pairs`], which parses the text once and ends in the same
 //! checks.
+//!
+//! The verifier parameters and the decoder and encoder options of an attempt come only from
+//! [`Policy::attempt_params`] (or [`Alternative::attempt_params`]), which returns an [`AttemptParams`]
+//! with private fields. The host core takes that type and nothing else, so no caller can pair a kind
+//! with flags the policy did not derive. The IR's constructors are wire and fixture builders.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -21,6 +26,7 @@ pub mod key;
 pub mod resource;
 
 mod alternatives;
+mod attempt;
 mod code;
 mod fit;
 mod formats;
@@ -39,6 +45,7 @@ mod usage;
 mod value;
 
 pub use alternatives::{Alternative, Alternatives, MAX_ALTERNATIVES, Matched};
+pub use attempt::AttemptParams;
 pub use code::Code;
 pub use fit::{Fitted, PageCaps, fit_page, pixel_count};
 pub use formats::{FORMAT_TABLE, Format, FormatRow, identify_refusal, row_for_id};
@@ -46,6 +53,7 @@ pub use kind::Kind;
 pub use limit::LimitValue;
 pub use limits::{Limits, input_bytes_refusal};
 pub use meta_group::{MetaGroup, MetaGroups};
+pub use opencdr_ir::MetaMode;
 pub use orientation::Orientation;
 pub use output::output_refusal;
 pub use policy::{DEFAULT_QUALITY, Policy, PolicyBuilder};
