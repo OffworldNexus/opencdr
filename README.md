@@ -2,15 +2,15 @@
 
 **Memory-bounded content disarm and reconstruction for images, PDFs, audio and video, as WASM you drive from Python, Node or Rust.**
 
-OpenCDR decodes a file in one sandboxed VM, streams a deliberately dumb intermediate representation (IR) through a strict verifier into a second VM, and writes a **brand-new file** from that IR. The output depends only on what the verifier accepted, never on the input bytes. It does not detect malicious documents: it gives you a safe way of decoding any document, inside limits you choose, with resource needs the documentation states.
+OpenCDR decodes a file in one sandboxed VM, streams a deliberately dumb intermediate representation (IR) through a strict verifier into a second VM, and writes a **brand-new file** from that IR. The output depends only on the verified IR and your policy, never on the raw input bytes. It does not detect malicious documents: it gives you a safe way of decoding any document, inside limits you choose, with resource needs the documentation states.
 
 > [!NOTE]
-> **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The usage below is the *design target* (names are settled by the architect and the owner, see [`docs/VISION.md`](docs/VISION.md) §7).
+> **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The usage below is the *design target* (names will be settled by the architect and the owner, see [`docs/VISION.md`](docs/VISION.md) §7).
 
 ```console
 $ uv tool install opencdr
-$ opencdr disarm upload.bin -o clean.bin --allow image --max-dimensions 2048x2048
-$ opencdr budget image 4000x3000        # the memory and fuel this input needs
+$ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
+$ opencdr budget image 4000x3000        # the memory and fuel this image size needs
 ```
 
 ```mermaid
@@ -24,7 +24,7 @@ flowchart LR
 
 | Milestone | Scope |
 |---|---|
-| M1 — 0.1.x | Images: constraints, EXIF orientation applied, opt-in metadata (kept or returned separately), measured resource model |
+| M1 — 0.1.x | Images (planned input list, pending: PNG, JPEG, GIF, WebP, BMP, baseline TIFF) disarmed to WebP by default: constraints, EXIF orientation always applied, metadata none, kept or returned externally, measured resource model |
 | M2 — 0.2.x | PDF, **without rasterization**: page content executed into a safe vector/text/image subset |
 | M3 — 0.3.x | Audio, video and the rest |
 
