@@ -1,0 +1,23 @@
+# EXAMPLE ONLY. tools/manifest_check.py reads provenance.toml, never this file.
+# Copy one [[file]] table into tests/inputs/wild/provenance.toml and replace every placeholder.
+# Spec: docs/research/test-inputs.md, section 6. Steps: CONTRIBUTING.md, "Add a wild file".
+
+[[file]]
+name = "wild/png/example.png"                 # relative to tests/inputs/, starts with wild/
+class = "wild"
+kind = "png"
+status = "accepted"                           # accepted | provisional | pending | rejected
+sha256 = "<64 hex of the committed bytes>"
+sha256_upstream = "<64 hex of the upstream file>"
+bytes = 1234                                  # size of the committed file
+modified = false                              # false only when sha256 == sha256_upstream
+origin = "https://example.org/project/tree/main/images"   # the page the file came from
+source_url = "https://example.org/project/blob/main/images/example.png"
+author = "Name as published"
+fetched = 2026-12-05                          # unquoted TOML date, or "2026-12-05"
+licence = "CC0 1.0 Universal"
+licence_file = "wild/licenses/cc0-1.0.txt"    # relative to tests/inputs/, under licenses/
+decoded_by = "png 0.18.1 (decode check)"      # example
+personal_data = false
+privacy_removed = []                          # [{chunk = "tEXt", bytes = 42}]
+metadata_allowlist = []                       # [{chunk = "tIME", reason = "test content"}]

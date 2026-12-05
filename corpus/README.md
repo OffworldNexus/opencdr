@@ -1,56 +1,29 @@
 # CVE regression corpus
 
-- `make cve`: validate the manifests and curated rows, print the ledger, regenerate its section of `docs/testing/CVE-COVERAGE.md` (run from the repository root).
-- `make cve ARGS=--check`: fail if that page is stale; writes nothing.
-- `make cve ARGS=--release`: fail while any in-scope row is `planned` or the outcome oracle is not wired.
+Inert reproducers of past attacks, one folder per entry: `corpus/<class>/<id>/{cve.toml,gen.py}`. Fuzz crashes
+live under `corpus/fuzz/`. The manifest schema, the outcome oracle and the inert-reproducer rules are in skill
+`cve-corpus` (`.opencode/skills/cve-corpus/SKILL.md`). Licences and LFS: `CONTRIBUTING.md`, "Test inputs and Git LFS".
 
-Skill `cve-corpus` holds the rules; the rows are in `docs/testing/CVE-COVERAGE.md`.
+## Rules
 
-## Layout
+- **Everything under `corpus/` is Git LFS, except text files** (the types listed in `.gitattributes`, at most
+  64 KiB each). Routing is by pattern, so `corpus/fuzz/` crashes with no extension are LFS too.
+- **The generator is the source of truth.** `gen.py` is deterministic, stdlib first (any library is pinned exactly in its PEP 723 header); run it with
+  `uv run --no-project`.
+- **`make cve` prints NOT WIRED until `scripts/cve.sh` exists, and nothing compares hashes yet** except
+  `uv run --no-project corpus/image/regen_check.py` for `corpus/image/`.
+- **`make cve` never passes with zero entries.** It depends on `make inputs-check` (the Git LFS pointer check).
+  Every reader of a fixture (the cve ledger, each host suite) calls `scan()` from `tools/lfs_check.py` before it opens one.
+- **Never hand-edit a committed LFS file.** Regenerate it from `gen.py`.
+- **Re-commit only when a generator changes.** Every new version of an LFS file costs storage again.
+- **Inert, and never opened by hand.** Only `make cve` and the fuzz targets open these files. No viewer,
+  converter or browser.
 
-```text
-corpus/<class>/<id>[-<variant>]/
-  cve.toml     manifest
-  gen.py       deterministic generator (stdlib only, run with uv run --no-project)
-corpus/fuzz/<crate>/   minimized fuzz crashes, kept forever
-```
+## Entries
 
-`<class>` is image, pdf, audio, video or container. `<id>` is the Id cell of a curated row; `<variant>` is one entry of that row's `variants:` and is omitted when the row has none.
+| Folder | Entries | What |
+|---|---|---|
+| `image/` | 624 | Generic hostile families and past CVEs for PNG, APNG, JPEG, GIF, WebP, BMP and TIFF, 26,614,472 bytes of inputs. Layout, families, CVE table and gaps: `corpus/image/README.md`. Check drift with `uv run --no-project corpus/image/regen_check.py` |
 
-## Manifest (`cve.toml`)
-
-Required: `id`, `class`, `title`, `affected`, `sources` (at least one http(s) URL, one of them in the row's Source cell), `bug_class` (the row's Class cell), `reproducer` (`generator`, `fixture` or `structural-analogue`), `expect` (`rejected`, `disarmed` or `either`), `canary`, `must_not_contain`, `max_memory_mb`, `max_fuel`.
-
-Optional: `variant`, `analogue_note` (required for `structural-analogue`), `must_contain` (non-empty requires `expect = "disarmed"`).
-
-Manifests are read as TOML only: symlinks are refused, a file is capped at 64 KiB.
-
-## Inert rule
-
-- Structure, not weapons: the payload is a unique ASCII canary, never shellcode, a working exploit or interpreter code.
-- Deterministic: no network, no unseeded randomness; committed fixtures stay at or under 64 KiB.
-- Never opened by hand: only `make cve` and the fuzz targets read these files.
-
-## Exit codes
-
-| Exit | Meaning |
-|---|---|
-| 0 | ok |
-| 1 | gate or validation failure: a problem, `--check` drift, `--release`, a broken link |
-| 2 | usage error |
-
-`make` prints `Error 1` and exits 2 when a gate fails. To see the script's own code, run `bash scripts/cve.sh --release`.
-
-Errors read `CODE path: message`. Codes are defined in `scripts/cve_model.py`, `scripts/cve_manifests.py`, `scripts/cve_ledger.py` and `scripts/cve_links.py`.
-
-## Status
-
-- A `planned` row is `covered` when every variant it lists (or its single no-variant case) has a valid manifest with that Id. `covered` means a manifest is present and valid; the outcome oracle is NOT WIRED.
-- A class is `covered` only with at least one covered row and no planned row. A class whose rows are all `not-applicable` or deferred is `n/a`.
-- Rows with a reason starting `deferred past M1 (#66):` are RAW only and are excluded from `--release`.
-- `--release` needs the image class to have covered rows, no planned rows, and an injected oracle runner. An empty `scripts/cve_oracle.sh` does not wire it.
-
-## Other gates
-
-- `make cve-check` is what `make check` runs: verify the page, never rewrite it.
-- `make cve-links` checks each Source URL over the network. It is the only network step and writes nothing.
+`make guard` refuses a plain file over 64 KiB here, and a Git LFS file that was stored as raw bytes. Check for
+pointer files with `uv run --no-project tools/lfs_check.py corpus`; the fix is `git lfs install --local && git lfs pull`.

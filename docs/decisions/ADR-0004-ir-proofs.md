@@ -10,7 +10,7 @@ A new ADR rather than an ADR-0002 section: trusted base, gate and fallback conce
 
 ## Decision
 
-**1. Coverage.** `ir_version = 1` as pinned by ADR-0002 decision 8, with the ADR amendment for #125/#128 (pending) as `Profile` slots (layouts = channels × depth, colour spaces, pages; `ir-proofs.md` §2). Any change to a frame, field, constant, table or the Unicode version is a new IR version and re-runs this gate.
+**1. Coverage.** `ir_version = 1` as pinned by ADR-0002 decision 8, with the ADR amendment for #125/#128 as `Profile` slots (layouts = channels × depth, colour spaces, pages; `ir-proofs.md` §2). Any change to a frame, field, constant, table or the Unicode version is a new IR version and re-runs this gate.
 
 **2. The acceptance predicate is a serialisation.** `SafeIR P p frames := ∃ d, docOk P p d ∧ serialise d = frames` (`proofs/OpenCDR/IR/Spec.lean`): the frames are exactly the canonical bytes of a valid document. `SafeIR_v1 = SafeIR (Profile.v1 Tables.v1)`. The spec never imports a verifier, and the verifier may import only `Wire`, `Tables` and `Abi`; `#assert_imports_exclude` checks this mechanically.
 
