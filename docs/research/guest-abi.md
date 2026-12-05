@@ -5,7 +5,7 @@
 - **A (bare core WASM)**: one host-owned memory, `read`, `write`, one export `process`. Same IR bytes on wasmtime 51.0.1 (Rust), wasmtime-py 51.0.0 and V8 (Node v26.14.0) for streaming, growth and trap (sha256 equal). The Rust host re-run in #53 gave identical hashes for modes 0 and 2 (F2).
 - **Hostile read/write arguments (F10)**: a naive host differs per runtime. Rust panics on a negative length (`capacity overflow`), wasmtime-py silently wraps negative pointers and truncates lengths, V8 throws `RangeError` out of the import. A host that checks `ptr + len <= memory size` in u64 *before* any allocation, copy or input consumption is refused the same way by all three runtimes: all three return the same value for all 20 cases (`-1` when refused, else the byte count). That shows the three implementations agree, not that the rule is sound.
 - **Option C hostile `cabi_realloc` (F6)**: wasmtime returns `Err` (a trap whose backtrace names a `wit-component:shim` frame; the checking code was not identified), jco throws `RuntimeError: realloc return: beyond end of memory`. No out-of-range write was observed on either host.
-- **Metering (F4b)**: wasmtime 51.0.1 charges bulk memory at 1 unit per byte, but *after* the operation: a 1 GiB `memory.fill` with a 1,000-unit budget runs to completion, then traps. Work done inside a host import is not charged (3 units for 512 MiB). Fuel bounds cumulative bytes, not one operation's size. V8 has no fuel. Time bound (inferred, not measured): a guest loop that calls `read`/`write` pays a few units per call, while the host copies up to the memory maximum each time, so fuel bounds neither host work per call nor in total. The host must debit fuel per byte copied, or cap frame and output size (proposal, F4b). No fuel-to-seconds measurement exists.
+- **Metering (F4b)**: wasmtime 51.0.1 charges bulk memory at 1 unit per byte, but *after* the operation: a 1 GiB `memory.fill` with a 1,000-unit budget runs to completion, then traps. Work done inside a host import is not charged (3 units for 512 MiB). Fuel bounds cumulative bytes, not one operation's size. V8 has no fuel. Time bound (inferred, not measured): a guest loop that calls `read`/`write` pays a few units per call, while the host copies up to the memory maximum each time, so fuel bounds neither host work per call nor in total. The host must debit fuel per byte copied, or cap frame and output size (proposal, F4b). Fuel-to-seconds is measured on the Rust host (wasmtime 51.0.1) in `node-cpu-budget.md` N2–N4: ratio-derived, from a machine that was not quiet, and a single operation runs to completion past its budget.
 - **WASI (F5)**: wasip1 core is refused without WASI (`unknown import`); its `_initialize` made no `environ_get` or `clock_time_get` call. The wasip2 command is refused naming the instance (`wasi:cli/environment@0.2.12`). On Node, the default jco transpile binds WASI to preview2-shim (real env, stdio, clocks; `exit` calls `process.exit`) and gave the same IR bytes. With `--no-wasi-shim`, instantiation with no imports throws `TypeError`.
 - **Lean wasmtime (F11)**: `default-features = false` with the requested set fails to compile the probe host unless `anyhow` is also enabled. With `anyhow`, binaries are 19.9% (`host_rs`) smaller than default; without `wat`, 27.4%. On Linux x86_64, neither contains ittapi, option-ext or `directories` (symbols, strings, `cargo tree`). Only mode 0 was run on the lean binaries (guests A and C, identical bytes).
 - **Licence (F8, F11)**: the default-feature Rust host and the wasmtime-py wheel both contain ittapi C code (the wheel's `libwasmtime` is byte-identical to upstream's release build, which enables `profiling`). Lean Linux x86_64 builds contain none. The election rule for dual licences still needs the owner.
@@ -18,7 +18,7 @@ One line each. The researcher decides none of them; each is also listed where it
 - **Python wheel**: ship the upstream `libwasmtime` (contains ittapi, cache, WASI and WASI-HTTP code; dependency audit pending), or build our own lean `libwasmtime` (no build recipe yet) (F8, F11).
 - **Refusal semantics after `-1`**: the document ends as a typed `Rejected`, or the guest may continue (F10, proposed step 6).
 - **Max IR frame size and total output cap**: policy key names and defaults; not probed (F10 step 5, F4b).
-- **Fuel debit for host copies**: debit fuel per byte copied on `read`/`write` as an ABI requirement, cap frames and output only, or both. Wall-clock bounding (wasmtime epoch interruption) was not probed (F4b).
+- **Fuel debit for host copies**: debit fuel per byte copied on `read`/`write` as an ABI requirement, cap frames and output only, or both. Wall-clock bounding by wasmtime epoch interruption is measured in `node-cpu-budget.md` N5: latency is at least the longest uninterruptible operation, and it is not a hard bound.
 - **Node B2 default grant**: keep the default jco transpile (preview2-shim grants environment, stdio and clocks), or require `--no-wasi-shim` plus stubs for deny-by-default (F5).
 - **`anyhow` policy and feature pin**: whether the Rust host returns `anyhow::Result` (needs the `anyhow` feature) or `wasmtime::Result`, and whether the lean feature set is pinned (F11).
 
@@ -168,8 +168,8 @@ Functional check only, not a benchmark. One 1 GiB linear memory; costs are the f
 |---|---|---|
 | `spin(0)` (control: loop entry) | 6 | |
 | `spin(1000)` (control: arithmetic loop, no bulk op) | 9,006 | about 9 units per iteration |
-| `fill_1gib`: one `memory.fill` of 1 GiB | 1,073,741,830 | 1 unit per byte, plus 6 |
-| `copy_512mib`: one `memory.copy` of 512 MiB | 536,870,918 | 1 unit per byte, plus 6 |
+| `fill_1gib`: one `memory.fill` of 1 GiB | 1,073,741,830 | 1 unit per byte, plus 6 per call (this probe's export; the +1 against the 1 MiB `fill` export in `node-cpu-budget.md` N2, which gives len + 5, is the difference between the two export bodies, not identified) |
+| `copy_512mib`: one `memory.copy` of 512 MiB | 536,870,918 | 1 unit per byte, plus 6 per call (this probe's export; `node-cpu-budget.md` N2 gives len + 5 for its copy export) |
 | `fill_loop_64k(100)`: 100 fills of 64 KiB | 6,554,906 | 65,549 per fill (65,536 bytes plus loop overhead) |
 | host call doing 512 MiB of host-side work (`hostcall.wat`) | 3 | host work is **not** charged |
 
@@ -182,9 +182,9 @@ Reading: wasmtime 51.0.1 charges bulk memory operations after they run. Fuel the
 **Time bound (inferred from the measurements above; no time was measured).**
 - A guest loop that calls `read` or `write` pays a few units per call (the `spin` control shows about 9 units per iteration of plain loop code), while the host copies up to the memory maximum each time. Fuel therefore bounds neither the host work per call nor the total host work, because host copies are not charged (3 units for 512 MiB).
 - Options that would bound it, none implemented or probed: (a) the host debits fuel per byte it copies on the guest's behalf, which is an ABI requirement and a proposal; (b) the host enforces a per-frame cap and a total output cap (F10 step 5 and the owner item).
-- No fuel-to-seconds mapping was measured. A fuel unit is not a time unit in this note, and no ratio is claimed.
+- Fuel-to-seconds was measured on the Rust host (wasmtime 51.0.1) in `node-cpu-budget.md` N2–N4: ratio-derived, from a machine that was not quiet. A fuel unit is not a time unit in this note, and no ratio is claimed here.
 - Not tested: the cost of `memory.grow` zeroing, `memory.init`, `table.*` and `data.drop`. Each may cost host or guest time that fuel does or does not charge.
-- Wall-clock bounding is the alternative: wasmtime epoch interruption was not probed. V8 offers only `worker.terminate()` from outside the worker (F4).
+- Wall-clock bounding is the alternative: wasmtime epoch interruption is measured in `node-cpu-budget.md` N5 (latency is at least the longest uninterruptible operation; not a hard bound). V8 offers only `worker.terminate()` from outside the worker (F4).
 
 ### F5. Option B: WASI reactor, wasip1 imports and refusal
 Same contract, but the guest is a std-using `cdylib` that reads stdin and writes stdout (`process(mode)` exported, `_initialize` present).
@@ -361,7 +361,7 @@ On the same bare core-WASM guest (option A: one imported memory, `read`, `write`
 - wasmtime-py: missing-import refusal for option A and the wasip1 refusal's exact message are from the Rust and V8 runs only.
 - Hostile list lifting in option C's `write(frame)` (guest-chosen pointer and length read by the host): not probed; only `cabi_realloc` was made hostile.
 - Hostile arguments on the Node jco and wasip2 paths: not run (the option-C jco run used hostile `cabi_realloc` only).
-- Fuel-to-seconds: no mapping measured. Cost of `memory.grow` zeroing, `memory.init`, `table.*` and `data.drop`: not tested. Wall-clock bounding by wasmtime epoch interruption: not probed (V8 offers only `worker.terminate()`).
+- Fuel-to-seconds: measured on the Rust host in `node-cpu-budget.md` N2–N4 (ratio-derived). Cost of `memory.grow` zeroing and of `table.fill`/`table.copy`: measured there (N3); `memory.init` and `data.drop`: not tested. Wall-clock bounding by wasmtime epoch interruption: measured in `node-cpu-budget.md` N5 (not a hard bound). V8 offers only `worker.terminate()`.
 - F10 OPEN cases: memory read at call time (stale buffer after `memory.grow`, re-entrant Rust host); shared or threaded memory; memory64 (u64 sum needs checked addition); zero length with `ptr > memory_size` (only (0, 0) tested). Listed with the rule in F10.
 - Naive Rust host: allocate-before-check can abort on allocation failure as well as panic; not observed on the 32 GB probe host.
 - V8 native component model in later Node versions: only v26.14.0 checked (`undefined`).
