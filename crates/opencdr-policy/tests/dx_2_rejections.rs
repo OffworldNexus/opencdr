@@ -4,8 +4,8 @@
 //! byte that the caller or the file supplied.
 
 use opencdr_policy::{
-    Code, DecodeOutcome, Format, Kind, LimitValue, Oversize, PageCaps, Permits, Policy, Rejected,
-    Source, decoder_outcome, fit_page, identify_refusal, pixel_count,
+    Code, DecodeOutcome, FORMAT_TABLE, Format, Kind, LimitValue, Oversize, PageCaps, Permits,
+    Policy, Reason, Rejected, Source, decoder_outcome, fit_page, identify_refusal, pixel_count,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -122,14 +122,112 @@ fn dx_2_pages_not_allowed_reads_like_the_policy_page() -> TestResult {
 }
 
 #[test]
-fn dx_2_heic_names_the_format_and_the_change_on_one_line_each() -> TestResult {
+fn dx_2_img_11_heic_names_the_format_and_the_iphone_remedy_on_one_line_each() -> TestResult {
     let policy = Policy::builder().kind(Kind::Image).build()?;
     let rejected = identify_refusal(&policy, 7).ok_or("heic must be refused")?;
     assert_eq!(
         rejected.render(),
-        "error[unsupported-format]: the input is heic, which OpenCDR recognises but does not decode\n  change: send a JPEG or PNG copy; no OpenCDR setting changes this"
+        "error[unsupported-format]: the input is heic, which OpenCDR recognises but does not read yet\n  change: ask the sender for a JPEG or PNG copy; on an iPhone, choose \"Most Compatible\"; no OpenCDR setting changes this"
     );
     assert!(Format::NAMES.contains(&"png"));
+    Ok(())
+}
+
+#[test]
+fn dx_2_img_11_heif_and_avif_get_the_same_iphone_remedy_under_their_own_name() -> TestResult {
+    let policy = Policy::builder().kind(Kind::Image).build()?;
+    for (id, name) in [(8, "heif"), (9, "avif")] {
+        let rendered = identify_refusal(&policy, id)
+            .ok_or("a recognised format must be refused")?
+            .render();
+        assert!(rendered.starts_with(&format!(
+            "error[unsupported-format]: the input is {name}, which OpenCDR recognises but does not read yet"
+        )));
+        assert!(rendered.contains("ask the sender for a JPEG or PNG copy"));
+        assert!(rendered.contains("on an iPhone, choose \"Most Compatible\""));
+        assert!(rendered.contains("no OpenCDR setting changes this"));
+    }
+    Ok(())
+}
+
+#[test]
+fn dx_2_img_11_jpeg2000_svg_and_camera_raw_name_the_decodable_list_and_never_an_iphone()
+-> TestResult {
+    let policy = Policy::builder().kind(Kind::Image).build()?;
+    let supported: Vec<&str> = FORMAT_TABLE
+        .iter()
+        .filter(|row| row.decoder.is_some())
+        .map(|row| row.name)
+        .collect();
+    let mut refusals = Vec::new();
+    for id in [10, 11, 12] {
+        refusals.push(identify_refusal(&policy, id).ok_or("a recognised format must be refused")?);
+    }
+    let DecodeOutcome::Refused(raw) =
+        decoder_outcome(11, Source::Tiff, Permits::for_kind(Kind::Image))
+    else {
+        return Err("status 11 from tiff must refuse".into());
+    };
+    refusals.push(raw);
+    for rejected in refusals {
+        let rendered = rejected.render();
+        let name = rejected.input_format().ok_or("the format is named")?;
+        assert_eq!(rejected.code(), Code::UnsupportedFormat);
+        assert!(rendered.contains(name), "{name} is not named: {rendered}");
+        assert!(rendered.contains("does not read yet"), "{rendered}");
+        assert!(
+            rendered.contains(&format!(
+                "send a supported format ({}); no OpenCDR setting changes this",
+                supported.join(", ")
+            )),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("iPhone"), "{rendered}");
+        assert!(!rendered.contains("Most Compatible"), "{rendered}");
+    }
+    Ok(())
+}
+
+#[test]
+fn dx_2_img_11_an_unsupported_format_is_never_rendered_as_unknown_format() -> TestResult {
+    let policy = Policy::builder().kind(Kind::Image).build()?;
+    for id in 7..=20 {
+        let rejected =
+            identify_refusal(&policy, id).ok_or("a recognised format must be refused")?;
+        assert_eq!(rejected.code(), Code::UnsupportedFormat, "id {id}");
+        let rendered = rejected.render();
+        assert!(
+            rendered.starts_with("error[unsupported-format]: "),
+            "{rendered}"
+        );
+        assert!(!rendered.contains("unknown"), "{rendered}");
+    }
+    Ok(())
+}
+
+#[test]
+fn dx_2_img_11_no_alternative_reasons_carry_the_same_remedy_as_the_rejection() -> TestResult {
+    let policy = Policy::builder().kind(Kind::Image).build()?;
+    let heic = identify_refusal(&policy, 7).ok_or("heic must be refused")?;
+    let DecodeOutcome::Refused(raw) =
+        decoder_outcome(11, Source::Tiff, Permits::for_kind(Kind::Image))
+    else {
+        return Err("status 11 from tiff must refuse".into());
+    };
+    let list = Rejected::no_alternative(vec![
+        Reason::new(1, "image", &heic),
+        Reason::new(2, "raw-scan", &raw),
+    ]);
+    assert_eq!(list.code(), Code::NoAlternativeAccepted);
+    let rendered = list.render();
+    assert!(rendered.contains(&format!("\n  1 image: unsupported-format: {}", heic.what())));
+    assert!(rendered.contains(&format!("\n    change: {}", heic.change())));
+    assert!(rendered.contains(&format!(
+        "\n  2 raw-scan: unsupported-format: {}",
+        raw.what()
+    )));
+    assert!(rendered.contains(&format!("\n    change: {}", raw.change())));
+    assert!(!rendered.contains("unknown-format"), "{rendered}");
     Ok(())
 }
 

@@ -136,9 +136,9 @@ fn img_11_decision_8_status_11_names_raw_only_from_the_tiff_decoder() -> TestRes
     };
     assert_eq!(rejected.input_format(), Some("raw"));
     assert!(
-        rejected
-            .render()
-            .contains("camera RAW has no decoder (input_format raw)")
+        rejected.render().contains(
+            "camera RAW (input_format raw), which OpenCDR recognises but does not read yet"
+        )
     );
     Ok(())
 }

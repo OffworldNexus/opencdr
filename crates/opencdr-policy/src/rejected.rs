@@ -12,6 +12,7 @@ use crate::formats::Format;
 use crate::key;
 use crate::kind::Kind;
 use crate::limit::LimitValue;
+use crate::unsupported;
 
 /// A stable rejection code. The strings are the wire vocabulary of every surface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,7 +131,7 @@ impl Code {
             Self::KindNotAllowed => "the input cannot be read as this kind",
             Self::FormatNotAllowed => "the input's format is not in input_formats",
             Self::UnknownFormat => "the input matches no format OpenCDR knows",
-            Self::UnsupportedFormat => "the input is a recognised format OpenCDR cannot decode",
+            Self::UnsupportedFormat => unsupported::GENERIC_WHAT,
             Self::UnsupportedInput => "the input uses a feature outside the supported subset",
             Self::MalformedInput => "the input is a recognised format with broken structure",
             Self::DimensionsExceeded => "a page is larger than max_dimensions",
@@ -247,7 +248,7 @@ impl Reason {
 /// let rejected = Rejected::new(Code::UnsupportedFormat).with_input_format("heic");
 /// assert_eq!(
 ///     rejected.render(),
-///     "error[unsupported-format]: the input is heic, which OpenCDR recognises but does not decode\n  change: send a JPEG or PNG copy; no OpenCDR setting changes this"
+///     "error[unsupported-format]: the input is heic, which OpenCDR recognises but does not read yet\n  change: ask the sender for a JPEG or PNG copy; on an iPhone, choose \"Most Compatible\"; no OpenCDR setting changes this"
 /// );
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -406,13 +407,7 @@ impl Rejected {
                 Some(format) => format!("the input is {format}, which input_formats does not list"),
                 None => self.code_text(),
             },
-            Code::UnsupportedFormat => match self.input_format {
-                Some("raw") => "camera RAW has no decoder (input_format raw)".to_owned(),
-                Some(format) => {
-                    format!("the input is {format}, which OpenCDR recognises but does not decode")
-                }
-                None => self.code_text(),
-            },
+            Code::UnsupportedFormat => unsupported::what(self.input_format),
             Code::PagesNotAllowed => match self.kind {
                 Some(kind) => format!("the input has several pages, kind = {}", kind.name()),
                 None => self.code_text(),
@@ -467,9 +462,7 @@ impl Rejected {
                 "use an input in a supported format: {}",
                 Format::NAMES.join(", ")
             ),
-            Code::UnsupportedFormat => {
-                "send a JPEG or PNG copy; no OpenCDR setting changes this".to_owned()
-            }
+            Code::UnsupportedFormat => unsupported::change(self.input_format),
             Code::UnsupportedInput => {
                 "send a file within the supported subset of its format".to_owned()
             }

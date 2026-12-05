@@ -32,6 +32,7 @@ mod pairs;
 mod policy;
 mod rejected;
 mod status;
+mod unsupported;
 mod usage;
 mod value;
 
