@@ -29,8 +29,8 @@ OpenCDR is a memory-bounded Content Disarm & Reconstruction library: WASM code, 
    - **Docs (<130 lines/page):** lead immediately with 3 zero-`sudo` runnable commands and the Python/Node/Rust tabs (caveats go in `!!! warning` or collapsed `??? note`, NEVER before command 1). Include a Mermaid diagram on every guide/spec, real constraining policies, forward navigation links, and ZERO diary headings, roadmap excuses, or apologies.
    - **Honest claims only:** "decodes and rebuilds from a verified intermediate representation". Never "detects malware", never an absolute guarantee.
 8. **Pre-1.0 Minimalism & Distribution Purity:**
-   - Permissive licenses only in anything shipped (`Apache-2.0`, `MIT`, `BSD-*`, `ISC`, `Zlib`, `Unicode-3.0`, unmodified `MPL-2.0`); **GPL/LGPL/AGPL never in shipped WASM**. Prefer memory-safe pure-Rust codecs; a C codec in WASM is an owner decision.
-   - Wheels and npm packages carry hash-pinned WASM modules, need no compiler and no network at runtime. Python host depends only on the WASM runtime binding; Node host on nothing if the accepted design allows.
+   - Permissive licenses only in anything shipped (`Apache-2.0`, `MIT`, `BSD-*`, `ISC`, `Zlib`, `Unicode-3.0`, unmodified `MPL-2.0`); **GPL/LGPL/AGPL never in shipped WASM** (CDDL too; C is no exception). C and C++ codecs compiled to WASM are allowed (owner decision on #3) under the same licence rule and the zero-capability guest rules: freestanding builds with no imports of any kind, a fresh VM per document, the IR through the verifier. The sandbox contains a codec bug and the verifier checks what crosses it; a C codec therefore gets the same CVE-corpus entries and fuzz target as any other. Language is not a disqualifier: choose each format's codec on merit (licence, scaled decode, memory behaviour, build determinism).
+   - Wheels and npm packages carry hash-pinned WASM modules built reproducibly (the C toolchain is build-time only), need no compiler and no network at runtime. Python host depends only on the WASM runtime binding; Node host on nothing if the accepted design allows.
 
 ## Mandatory Repository & Harness Rules
 
