@@ -12,6 +12,8 @@ live under `corpus/fuzz/`. The manifest schema, the outcome oracle and the inert
   `uv run --no-project`.
 - **The sha256 comparison with the manifest happens once the `cve` gate is wired.** Until then `make cve` is a
   stub and nothing compares hashes; do not rely on it yet.
+- **`make cve` never passes with zero entries.** It depends on `make inputs-check` (the Git LFS pointer check).
+  Every reader of a fixture (the cve ledger, each host suite) calls `scan()` from `tools/lfs_check.py` before it opens one.
 - **Never hand-edit a committed LFS file.** Regenerate it from `gen.py`.
 - **Re-commit only when a generator changes.** Every new version of an LFS file costs storage again.
 - **Inert, and never opened by hand.** Only `make cve` and the fuzz targets open these files. No viewer,
