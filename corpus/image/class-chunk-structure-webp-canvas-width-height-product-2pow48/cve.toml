@@ -5,6 +5,7 @@ family = "chunk-structure"
 title = "WebP chunk structure: canvas 2^24 x 2^24 in an animation"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W05"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

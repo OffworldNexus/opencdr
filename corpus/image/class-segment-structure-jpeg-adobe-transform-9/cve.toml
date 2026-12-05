@@ -5,6 +5,7 @@ family = "segment-structure"
 title = "JPEG segment structure: Adobe APP14 transform 9 on a grey frame"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J08"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

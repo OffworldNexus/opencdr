@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: 20000 fcTL chunks with no frame data"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A02"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

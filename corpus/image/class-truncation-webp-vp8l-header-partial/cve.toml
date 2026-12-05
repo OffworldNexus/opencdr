@@ -5,6 +5,7 @@ family = "truncation"
 title = "WebP truncated: VP8L cut inside its 5-byte header"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W08"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

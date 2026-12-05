@@ -5,6 +5,7 @@ family = "lying-header"
 title = "TIFF lying structure: header IFD offset 0x7FFFFFF0"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T23"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

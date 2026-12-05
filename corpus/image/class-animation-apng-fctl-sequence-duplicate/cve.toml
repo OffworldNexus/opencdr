@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: sequence number 1 used twice"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A03"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

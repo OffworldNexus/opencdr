@@ -5,6 +5,7 @@ family = "bomb"
 title = "JPEG bomb: 20000 SOS scans in a progressive frame"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J12"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

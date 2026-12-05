@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG fdAT whose deflate code-length code has Kraft sum 1.5"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A08"]
 bug_class = "table-oversubscription"
 reproducer = "generator"
 analogue_note = ""

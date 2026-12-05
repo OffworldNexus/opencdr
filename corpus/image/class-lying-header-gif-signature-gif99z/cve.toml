@@ -5,6 +5,7 @@ family = "lying-header"
 title = "GIF lying structure: version GIF99z"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G18"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

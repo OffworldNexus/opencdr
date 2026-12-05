@@ -5,6 +5,7 @@ family = "polyglot"
 title = "APNG polyglot: prefix pdf header"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["C03"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""

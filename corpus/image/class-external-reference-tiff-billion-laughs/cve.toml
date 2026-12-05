@@ -5,6 +5,7 @@ family = "external-reference"
 title = "TIFF XMP reference: billion laughs (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["L01"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "bomb"
 title = "WebP bomb: 1000 frames each decoding 16384x16384 ARGB"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W07", "W05"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

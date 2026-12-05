@@ -5,6 +5,7 @@ family = "bomb"
 title = "WebP bomb: a RIFF/WEBP file inside a RIFF/WEBP chunk, 64 levels"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W19"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "huffman-table"
 title = "JPEG Huffman table: one code of length 1 and 255 codes of length 8"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J04"]
 bug_class = "table-oversubscription"
 reproducer = "generator"
 analogue_note = ""

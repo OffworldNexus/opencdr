@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: 1000 frames each declaring a 65535x65535 canvas"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A02"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

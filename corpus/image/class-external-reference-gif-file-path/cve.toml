@@ -5,6 +5,7 @@ family = "external-reference"
 title = "GIF XMP reference: file path (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G13"]
 bug_class = "external-reference"
 reproducer = "generator"
 analogue_note = ""

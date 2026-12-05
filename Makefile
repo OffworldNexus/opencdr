@@ -2,7 +2,7 @@
 #
 #   make help          # list targets
 #   make fast-check    # per-task gate: guard + Rust fmt/clippy/rustdoc/tests + Python lint + host tests
-#   make check         # epic/release gate: fast-check + deny + cve + budgets --check + e2e-hosts + fuzz smoke + docs
+#   make check         # epic/release gate: fast-check + deny + cve-check + budgets --check + e2e-hosts + fuzz smoke + docs
 #   make wiring        # fail while any gate below is still a stub (a milestone cannot ship with one)
 #
 # Gates that need real code (wasm, cve, budgets, e2e-hosts, fuzz) are implemented by `scripts/<name>.sh`.
@@ -31,8 +31,8 @@ endef
 
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
         rs-format rs-fmt rs-lint rs-doc rs-test deny coverage mutants \
-        py-format py-lint host-test \
-        wasm cve budgets budgets-check e2e-hosts fuzz \
+        py-format py-lint host-test cve-test \
+        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz \
         docs-check docs-serve
 
 help: ## Show available Make targets
@@ -41,9 +41,9 @@ help: ## Show available Make targets
 setup: ## One-time toolchain setup: the WASM target the guests build for
 	rustup target add wasm32-unknown-unknown
 
-fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint host-test wiring-report ## Per-task gate (seconds to minutes)
+fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint cve-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
-check: fast-check deny cve budgets-check e2e-hosts fuzz docs-check ## Epic/release gate (run once per epic)
+check: fast-check deny cve-check budgets-check e2e-hosts fuzz docs-check ## Epic/release gate (run once per epic)
 
 clean: rs-format py-format ## Format Rust and Python
 
@@ -98,8 +98,17 @@ wasm: ## Build the guest WASM modules (scripts/wasm.sh)
 	$(call gate,wasm)
 
 # cve runs inputs-check first: a corpus run over zero entries or over pointer files must never pass.
-cve: inputs-check ## Run the CVE corpus on every host and regenerate docs/testing/CVE-COVERAGE.md (scripts/cve.sh)
-	$(call gate,cve)
+cve: inputs-check ## Validate the CVE corpus, print the ledger, regenerate docs/testing/CVE-COVERAGE.md (ARGS=--release|--check)
+	$(call gate,cve,$(ARGS))
+
+cve-check: inputs-check ## Verify, never rewrite: fail if docs/testing/CVE-COVERAGE.md is stale (used by make check)
+	$(call gate,cve,--check)
+
+cve-links: ## Check every CVE Source URL over the network (the only network step; writes nothing)
+	$(call gate,cve,--links)
+
+cve-test: ## Unit-test the CVE ledger generator (stdlib unittest)
+	uv run --no-project python -m unittest discover -s scripts/tests -t scripts -p 'test_*.py'
 
 budgets: ## Measure the resource models and regenerate docs/reference/resources.md (scripts/budgets.sh)
 	$(call gate,budgets)

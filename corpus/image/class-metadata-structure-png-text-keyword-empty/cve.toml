@@ -5,6 +5,7 @@ family = "metadata-structure"
 title = "PNG text chunk: empty keyword"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["M16"]
 bug_class = "active-content-in-metadata"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "lying-header"
 title = "PNG lying structure: chunk length 0xFFFFFFFF"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P27"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

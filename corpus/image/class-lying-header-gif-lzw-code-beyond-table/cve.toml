@@ -5,6 +5,7 @@ family = "lying-header"
 title = "GIF lying structure: a code beyond the next free table slot, right after a literal"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G03"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

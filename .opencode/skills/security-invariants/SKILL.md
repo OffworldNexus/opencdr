@@ -34,7 +34,7 @@ Memory ceiling, fuel/deadline, IR bytes, output bytes, dimension/pixel/page caps
 
 - `#![forbid(unsafe_code)]` in guest, IR and policy crates; any `unsafe` elsewhere needs a `// SAFETY:` proof and an ADR. `unsafe_op_in_unsafe_fn = "deny"` workspace-wide.
 - No `unwrap`/`expect`/`panic!`/`todo!`/unchecked indexing on anything derived from input. Release builds keep `overflow-checks = true` and `panic = "abort"`: a panic is a trap (contained), but it is never the error-handling strategy; the typed path must be reachable.
-- Dependencies: permissive licenses only (Apache-2.0, MIT, BSD-*, ISC, Zlib, Unicode-3.0, MPL-2.0 unmodified). **GPL/LGPL/AGPL are forbidden in shipped WASM** (static linking). Prefer memory-safe pure-Rust codecs; a C codec compiled to WASM is an owner decision, recorded in an ADR. `cargo deny` runs at the epic gate.
+- Dependencies: permissive licenses only (Apache-2.0, MIT, BSD-*, ISC, Zlib, Unicode-3.0, MPL-2.0 unmodified). **GPL/LGPL/AGPL are forbidden in shipped WASM** (static linking). C and C++ codecs are allowed in decoder guests (owner decision on #3), compiled reproducibly with the C toolchain at build time only, hash-pinned, with no imports of any kind (no WASI); encoders are memory-safe Rust only (owner decision on #112), because attacker-controlled pixels reach them and their output leaves the sandbox. `cargo deny` runs at the epic gate.
 
 ## 4. Metadata is opt-in, allow-listed, and never a passthrough
 

@@ -5,6 +5,7 @@ family = "polyglot"
 title = "APNG polyglot: trailing zip"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A09"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""

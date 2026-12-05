@@ -5,6 +5,7 @@ family = "truncation"
 title = "WebP truncated: RIFF size claims 1 MiB, file is 100 bytes"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W08", "W04"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

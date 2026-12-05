@@ -5,6 +5,7 @@ family = "lying-header"
 title = "WebP lying structure: VP8L 1x16384"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W17"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

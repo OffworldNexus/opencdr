@@ -5,6 +5,7 @@ family = "polyglot"
 title = "JPEG polyglot: trailing same image"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J14"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""

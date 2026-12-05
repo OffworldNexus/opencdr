@@ -5,6 +5,7 @@ family = "truncation"
 title = "JPEG truncated: cut inside DQT"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J13"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

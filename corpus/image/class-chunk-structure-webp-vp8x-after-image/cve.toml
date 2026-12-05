@@ -5,6 +5,7 @@ family = "chunk-structure"
 title = "WebP chunk structure: VP8X after the image chunk"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W16"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

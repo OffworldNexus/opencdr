@@ -5,6 +5,7 @@ family = "lying-header"
 title = "PNG lying structure: colour type 5"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P17"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

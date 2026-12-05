@@ -5,6 +5,7 @@ family = "lying-header"
 title = "PNG lying structure: PLTE length 4"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P22"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

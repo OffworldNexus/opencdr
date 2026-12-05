@@ -5,6 +5,7 @@ family = "truncation"
 title = "BMP truncated: cut inside the gap holding the canary"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B07"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

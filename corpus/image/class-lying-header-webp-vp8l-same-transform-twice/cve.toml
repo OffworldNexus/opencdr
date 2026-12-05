@@ -5,6 +5,7 @@ family = "lying-header"
 title = "WebP lying structure: subtract-green transform applied twice"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W17"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "lying-header"
 title = "TIFF lying structure: BigTIFF magic over a classic TIFF body"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T14"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

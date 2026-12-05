@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: fcTL width and height 0"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A03"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

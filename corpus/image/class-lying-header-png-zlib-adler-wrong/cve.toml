@@ -5,6 +5,7 @@ family = "lying-header"
 title = "PNG lying structure: wrong adler32 trailer"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P24"]
 bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""

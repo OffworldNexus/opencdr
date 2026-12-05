@@ -5,6 +5,7 @@ family = "lying-header"
 title = "WebP lying structure: VP8X reserved flag bits and bytes set"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W16"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

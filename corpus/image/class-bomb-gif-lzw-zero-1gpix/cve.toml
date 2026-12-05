@@ -5,6 +5,7 @@ family = "bomb"
 title = "GIF bomb: LZW stream expanding to 2^30 pixels from under 1 MB, dimensions agree"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G20"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

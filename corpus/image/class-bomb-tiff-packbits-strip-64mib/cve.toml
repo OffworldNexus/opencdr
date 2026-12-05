@@ -5,6 +5,7 @@ family = "bomb"
 title = "TIFF bomb: PackBits strip of 128-pixel runs expanding to 64 MiB"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T11"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

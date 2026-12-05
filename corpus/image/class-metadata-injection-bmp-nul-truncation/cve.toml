@@ -5,6 +5,7 @@ family = "metadata-injection"
 title = "BMP metadata text: nul truncation (inert text)"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B19"]
 bug_class = "active-content-in-metadata"
 reproducer = "generator"
 analogue_note = ""

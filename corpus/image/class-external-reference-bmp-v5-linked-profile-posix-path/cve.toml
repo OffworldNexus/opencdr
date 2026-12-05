@@ -5,6 +5,7 @@ family = "external-reference"
 title = "BMP: V5 linked colour profile at a POSIX path"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B09"]
 bug_class = "external-reference"
 reproducer = "generator"
 analogue_note = ""

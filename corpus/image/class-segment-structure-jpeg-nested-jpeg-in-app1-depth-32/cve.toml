@@ -5,6 +5,7 @@ family = "segment-structure"
 title = "JPEG segment structure: APP1 holds a full JPEG whose APP1 holds a full JPEG, 32 levels"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J19"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""
