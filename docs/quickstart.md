@@ -42,13 +42,14 @@ Disarm an image under a size and kind constraint with three commands, from the s
     ```
 
     ```rust
+    // inside fn main() -> Result<(), Box<dyn std::error::Error>>
     use opencdr::{disarm, Kind, Policy};
-    let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048);
-    let clean = disarm(&std::fs::read("upload.bin").expect("readable"), &policy);
+    let policy = Policy::builder().allow(Kind::Image).max_dimensions(2048, 2048).build()?;
+    let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
     ```
 
 !!! warning "Nothing is released yet"
-    Package names, commands, keys and the output format are the design target; treat them as illustrative until the first release settles them.
+    Package names, commands, keys and the output format are the design target until the first release settles them.
 
 ## What the commands do
 
@@ -75,9 +76,7 @@ error[dimensions-exceeded]: image is 4000x3000, the policy allows at most 2048x2
 
 ## Handling the outcome in code
 
-Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `width`, `height`, `frames`, `fitted`, `matched`, `metadata` with `external` only, and `background_applied`) or `Rejected` (`code`, `key`, `limit`; for `no-alternative-accepted`, `reasons`, one entry per alternative with `index`, `name`, `code`, `key` and `limit`). `matched` gives the alternative's position and `name`; a policy of one is alternative 1. `background_applied`, `matched` and `reasons` are working names, pending #128. Python and Node return a tagged object whose `status` is `"disarmed"` or `"rejected"`, and never raise; Rust returns `Result<Disarmed, Rejected>`. `code` is stable, `key` names the setting that changes the outcome (or none), and `limit` is its value (or none). There is no message string and no input bytes.
-
-A policy can list several acceptable outcomes, most preferred first: `disarm` takes one policy or a list (Rust: `&Policy` or `&[Policy]`), and the first outcome that accepts the input wins. Multi-page and animated input are accepted or refused, never cut. The [policy page](policy.md) has the rules and an example.
+Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched` with its `position` and `name`, `fitted` and `background_applied` (reported by the decoder, not verified), and `metadata` only with `metadata = "external"`) or `Rejected` (`code`, `key`, `limit`, `allowed`, `input_format`, and `reasons` for `no-alternative-accepted`). Python and Node return a tagged object whose `status` is `"disarmed"` or `"rejected"`; Rust returns `Result<Disarmed, Rejected>`. Only a usage error raises (Python, Node) or fails `build()` (Rust), and it stops before any input is read. `disarm` takes one policy or a list of policies (Rust: `&Policy` or `&[Policy]`); the [policy page](policy.md) has the alternatives rules, and [Rejections](reference/rejections.md) lists every code.
 
 === "Python"
 
@@ -87,7 +86,7 @@ A policy can list several acceptable outcomes, most preferred first: `disarm` ta
     policy = Policy(allow={"image"}, max_dimensions=(2048, 2048))
     result = disarm(Path("upload.bin").read_bytes(), policy)
     if result.status == "rejected": print(result.code, result.key, result.limit)
-    else: print("matched", result.matched.name)
+    else: print("matched", result.matched.position, result.matched.name)
     ```
 
 === "Node"
@@ -98,16 +97,17 @@ A policy can list several acceptable outcomes, most preferred first: `disarm` ta
     const policy = { allow: ["image"], maxDimensions: [2048, 2048] };
     const result = await disarm(await readFile("upload.bin"), policy);
     if (result.status === "rejected") console.log(result.code, result.key, result.limit);
-    else console.log("matched", result.matched.name);
+    else console.log("matched", result.matched.position, result.matched.name);
     ```
 
 === "Rust"
 
     ```rust
+    // inside fn main() -> Result<(), Box<dyn std::error::Error>>
     use opencdr::{disarm, Kind, Policy};
-    let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048);
-    match disarm(&std::fs::read("upload.bin").expect("readable"), &policy) {
-        Ok(d) => { std::fs::write("clean.webp", &d.bytes).expect("writable"); println!("matched {}", d.matched.name) }
+    let policy = Policy::builder().allow(Kind::Image).max_dimensions(2048, 2048).build()?;
+    match disarm(&std::fs::read("upload.bin")?, &policy) {
+        Ok(d) => println!("matched {} {}", d.matched.position, d.matched.name),
         Err(r) => eprintln!("{} {:?} {:?}", r.code, r.key, r.limit),
     }
     ```
@@ -117,12 +117,13 @@ A policy can list several acceptable outcomes, most preferred first: `disarm` ta
 | Exit | Meaning |
 |---|---|
 | 0 | Disarmed: the fresh image was written |
-| 2 | Usage error: an unknown option name or value |
+| 2 | Usage error: a bad key or value, naming the valid choices; stopped before any input is read |
 | 3 | Rejected: a limit was reached, or the input was refused |
 | 4 | Internal error: a fault in the encoder or host core |
 
 ## Where next
 
 - [Images guide](guides/images.md): accepted formats, output, metadata options, orientation, pages and animation.
-- [Policy](policy.md): every key, its default, its rejection code, and the alternatives.
+- [Policy](policy.md): every key, its default, and the alternatives.
+- [Rejections](reference/rejections.md): every code and exit status, with the change that fixes it.
 - [Resources](reference/resources.md): the memory and fuel each image size needs.

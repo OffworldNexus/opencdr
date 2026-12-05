@@ -6,7 +6,8 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean --allow image --max-dimensions 2000x2000 --name photo --or --allow image --pages all --output-format tiff --max-output-bytes 4MiB --name scan
+    $ opencdr disarm upload.bin -o clean --allow image --max-dimensions 2000x2000 --name photo \
+        --or --allow image --pages all --output-format tiff --max-output-bytes 4MiB --name scan
     note[matched]: alternative 1 (photo)
     $ echo $?
     0
@@ -24,7 +25,7 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
     photo = Policy(name="photo", allow={"image"}, max_dimensions=(2000, 2000))
     scan = Policy(name="scan", allow={"image"}, pages="all", output_format="tiff", max_output_bytes="4MiB")
     result = disarm(Path("upload.bin").read_bytes(), [photo, scan])
-    print(result.matched.name if result.status == "disarmed" else [(r.index, r.name, r.code) for r in result.reasons])
+    print(result.matched.name if result.status == "disarmed" else [(r.position, r.name, r.code) for r in result.reasons])
     ```
 
 === "Node"
@@ -48,82 +49,81 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
     ```
 
     ```rust
+    // inside fn main() -> Result<(), Box<dyn std::error::Error>>
     use opencdr::{disarm, Format, Kind, Pages, Policy};
-    let photo = Policy::new().name("photo").allow(Kind::Image).max_dimensions(2000, 2000);
-    let scan = Policy::new().name("scan").allow(Kind::Image).pages(Pages::All).output_format(Format::Tiff).max_output_bytes(4 << 20);
-    match disarm(&std::fs::read("upload.bin").expect("readable"), &[photo, scan]) {
-        Ok(d) => println!("matched {}", d.matched.name),
-        Err(r) => eprintln!("{}", r.code),
-    }
+    let photo = Policy::builder().name("photo").allow(Kind::Image).max_dimensions(2000, 2000).build()?;
+    let scan = Policy::builder().name("scan").allow(Kind::Image).pages(Pages::All).output_format(Format::Tiff).max_output_bytes(4 << 20).build()?;
+    let d = disarm(&std::fs::read("upload.bin")?, &[photo, scan])?;
+    println!("matched {}", d.matched.name);
     ```
 
 !!! warning "Nothing is released yet"
-    Keys, defaults, codes and alternatives are the design target. `--or`, `--name`, `[[alternative]]`, `name`, `matched`, `reasons`, `pages`, `channels`, `color_space`, `bit_depth` and `background` are working names pending ADR amendment #128 and may still change; greyscale and 16-bit output arrive with #128 too.
+    Keys, defaults and codes are the design target until the first release settles them.
 
 ## One key, one name everywhere
 
-Each key has the same name on the CLI, in `policy.toml`, as a Python keyword (`snake_case`), as a Node option (`camelCase`) and as a Rust builder method. Flags override the file. An unknown key or value is a usage error (exit `2`) that names the valid ones. Two keys conflict only when both are set explicitly. Every cap is finite; frames and pages have no cap of their own and are bounded by fuel, memory, IR and output bytes.
+Each key has the same name on the CLI, in `policy.toml`, as a Python keyword (`snake_case`), as a Node option (`camelCase`) and as a Rust builder method ending in `.build()`, which returns `Result<Policy, UsageError>`. Flags override the file. A usage error (an unknown key or value, duplicate names, more than 8 alternatives, `quality` with `png`, `tiff` or `lossless`, `--or` with `--policy`) stops before any input is read, exits `2`, names the valid choices and is not a rejection. `Rejected` and `UsageError` implement `std::error::Error`, so `?` works in the Rust examples. Every cap is finite; frames and pages have no cap of their own.
 
 | Key | CLI | Default | Values | Rejection code |
 |---|---|---|---|---|
+| `name` | `--name photo` | the 1-based position | text, unique in the list | usage error on duplicates |
 | `allow` | `--allow image` | none: every input is refused | `image` | `kind-not-allowed` |
-| `max_dimensions` | `--max-dimensions 2000x2000` | generated | `WIDTHxHEIGHT`, the box each still image or frame is fitted to | `dimensions-exceeded` under `reject` |
-| `max_pixels` | `--max-pixels 4000000` | generated | output pixels of a still image | `pixels-exceeded` under `reject` |
-| `oversize` | `--oversize fit` | `fit` | `fit` (downscale, keep aspect ratio, never upscale), `reject` | the two codes above |
-| `animation` | `--animation keep` | `reject` | `reject`; `keep` writes animated WebP (default output) or animated PNG (`--output-format png`) | `animation-not-allowed`; `output-not-available` naming `animation` (TIFF output) |
-| `pages` | `--pages all` | `reject` | `reject`; `all` fits each page into a multi-page TIFF, the only multi-page output in M1 | `pages-not-allowed`; `output-not-available` naming `pages` |
-| `channels` | `--channels rgba` | `auto` | `auto` (alpha only if the source has it), `gray`, `gray-alpha`, `rgb`, `rgba` | `output-not-available` |
-| `color_space` | `--color-space display-p3` | `srgb` | `srgb`, `display-p3` | `output-not-available` when the output cannot carry the space |
-| `bit_depth` | `--bit-depth 16` | `8` | `8`, `16` (PNG and TIFF only) | `output-not-available` |
-| `background` | `--background #ffffff` | white | `#RRGGBB`, used where the output has no alpha | none |
-| `metadata` | `--metadata keep` | `none` | `none`, `keep`, `external` (CLI: `--metadata-out <file>`) | none |
+| `max_dimensions` | `--max-dimensions 2000x2000` | generated | `WxH`, the box each page is fitted to | `dimensions-exceeded` under `reject` |
+| `max_pixels` | `--max-pixels 4000000` | generated | output pixels of one page | `pixels-exceeded` under `reject` |
+| `oversize` | `--oversize fit` | `fit` | `fit`, `reject` | the two codes above |
+| `pages` | `--pages all` | `reject` | `reject`; `all` keeps every page, each fitted separately | `pages-not-allowed`; `output-not-available` naming `pages` |
+| `animation` | `--animation keep` | `reject` | `reject`; `keep` keeps every frame, fitted to the box | `animation-not-allowed`; `output-not-available` naming `animation` |
+| `channels` | `--channels rgba` | `auto` | `auto` (alpha if the source has it, else RGB), `gray`, `gray-alpha`, `rgb`, `rgba` | `output-not-available` (gray with WebP) |
+| `bit_depth` | `--bit-depth 16` | `8` | `8`, `16` | `output-not-available` (16 with WebP) |
+| `color_space` | `--color-space display-p3` | `srgb` | `srgb`, `display-p3`; reserved: `adobe-rgb`, `rec2020`, `rec2100-pq`, `rec2100-hlg`, `linear-srgb`, `linear-rec2020` (usage error until enabled) | `output-not-available` |
+| `tone_mapping` | `--tone-mapping none` | `none` | `none` only; HDR input is refused in this release | `output-not-available` (HDR source, SDR target) |
+| `background` | `--background #ffffff` | `#ffffff` | `#RRGGBB`, or `reject` | `alpha-not-allowed` under `reject` |
+| `metadata` | `--metadata keep` | `none` | `none`, `keep`, `external` (CLI: with `--metadata-out <file>`) | none |
 | `output_format` | `--output-format png` | `webp` (lossy) | `webp`, `png`, `tiff` | `output-not-available` |
-| `lossless`, `quality` | `--lossless`, `--quality 85` | `false`, `70` | `lossless` selects lossless WebP; `quality` (1 to 100) applies to lossy WebP only | usage error: `lossless` with `png` or `tiff`; `quality` with `png`, `tiff` or `lossless` |
-| `max_input_bytes`, `max_ir_bytes`, `max_output_bytes` | `--max-output-bytes 4MiB` | generated | size with unit | `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` |
-| `max_memory`, `max_fuel` | `--max-memory 256MiB` | generated, per VM | size with unit; `max_fuel` in CPU units, not seconds | `memory-exceeded`, `fuel-exceeded` |
-| `max_time` | `--max-time 10s` | generated | wall-clock backstop per document | `time-exceeded` |
+| `lossless`, `quality` | `--lossless`, `--quality 85` | `false`, `70` | `lossless` selects lossless WebP; `quality` (1 to 100) is lossy WebP only | usage error with `png` or `tiff` (`lossless`), or with `png`, `tiff` or `lossless` (`quality`) |
+| `max_input_bytes`, `max_ir_bytes`, `max_output_bytes` | `--max-input-bytes`, `--max-ir-bytes`, `--max-output-bytes` | generated | size with unit; `max_ir_bytes` bounds pages and frames too | `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` |
+| `max_memory`, `max_fuel` | `--max-memory`, `--max-fuel` | generated, per VM | size with unit; `max_fuel` in CPU units, not seconds | `memory-exceeded`, `fuel-exceeded` |
+| `max_time` | `--max-time 10s` | generated | wall-clock backstop, per attempt | `time-exceeded` |
 
 ## Alternatives in order
 
-Alternatives are tried in preference order, and each may carry a `name` (default: its position). The first alternative whose outcome accepts it (fitting counts as accepting; the result then reports `fitted`) is applied, and `Disarmed` carries `matched` with its position and name. An alternative can still refuse after decoding or encoding, for example on output bytes. If none accepts, the rejection is `no-alternative-accepted`, with one reason per alternative in `reasons`; a list of one returns its own rejection unwrapped. `disarm` takes one policy or a list of policies (Rust: `&Policy` or `&[Policy]`). In `policy.toml` each alternative is an `[[alternative]]` table, and top-level keys without a table are a list of one; the `scan` table sets `max_output_bytes = "4MiB"`. A three-page TIFF whose multi-page output needs more than 4 MiB is refused by both (example below).
+Alternatives are tried in order, most preferred first. Each may carry a `name` (default: its 1-based `position`); a list holds 1 to 8 with unique names. Each attempt is a separate pipeline with its own limits, and `max_time` restarts per attempt, so put the cheapest alternative first. The first attempt that ends `Disarmed` wins, and `matched` gives its `position` and `name`. An attempt can refuse after decoding or encoding, for example on output bytes. Fitting counts as accepting: a fitted image is `Disarmed` with `fitted` set. If every attempt refuses, the rejection is `no-alternative-accepted`, with one `reasons` entry per alternative, each with its own change; a list of one returns its own rejection unchanged. On the CLI, flags before the first `--or` form alternative 1, `--or` starts the next, and `--name` names the alternative it sits in. In `policy.toml`, top-level keys without a table are a list of one, each `[[alternative]]` table is one alternative, and the two forms cannot be mixed in one file.
 
 ```mermaid
 flowchart LR
-  in["input"] --> a1{"alternative 1 outcome:<br/>accepts it?"}
+  a1{"input: alternative 1 outcome,<br/>accepts it?"}
   a1 -- "yes" --> ok["Disarmed(matched)"]
-  a1 -- "no, refused on decode, encode or output" --> a2{"alternative 2 outcome:<br/>accepts it?"}
+  a1 -- "no: refused on decode, encode or output" --> a2{"alternative 2 outcome:<br/>accepts it?"}
   a2 -- "yes" --> ok
   a2 -- "no" --> none["Rejected(no-alternative-accepted)<br/>one reason per alternative"]
 ```
 
+```toml
+[[alternative]]
+name = "photo"
+allow = ["image"]
+max_dimensions = "2000x2000"
+
+[[alternative]]
+name = "scan"
+allow = ["image"]
+pages = "all"
+output_format = "tiff"
+max_output_bytes = "4MiB"
+```
+
+The same `scan` command on `bundle.tif`, a three-page TIFF whose multi-page output needs more than 4 MiB, is refused by both alternatives. Until TIFF output ships, `scan` refuses with `output-not-available` instead.
+
 ```console
 $ opencdr disarm bundle.tif -o clean --allow image --max-dimensions 2000x2000 --name photo --or --allow image --pages all --output-format tiff --max-output-bytes 4MiB --name scan
 error[no-alternative-accepted]: none of the 2 alternatives accepts this input
-  1 photo: pages-not-allowed: the input has 3 pages, pages = reject
+  1 photo: pages-not-allowed: the input has several pages, pages = reject
+    change: --pages all with --output-format tiff, once TIFF output ships
   2 scan: output-bytes-exceeded: the output would exceed 4MiB, max_output_bytes = 4MiB
-  change: raise --max-output-bytes on alternative 2 (scan)
+    change: raise --max-output-bytes on alternative 2 (scan)
 ```
-
-## Rejections and exit status
-
-Exit `0` is `Disarmed` (with `matched`), `2` a usage error, `3` a rejection (every code except `internal-error`, including `no-alternative-accepted`) and `4` an `internal-error`. A `Rejected` carries its code, the `key` that changes it and its `limit`; `no-alternative-accepted` also carries `reasons`, one entry per alternative with its `index`, `name`, `code`, `key` and `limit`. It never repeats input bytes. A combination the output cannot hold, such as 16-bit depth with WebP (WebP is 8-bit; PNG and TIFF hold 16), is `output-not-available` naming the key.
-
-| Code | Means | Change |
-|---|---|---|
-| `kind-not-allowed` | the identified kind is not in `allow` | `--allow <kind>` |
-| `unknown-format`, `unsupported-input`, `malformed-input` | no format matched, a recognised one is outside the safe subset, or its structure is broken | the supported list; a broken file has no fix |
-| `pages-not-allowed` | a multi-page input under `pages = reject` | `--pages all` |
-| `dimensions-exceeded`, `pixels-exceeded` | over the cap under `oversize = reject` | `--oversize fit` or a larger cap |
-| `animation-not-allowed` | animated input under `animation = reject` | `--animation keep` |
-| `output-not-available` | the output cannot hold the request | the key it names |
-| `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` | a size cap | a larger value of that key |
-| `memory-exceeded`, `fuel-exceeded`, `time-exceeded` | a per-VM memory, CPU or time cap | a larger `max_memory`, `max_fuel` or `max_time` |
-| `no-alternative-accepted` | no alternative accepted the input | one reason per alternative, as above |
-| `invalid-ir` (exit 3) | the verifier refused the decoder's output | report the input's format and size |
-| `internal-error` (exit 4) | a fault in the encoder or host core | report the input's format and size |
 
 ## Where next
 
 - [Images guide](guides/images.md): what these keys do to a photo, fit or reject, and pages and animation.
-- [Quickstart](quickstart.md): the three commands on every surface, and the result each returns.
-- [Resources](reference/resources.md): what memory and fuel each image size costs.
+- [Rejections](reference/rejections.md): every exit status and code, with the change that fixes it.

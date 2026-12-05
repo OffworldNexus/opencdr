@@ -21,7 +21,7 @@ nav = [
   { "Quickstart" = "quickstart.md" },
   { "Guides" = [ { "Images" = "guides/images.md" } ] },
   { "Policy" = "policy.md" },
-  { "Reference" = [ { "Resources" = "reference/resources.md" } ] },
+  { "Reference" = [ { "Resources" = "reference/resources.md" }, { "Rejections" = "reference/rejections.md" } ] },
 ]
 
 exclude_docs = """
