@@ -77,4 +77,9 @@ Never call `python`, `python3` or `pip`: use `uv run --no-project` and `uvx --of
 
 ## License
 
-Apache 2.0 — see [`LICENSE`](LICENSE).
+OpenCDR is licensed under Apache-2.0 — see [`LICENSE`](LICENSE). That licence alone sets the terms for using, copying, modifying and distributing OpenCDR, including in closed-source commercial products.
+
+> [!NOTE]
+> **Ethical-use request — NOT part of the licence.** We ask that OpenCDR is not used to cause harm to people. This is a non-binding request: it adds no condition to Apache-2.0, it restricts no commercial or closed-source use, and it does not promise that harm is prevented.
+>
+> Voluntary invitation, never a requirement: if you want to go further, you may pledge to compensate harm caused through your use of OpenCDR, for example by giving USD 1 million each month to one person living under the poverty line, chosen by a fair random draw.
