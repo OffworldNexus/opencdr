@@ -57,7 +57,6 @@ Disarm an image under a size and kind constraint with three commands, from the s
 ```mermaid
 flowchart LR
   in["upload.bin"] --> dec["decoder VM"] -- "IR frames" --> ver{{"verifier"}}
-  pol["policy: image, max 2048x2048"] -.-> ver
   ver --> enc["encoder VM"] --> out["clean.webp: a fresh image"]
   ver -. "violation" .-> rej["Rejected(code)"]
 ```
@@ -76,7 +75,9 @@ error[dimensions-exceeded]: image is 4000x3000, the policy allows at most 2048x2
 
 ## Handling the outcome in code
 
-Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `width`, `height`, `frames`, `fitted`, `metadata` with `external` only, and `background_applied`) or `Rejected` (`code`, `key`, `limit`). `background_applied` is a working name, pending #128: it is true when transparent pixels were composited on the background. Python and Node return a tagged object whose `status` is `"disarmed"` or `"rejected"`, and never raise; Rust returns `Result<Disarmed, Rejected>`. `code` is stable, `key` names the setting that changes the outcome (or none), and `limit` is its value (or none). There is no message string and no input bytes.
+Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `width`, `height`, `frames`, `fitted`, `matched`, `metadata` with `external` only, and `background_applied`) or `Rejected` (`code`, `key`, `limit`; for `no-alternative-accepted`, `reasons`, one entry per alternative with `index`, `name`, `code`, `key` and `limit`). `matched` gives the alternative's position and `name`; a policy of one is alternative 1. `background_applied`, `matched` and `reasons` are working names, pending #128. Python and Node return a tagged object whose `status` is `"disarmed"` or `"rejected"`, and never raise; Rust returns `Result<Disarmed, Rejected>`. `code` is stable, `key` names the setting that changes the outcome (or none), and `limit` is its value (or none). There is no message string and no input bytes.
+
+A policy can list several acceptable outcomes, most preferred first: `disarm` takes one policy or a list (Rust: `&Policy` or `&[Policy]`), and the first outcome that accepts the input wins. Multi-page and animated input are accepted or refused, never cut. The [policy page](policy.md) has the rules and an example.
 
 === "Python"
 
@@ -86,6 +87,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `width`, `height`
     policy = Policy(allow={"image"}, max_dimensions=(2048, 2048))
     result = disarm(Path("upload.bin").read_bytes(), policy)
     if result.status == "rejected": print(result.code, result.key, result.limit)
+    else: print("matched", result.matched.name)
     ```
 
 === "Node"
@@ -96,6 +98,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `width`, `height`
     const policy = { allow: ["image"], maxDimensions: [2048, 2048] };
     const result = await disarm(await readFile("upload.bin"), policy);
     if (result.status === "rejected") console.log(result.code, result.key, result.limit);
+    else console.log("matched", result.matched.name);
     ```
 
 === "Rust"
@@ -103,9 +106,8 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `width`, `height`
     ```rust
     use opencdr::{disarm, Kind, Policy};
     let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048);
-    let input = std::fs::read("upload.bin").expect("readable");
-    match disarm(&input, &policy) {
-        Ok(clean) => std::fs::write("clean.webp", clean.bytes).expect("writable"),
+    match disarm(&std::fs::read("upload.bin").expect("readable"), &policy) {
+        Ok(d) => { std::fs::write("clean.webp", &d.bytes).expect("writable"); println!("matched {}", d.matched.name) }
         Err(r) => eprintln!("{} {:?} {:?}", r.code, r.key, r.limit),
     }
     ```
@@ -121,6 +123,6 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `width`, `height`
 
 ## Where next
 
-- [Images guide](guides/images.md): accepted formats, output, metadata options and orientation.
-- [Policy](policy.md): every key, its default, its rejection code and its exit status.
+- [Images guide](guides/images.md): accepted formats, output, metadata options, orientation, pages and animation.
+- [Policy](policy.md): every key, its default, its rejection code, and the alternatives.
 - [Resources](reference/resources.md): the memory and fuel each image size needs.

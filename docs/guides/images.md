@@ -62,7 +62,7 @@ The decoder is treated as compromised as soon as it reads the input, so everythi
 
 ## Fit or reject
 
-An image larger than the box is fitted by default: decoded at the target size, never enlarged, aspect ratio kept, and the result reports `fitted`. A large image is stopped only by the memory, time and size limits, never by its dimensions as such; a whole-frame input over the memory budget is `memory-exceeded`. `--max-pixels` follows the same choice for still images.
+An image larger than the box is fitted by default: decoded at the target size, never enlarged, aspect ratio kept, and the result reports `fitted`. By default, a large image is stopped only by the memory, time and size limits, never by its dimensions as such; a whole-frame input over the memory budget is `memory-exceeded`. `--max-pixels` follows the same choice for still images.
 
 ```console
 $ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048
@@ -78,21 +78,33 @@ The `note[fitted]` line goes to stderr and its wording is illustrative. The firs
 
 Inputs are PNG, JPEG, GIF, WebP, BMP and baseline TIFF. A kind missing from `--allow` is refused before any decoding (`kind-not-allowed`); a format outside the safe subset is `unsupported-input`.
 
-Animated GIF, WebP or APNG is refused unless you pass `--animation keep` (`animation-not-allowed`). Kept, every frame is fitted to the box; under `--oversize reject` an oversize frame is `dimensions-exceeded`. There is no frame cap and no pixel cap on the whole animation: fuel, `--max-output-bytes` and `--max-ir-bytes` bound it.
+Animation and pages are accepted or refused, never cut to one frame or one page. Animated GIF, WebP or APNG is refused by default (`--animation reject`, `animation-not-allowed`). With `--animation keep` every frame is fitted to the box and written as animated WebP (the default output) or animated PNG (`--output-format png`); with TIFF output, animation is refused with `output-not-available` naming `animation`. A multi-page TIFF is refused by default (`--pages reject`, `pages-not-allowed`). With `--pages all` each page is fitted separately into a multi-page TIFF (`--output-format tiff`), the only multi-page output in M1; any other output is `output-not-available` naming `pages`. PDF, in M2, follows the same rule. There is no frame or page cap: fuel, memory and the output and IR byte caps bound them.
 
-A multi-page TIFF yields its first page by default. `--pages all` fits each page separately into a multi-page TIFF (`--output-format tiff`); with any other output it is `output-not-available` naming `pages`.
+## Alternatives in order
+
+A policy can list acceptable outcomes, most preferred first. `disarm` takes one policy or a list of policies (a single policy is a list of one; Rust takes `&Policy` or `&[Policy]`). The first alternative whose outcome accepts the input wins (fitting counts as accepting; the result then reports `fitted`), and `matched` names it by position and name. The example from the [policy page](../policy.md) is `photo` (still images up to 2000×2000, as WebP) then `scan` (every page, as a multi-page TIFF, at most 4 MiB of output):
+
+```console
+$ opencdr disarm upload.bin -o clean --allow image --max-dimensions 2000x2000 --name photo --or --allow image --pages all --output-format tiff --max-output-bytes 4MiB --name scan
+note[matched]: alternative 1 (photo)
+$ opencdr disarm bundle.tif -o clean --allow image --max-dimensions 2000x2000 --name photo --or --allow image --pages all --output-format tiff --max-output-bytes 4MiB --name scan
+error[no-alternative-accepted]: none of the 2 alternatives accepts this input
+  1 photo: pages-not-allowed: the input has 3 pages, pages = reject
+  2 scan: output-bytes-exceeded: the output would exceed 4MiB, max_output_bytes = 4MiB
+  change: raise --max-output-bytes on alternative 2 (scan)
+```
+
+A JPEG is matched by `photo` (the note is illustrative). A three-page TIFF whose multi-page output needs more than 4 MiB is refused by both alternatives; `reasons` in the rejection carries one entry per alternative.
 
 ## Channels, colour and depth
 
-By default the output is 8-bit sRGB and keeps transparency only when the source has some. `--channels` (`gray`, `gray-alpha`, `rgb`, `rgba`), `--color-space display-p3` and `--bit-depth 16` set the rest. WebP is 8-bit; PNG and TIFF hold 16. A combination the output cannot hold is `output-not-available` naming the key, never a silent change. Where the output has no alpha, transparent pixels are composited on `--background` (white by default), and the result says so.
+By default the output is 8-bit sRGB and keeps transparency only when the source has some. `--color-space display-p3` sets the colour space. Greyscale channels and 16-bit depth arrive with #128 (working names, see the policy page); until then the output is 8-bit RGB or RGBA. WebP is 8-bit, and PNG and TIFF will hold 16. A combination the output cannot hold is `output-not-available` naming the key, never a silent change. Where the output has no alpha, transparent pixels are composited on `--background` (white by default), and the result says so.
 
 ## Metadata and orientation
 
 `--metadata none` is the default: only pixels leave, and EXIF, XMP, IPTC, comments, GPS, thumbnails, text chunks and trailing data are dropped. `keep` writes 14 allow-listed fields into the file: camera make and model, lens, artist, copyright, description, capture time and UTC offset, exposure time, f-number, ISO, focal length, GPS position and altitude. `external` returns the same fields typed, in a sidecar (`--metadata-out fields.json`), beside a file that carries none; stdout carries only image bytes.
 
-Every text field that survives is NFC UTF-8 with no control, bidi-override, invisible, private-use, unassigned or noncharacter code point; direction marks, isolates and joiners are allowed in their context. A field that fails is dropped, never rewritten, and the image is still written. This protects the machine reading the file, not a human reader: confusable or mixed-script text passes, so escape your own output.
-
-EXIF orientation is applied to the pixels, and the output carries no orientation tag, so no viewer rotates it again. No key turns that off.
+Every text field that survives is NFC UTF-8 with no control, bidi-override, invisible, private-use, unassigned or noncharacter code point; direction marks, isolates and joiners are allowed in their context. A field that fails is dropped, never rewritten, and the image is still written. This protects the machine reading the file, not a human reader: confusable or mixed-script text passes, so escape your own output. EXIF orientation is applied to the pixels, and the output carries no orientation tag, so no viewer rotates it again.
 
 ## Output format
 
@@ -103,6 +115,6 @@ The output is lossy WebP at quality 70 by default. `--lossless` selects lossless
 
 ## Where next
 
-- [Policy](../policy.md): every key, its default, its values and its rejection code.
+- [Policy](../policy.md): every key, its default, its values, its rejection codes and the alternatives.
 - [Quickstart](../quickstart.md): the three commands from the shell and from each library.
 - [Resources](../reference/resources.md): the memory and fuel each image size needs.

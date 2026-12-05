@@ -89,7 +89,7 @@ Every decoder also pays `c_g + k_acc × W` and one band buffer of at most 262,14
 | Fuel, verify | `v0 + v_f × frames + v_b × control bytes` | frame | a `Rows` frame costs its header; samples are never parsed |
 | Fuel, encode | `e0 + e_px × F × P` | frame | CPU units, not seconds |
 
-Symbols: `W`, `H` are the fitted output size in pixels; `W_in`, `H_in` the oriented input size; `F` the frame count (pages under `pages = all`); `C` the bytes per pixel in the IR (3 or 4 at 8 bits); `b_in` the bytes per source sample; `B` the input bytes; `r` the rows per strip or tile; `band_rows = max(1, floor(262,144 / (W × C)))`. A 16-bit `bit_depth` doubles the sample bytes, so `C` becomes 6 or 8 (pending #128). Keys: `max_memory` and `max_fuel` apply per VM; `max_time` is a wall-clock backstop. The `c_`, `k_`, `f_`, `v_` and `e_` constants come only from the measurement test.
+Symbols: `W`, `H` are the fitted output size in pixels; `W_in`, `H_in` the oriented input size; `F` the frame count (pages under `pages = all`); `C` the bytes per pixel in the IR (3 or 4 at 8 bits); `b_in` the bytes per source sample; `B` the input bytes; `r` the rows per strip or tile; `band_rows = max(1, floor(262,144 / (W × C)))`. A 16-bit `bit_depth` doubles the sample bytes, so `C` becomes 6 or 8 (pending #128). Keys: `max_memory` and `max_fuel` apply per VM; `max_time` is a wall-clock backstop. The `c_`, `k_`, `f_`, `v_` and `e_` constants come only from the measurement test. The examples here use one policy; `disarm` also takes a list of policies ([Policy](../policy.md)).
 
 ## Pixel budgets and animation
 
@@ -112,8 +112,8 @@ The figures make no promise about content. The output depends only on the verifi
 
 ## Pending
 
-- TIFF output terms and per-page memory (`page`-tagged terms) are added with the ADR amendment #128.
-- 16-bit and gray layouts change the bytes per pixel `C`; their terms are likewise added with #128.
+- The TIFF encoder and the per-page (`page`-tagged) terms have no figures yet, so multi-page output memory is undocumented until #128 adds them.
+- 16-bit and greyscale layouts change the bytes per pixel `C`; their terms are likewise added with #128.
 
 ## Where next
 
