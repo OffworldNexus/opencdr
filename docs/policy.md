@@ -1,12 +1,14 @@
 # Policy
 
-Every key a policy can set, once. Leave a key out and it takes its safest default.
+Every key a policy can set, once. Leave a key out and it takes its default.
 
 === "CLI"
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048 --oversize fit
+    $ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
+    $ echo $?
+    0
     ```
 
 === "Python"
@@ -18,8 +20,7 @@ Every key a policy can set, once. Leave a key out and it takes its safest defaul
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    policy = Policy(allow={"image"}, max_dimensions=(2048, 2048), oversize="fit")
-    clean = disarm(Path("upload.bin").read_bytes(), policy)
+    clean = disarm(Path("upload.bin").read_bytes(), Policy(allow={"image"}, max_dimensions=(2048, 2048)))
     ```
 
 === "Node"
@@ -31,7 +32,7 @@ Every key a policy can set, once. Leave a key out and it takes its safest defaul
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const clean = await disarm(await readFile("upload.bin"), { allow: ["image"], maxDimensions: [2048, 2048], oversize: "fit" });
+    const clean = await disarm(await readFile("upload.bin"), { allow: ["image"], maxDimensions: [2048, 2048] });
     ```
 
 === "Rust"
@@ -41,89 +42,86 @@ Every key a policy can set, once. Leave a key out and it takes its safest defaul
     ```
 
     ```rust
-    use opencdr::{disarm, Kind, Oversize, Policy};
-    let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048).oversize(Oversize::Fit);
+    use opencdr::{disarm, Kind, Policy};
+    let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048);
     let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
     ```
 
 !!! warning "Nothing is released yet"
-    Key names, defaults, values and codes are the design target. Treat them as illustrative until the first release settles them.
+    Keys, defaults and codes are the design target. `pages`, `channels`, `color_space`, `bit_depth` and `background` are working names and may still change; layouts beyond 8-bit RGB/RGBA and `tiff` output arrive with #128.
 
-## One key, four spellings
+## One key, one name everywhere
 
-Names and meaning are identical on every surface. Each host uses its native value type: Rust takes bytes and a `Duration`, Python and Node take strings such as `"256MiB"`. `max_ir_bytes` and `max_output_bytes` are spelled like `max_input_bytes`.
+Each key has the same name and meaning on the CLI, in `policy.toml`, as a Python keyword (`snake_case`), as a Node option (`camelCase`) and as a Rust builder method. Flags override the file. An unknown key or value is a usage error (exit `2`) that names the valid ones. Two keys conflict only when both are set explicitly; defaults never conflict. Every cap is finite.
 
-| Key | CLI | Python | Node | Rust |
+| Key | CLI | Default | Values | Rejection code |
 |---|---|---|---|---|
-| Accepted kinds | `--allow image` | `allow={"image"}` | `allow: ["image"]` | `.allow(Kind::Image)` |
-| Width and height | `--max-dimensions 2048x2048` | `max_dimensions=(2048, 2048)` | `maxDimensions: [2048, 2048]` | `.max_dimensions(2048, 2048)` |
-| Pixel count | `--max-pixels 4194304` | `max_pixels=4194304` | `maxPixels: 4194304` | `.max_pixels(4194304)` |
-| Too big: refuse or fit | `--oversize fit` | `oversize="fit"` | `oversize: "fit"` | `.oversize(Oversize::Fit)` |
-| Frames in animations | `--max-frames 1` | `max_frames=1` | `maxFrames: 1` | `.max_frames(1)` |
-| Metadata | `--metadata keep` | `metadata="keep"` | `metadata: "keep"` | `.metadata(Metadata::Keep)` |
-| Input bytes | `--max-input-bytes 64MiB` | `max_input_bytes="64MiB"` | `maxInputBytes: "64MiB"` | `.max_input_bytes(64 << 20)` |
-| Memory, per VM | `--max-memory 256MiB` | `max_memory="256MiB"` | `maxMemory: "256MiB"` | `.max_memory(256 << 20)` |
-| Time | `--max-time 10s` | `max_time="10s"` | `maxTime: "10s"` | `.max_time(Duration::from_secs(10))` |
-| Output format | `--output-format png` | `output_format="png"` | `outputFormat: "png"` | `.output_format(Format::Png)` |
+| `allow` | `--allow image` | none: every input is refused | `image` | `kind-not-allowed` |
+| `max_dimensions` | `--max-dimensions 2048x2048` | generated | `WIDTHxHEIGHT`, the box each still or frame is fitted to | `dimensions-exceeded` under `reject` |
+| `max_pixels` | `--max-pixels 4194304` | generated | output pixels of a still image | `pixels-exceeded` under `reject` |
+| `oversize` | `--oversize fit` | `fit` | `fit` (downscale, keep aspect ratio, never upscale), `reject` | the two codes above |
+| `animation` | `--animation keep` | `reject` | `reject`; `keep` fits every frame, with no frame cap | `animation-not-allowed` |
+| `pages` | `--pages all` | `single` | `single` (first page); `all` (each page fitted; TIFF output only) | `output-not-available` |
+| `channels` | `--channels rgba` | `auto` | `auto` (alpha only if the source has it), `gray`, `gray-alpha`, `rgb`, `rgba` | `output-not-available` |
+| `color_space` | `--color-space display-p3` | `srgb` | `srgb`, `display-p3` | `output-not-available` when the output cannot carry the space |
+| `bit_depth` | `--bit-depth 16` | `8` | `8`, `16` (PNG and TIFF only) | `output-not-available` |
+| `background` | `--background #ffffff` | white | `#RRGGBB`, used where the output has no alpha | none |
+| `metadata` | `--metadata keep` | `none` | `none`, `keep`, `external` (CLI: `--metadata-out <file>`) | none |
+| `output_format` | `--output-format png` | `webp` (lossy) | `webp`, `png`, `tiff` | `output-not-available` |
+| `lossless` | `--lossless` | `false` | `true` selects lossless WebP | usage error with `png` or `tiff` |
+| `quality` | `--quality 85` | `70` | `1` to `100`, lossy WebP only | usage error with `png`, `tiff` or `lossless` |
+| `max_input_bytes` | `--max-input-bytes 64MiB` | generated | size with unit | `input-bytes-exceeded` |
+| `max_ir_bytes` | `--max-ir-bytes 512MiB` | generated | size with unit | `ir-bytes-exceeded` |
+| `max_output_bytes` | `--max-output-bytes 64MiB` | generated | size with unit | `output-bytes-exceeded` |
+| `max_memory` | `--max-memory 256MiB` | generated, per VM | size with unit | `memory-exceeded` |
+| `max_fuel` | `--max-fuel <units>` | generated, per VM | CPU units, not seconds | `fuel-exceeded` |
+| `max_time` | `--max-time 10s` | generated | wall-clock backstop per document | `time-exceeded` |
 
-## Defaults and rejection codes
+## Refuse instead of fit
 
-| Key | Safest default | Values | Rejection code |
-|---|---|---|---|
-| `allow` | none: every input is rejected | `image` | `kind-not-allowed` |
-| `max_dimensions` | finite | `WIDTHxHEIGHT`, positive integers | `dimensions-exceeded` |
-| `max_pixels` | finite | positive integer | `pixels-exceeded` |
-| `oversize` | `reject` | `reject`, or `fit` (downscale, keep aspect ratio) | the cap's code, under `reject` only |
-| `max_frames` | finite | frame count | `frames-exceeded` |
-| `metadata` | `none` | `none`, `keep`, `external` | none; an unknown value is a usage error |
-| `max_input_bytes` | finite | size with unit | `input-bytes-exceeded` |
-| `max_ir_bytes` | finite, from the resource model | size with unit | `ir-bytes-exceeded` |
-| `max_output_bytes` | finite | size with unit | `output-bytes-exceeded` |
-| `max_memory` | finite, from the resource model; per VM | size with unit | `memory-exceeded` |
-| `max_time` | finite | duration with unit | `time-exceeded` |
-| `output_format` | `webp` | a target name; the selectable set is pending | `output-not-available` |
+Too large is fitted by default ([Images](guides/images.md)). Set `--oversize reject` to refuse it instead:
 
-Every cap is finite; there is no unlimited value. To allow more, give a larger one. `oversize` applies to the dimension and pixel caps. `max_time` is one key with one rejection code on every host; how Node meters it is pending.
+```console
+$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048 --oversize reject
+error[dimensions-exceeded]: image is 4000x3000, the policy allows at most 2048x2048
+  change: --oversize fit or a larger --max-dimensions
+$ echo $?
+3
+```
+
+## Where the keys apply
 
 ```mermaid
 flowchart LR
-  pol["policy keys"] --> dec["decode: kind, dimensions, memory, time"]
-  dec --> ver["verify: IR bytes, frames"]
-  ver --> enc["encode: output bytes, output_format"]
-  enc --> ok["Disarmed"]
-  dec -. "cap reached" .-> rej["Rejected(code)"]
-  ver -. "cap reached" .-> rej
-  enc -. "cap reached" .-> rej
+  in["input"] --> dec["decoder VM"] --> ver{{"verifier"}} --> enc["encoder VM"] --> out["Disarmed: a fresh file"]
+  pol["policy keys"] -.-> dec
+  pol -.-> enc
+  dec -. "Rejected(code, key, limit)" .-> rej["Rejected"]
+  ver -. "invalid-ir" .-> rej
 ```
 
-`output_format` picks the target. The file extension does not: `-o clean.png` still writes WebP. Which targets can be chosen, and whether WebP output is lossy or lossless, is pending; `png` is illustrative.
+## Rejections and exit status
 
-## Exit status and refusals
+Exit `0` is `Disarmed`, `2` a usage error, `3` a rejection and `4` an `internal-error`. A `Rejected` carries its code, the `key` that changes it and its `limit`; it never repeats input bytes. A combination the output cannot hold, such as 16-bit depth with WebP (WebP is 8-bit; PNG and TIFF hold 16), is `output-not-available` naming the key.
 
-| Code | Exit | Raised when |
+| Code | Means | Change |
 |---|---|---|
-| `usage` | 2 | an unknown option name or value; the valid values are listed |
-| any key code above | 3 | a cap was reached, or the input was refused |
-| `unknown-format`, `malformed-input` | 3 | the file is not a supported kind, or its structure is broken |
-| `invalid-ir` | 3 | the verifier refused what the decoder emitted; no policy key sets it |
-| (Disarmed) | 0 | the fresh file was written |
+| `kind-not-allowed` | the identified kind is not in `allow` | `--allow <kind>` |
+| `unknown-format` | no supported format matched | an input from the supported list |
+| `unsupported-input` | a recognised format, outside the safe subset | the supported list for that format |
+| `malformed-input` | a recognised format with broken structure | none: the file is broken |
+| `dimensions-exceeded`, `pixels-exceeded` | over the cap under `oversize = reject` | `--oversize fit` or a larger cap |
+| `animation-not-allowed` | animated input, `animation = reject` | `--animation keep` |
+| `output-not-available` | the output format cannot hold the request | the key it names |
+| `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` | a size cap | a larger value of that key |
+| `memory-exceeded`, `fuel-exceeded`, `time-exceeded` | a per-VM memory, CPU or time cap | a larger `max_memory`, `max_fuel` or `max_time` |
+| `invalid-ir` | the verifier refused what the decoder emitted | report the input's format and size |
+| `internal-error` | a fault in the encoder or host core | report the input's format and size |
 
-An unknown value names the valid ones and exits `2`:
-
-```console
-$ opencdr disarm upload.bin -o clean.webp --metadata keep-all
-error[usage]: unknown metadata value "keep-all", valid values: none, keep, external
-```
-
-A rejection names the code, the limit and its value, and the setting to change. It never repeats bytes from the file:
-
-```console
-$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048
-error[dimensions-exceeded]: image is 4000x3000, the policy allows at most 2048x2048
-  change: raise --max-dimensions to 4000x3000 or more, or add --oversize fit
-```
+Setting `quality` with `png`, `tiff` or `lossless` is a usage error (exit `2`) that names the conflict.
 
 ## Where next
 
 - [Images guide](guides/images.md): what these keys do to a photo, fit or reject.
-- [Quickstart](quickstart.md): the three commands on every surface.
+- [Quickstart](quickstart.md): the three commands on every surface, and the result each returns.
+- [Resources](reference/resources.md): what memory and fuel each image size costs.

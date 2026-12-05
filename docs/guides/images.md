@@ -6,7 +6,7 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048 --oversize fit
+    $ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
     $ opencdr budget image 4000x3000
     ```
 
@@ -19,8 +19,7 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    policy = Policy(allow={"image"}, max_dimensions=(2048, 2048), oversize="fit")
-    clean = disarm(Path("upload.bin").read_bytes(), policy)
+    clean = disarm(Path("upload.bin").read_bytes(), Policy(allow={"image"}, max_dimensions=(2048, 2048)))
     ```
 
 === "Node"
@@ -32,7 +31,7 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const clean = await disarm(await readFile("upload.bin"), { allow: ["image"], maxDimensions: [2048, 2048], oversize: "fit" });
+    const clean = await disarm(await readFile("upload.bin"), { allow: ["image"], maxDimensions: [2048, 2048] });
     ```
 
 === "Rust"
@@ -42,84 +41,68 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
     ```
 
     ```rust
-    use opencdr::{disarm, Kind, Oversize, Policy};
-    let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048).oversize(Oversize::Fit);
+    use opencdr::{disarm, Kind, Policy};
+    let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048);
     let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
     ```
 
 !!! warning "Nothing is released yet"
-    Commands, keys and the output format are the design target. Treat them as illustrative until the first release settles them.
+    Commands and keys are the design target. Treat them as illustrative until the first release settles them.
 
 ## How an image moves through OpenCDR
 
 ```mermaid
 flowchart LR
-  in["input bytes"] --> dec["decoder VM<br/>no capabilities"]
-  dec --> ir["IR frames"] --> ver{{"verifier"}}
-  ver --> enc["encoder VM<br/>no capabilities"]
-  enc --> out["output: a fresh WebP image"]
-  pol["policy: kinds, size, metadata"] -.-> ver
+  in["input bytes"] --> dec["decoder VM<br/>no capabilities"] --> ir["IR frames"] --> ver{{"verifier"}}
+  ver --> enc["encoder VM<br/>no capabilities"] --> out["output: a fresh image"]
   ver -. "violation" .-> rej["Rejected(code)"]
 ```
 
-The decoder is treated as compromised as soon as it reads the input, so everything it emits passes the verifier first. The encoder sees only verified IR and writes a new image from it. OpenCDR decodes and rebuilds from a verified intermediate representation: the output depends only on the verified IR and your policy. It does not classify the picture or the file.
+The decoder is treated as compromised as soon as it reads the input, so everything it emits passes the verifier first, and the encoder sees only verified IR. OpenCDR decodes and rebuilds from a verified intermediate representation: the output depends only on the verified IR and your policy. It does not classify the picture or the file.
 
 ## Fit or reject
 
-A 4000×3000 photo against `--max-dimensions 2048x2048` takes one of two paths, chosen by `--oversize`:
+An image larger than the box is fitted by default: decoded at the target size, never enlarged, aspect ratio kept, and the result reports `fitted`. A large image is stopped only by the memory, time and size limits, never by its dimensions as such; a whole-frame input over the memory budget is `memory-exceeded`. `--max-pixels` follows the same choice for still images.
 
 ```console
 $ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048
+note[fitted]: image is 4000x3000, written at 2048x1536
+$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048 --oversize reject
 error[dimensions-exceeded]: image is 4000x3000, the policy allows at most 2048x2048
-  change: raise --max-dimensions to 4000x3000 or more, or add --oversize fit
-$ echo $?
-3
-# with --oversize fit, the same photo is written as clean.webp at 2048x1536
-$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048 --oversize fit
-$ echo $?
-0
+  change: --oversize fit or a larger --max-dimensions
 ```
 
-!!! note "Fitting is a choice"
-    `reject` is the default. `fit` downscales to the cap and keeps the aspect ratio. It never happens silently, and `--max-pixels` follows the same choice.
+The `note[fitted]` line goes to stderr and its wording is illustrative. The first run exits `0`; with `--oversize reject` the second exits `3`.
 
-## Only the kinds you allow
+## Kinds, animation and pages
 
-A kind the policy does not allow is rejected with `kind-not-allowed`. The default allows no kind, so this run is refused:
+Inputs are PNG, JPEG, GIF, WebP, BMP and baseline TIFF. A kind missing from `--allow` is refused before any decoding (`kind-not-allowed`); a format outside the safe subset is `unsupported-input`.
 
-```console
-$ opencdr disarm upload.bin -o clean.webp
-error[kind-not-allowed]: input kind is image, the policy allows no kind
-  change: add the kind with --allow, or send a file of an allowed kind
-$ echo $?
-3
-```
+Animated GIF, WebP or APNG is refused unless you pass `--animation keep` (`animation-not-allowed`). Kept, every frame is fitted to the box; under `--oversize reject` an oversize frame is `dimensions-exceeded`. There is no frame cap and no pixel cap on the whole animation: fuel, `--max-output-bytes` and `--max-ir-bytes` bound it.
+
+A multi-page TIFF yields its first page by default. `--pages all` fits each page separately into a multi-page TIFF (`--output-format tiff`); with any other output it is `output-not-available` naming `pages`.
+
+## Channels, colour and depth
+
+By default the output is 8-bit sRGB and keeps transparency only when the source has some. `--channels` (`gray`, `gray-alpha`, `rgb`, `rgba`), `--color-space display-p3` and `--bit-depth 16` set the rest. WebP is 8-bit; PNG and TIFF hold 16. A combination the output cannot hold is `output-not-available` naming the key, never a silent change. Where the output has no alpha, transparent pixels are composited on `--background` (white by default), and the result says so.
 
 ## Metadata and orientation
 
-`--metadata` has three modes. `none` is the default: only pixels leave, and EXIF, XMP, IPTC, comments, GPS, thumbnails and trailing data are dropped.
+`--metadata none` is the default: only pixels leave, and EXIF, XMP, IPTC, comments, GPS, thumbnails, text chunks and trailing data are dropped. `keep` writes 14 allow-listed fields into the file: camera make and model, lens, artist, copyright, description, capture time and UTC offset, exposure time, f-number, ISO, focal length, GPS position and altitude. `external` returns the same fields typed, in a sidecar (`--metadata-out fields.json`), beside a file that carries none; stdout carries only image bytes.
 
-- `keep`: the allow-listed fields (camera, lens, exposure, capture time, GPS) are written into the file. Whoever receives the file receives the location and capture time too.
-- `external`: the same fields come back as typed data in a sidecar file (illustrative flag: `--metadata-out fields.json`). The image carries none, and stdout carries only image bytes. Treat every value as untrusted text: it is data, never instructions.
-
-```console
-$ opencdr disarm photo.jpg -o clean.webp --allow image --metadata external --metadata-out fields.json
-```
+Every text field that survives is NFC UTF-8 with no control, bidi-override, invisible, private-use, unassigned or noncharacter code point; direction marks, isolates and joiners are allowed in their context. A field that fails is dropped, never rewritten, and the image is still written. This protects the machine reading the file, not a human reader: confusable or mixed-script text passes, so escape your own output.
 
 EXIF orientation is applied to the pixels, and the output carries no orientation tag, so no viewer rotates it again. No key turns that off.
 
 ## Output format
 
-The output is a fresh WebP image. Pick another target with `output_format` (`--output-format png`, `output_format="png"`, `outputFormat: "png"` or `.output_format(Format::Png)`). The file extension does not choose the format: `-o clean.png` still writes WebP unless `output_format` says otherwise.
-
-!!! note "Pending"
-    Which targets can be chosen, and whether WebP output is lossy or lossless, are pending; `png` is illustrative. The planned inputs are PNG, JPEG, GIF, WebP, BMP and baseline TIFF, and that list is pending too. Animated input is limited by `max_frames`; whether animation is refused or capped is pending. Ask `opencdr budget image 4000x3000` what a size costs first.
+The output is lossy WebP at quality 70 by default. `--lossless` selects lossless WebP; `--output-format png` or `tiff` selects those. `--quality` (1 to 100) applies to lossy WebP only: with `png`, `tiff` or `--lossless` it is a usage error that names the conflict. The extension does not choose the format: `-o clean.png` still writes WebP unless `--output-format png` is set. The result's `encoder` field names the encoder and its version.
 
 !!! note "What this does not cover"
-    Bugs in the verifier, the encoder, the WASM runtime or the host glue; a decoder that emits a convincing but wrong picture; and any format whose safe subset is not defined, which is rejected.
+    Bugs in the verifier, the encoder, the WASM runtime or the host glue; a decoder that emits a convincing but wrong picture; and any format outside the safe subset, which is rejected.
 
 ## Where next
 
-- [Policy](../policy.md): every key, its safest default, its values and its rejection code.
+- [Policy](../policy.md): every key, its default, its values and its rejection code.
 - [Quickstart](../quickstart.md): the three commands from the shell and from each library.
 - [Resources](../reference/resources.md): the memory and fuel each image size needs.

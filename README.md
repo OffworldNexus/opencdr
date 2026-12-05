@@ -24,7 +24,7 @@ flowchart LR
 
 | Milestone | Scope |
 |---|---|
-| M1 — 0.1.x | Images (planned input list, pending: PNG, JPEG, GIF, WebP, BMP, baseline TIFF) disarmed to WebP by default: constraints, EXIF orientation always applied, metadata none, kept or returned externally, measured resource model |
+| M1 — 0.1.x | Images (PNG, JPEG, GIF, WebP, BMP, baseline TIFF) disarmed to lossy WebP by default: constraints with fit by default, animation and all pages opt-in, EXIF orientation always applied, metadata none by default (kept in the file or returned externally), resource model (measurement pending) |
 | M2 — 0.2.x | PDF, **without rasterization**: page content executed into a safe vector/text/image subset |
 | M3 — 0.3.x | Audio, video and the rest |
 
