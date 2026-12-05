@@ -1,0 +1,46 @@
+//! OpenCDR image IR v1: the frame types and the one canonical byte form of each frame.
+//!
+//! [`parse`] accepts only canonical shapes, and [`serialise`] writes only those. Parsing enforces:
+//! the `Begin` … `End` framing and its order; `Begin`'s magic, version and kind; the body length
+//! of every frame, where each `Rows` body is derived from its page's header (band count and row
+//! size); every declared count consumed exactly, with later headers carrying zero counts; known
+//! layout, colour-space and metadata codes (reserved colour spaces are refused); metadata in
+//! ascending, unique field order; no bytes after `End`; and non-zero page geometry, without which
+//! no band length can be derived.
+//!
+//! Value and range rules (dimensions, pixel and fitting limits, delays, loop counts, dates,
+//! rationals, coordinates), the text predicate, the per-field text caps, the 4096-byte control
+//! window and the policy's bounds belong to the verifier. This crate carries those values as
+//! written, so the verifier can judge them.
+//!
+//! [`parse`] materialises a whole document, so memory is about the stream's length. It is for tests
+//! and tools: cap the stream length before calling it. Encoders and the Rust reference verifier read
+//! frame by frame with [`Frame::read_expected`], which borrows each `Rows` body from the input.
+//!
+//! ```text
+//! stream    = Begin FirstPage Page{page_count - 1} End
+//! FirstPage = ImageHeader Meta{meta_count} Frame{frame_count}
+//! Page      = ImageHeader Frame{frame_count}
+//! Frame     = FrameStart Rows{band count}
+//! ```
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod constants;
+mod document;
+mod error;
+mod frame;
+mod layout;
+mod meta;
+mod wire;
+
+pub use constants::{
+    BAND_BYTES, IR_VERSION, KIND_IMAGE, MAGIC, TAG_BEGIN, TAG_END, TAG_FRAME_START, TAG_HEADER,
+    TAG_META, TAG_ROWS,
+};
+pub use document::{AnimFrame, Document, Page, parse, serialise};
+pub use error::IrError;
+pub use frame::{Frame, ImageHeader};
+pub use layout::{ColorSpace, Geometry, Layout};
+pub use meta::{MetaEntry, MetaField, MetaKind, MetaValue};
