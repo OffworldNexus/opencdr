@@ -2,15 +2,15 @@
 
 **Memory-bounded content disarm and reconstruction for images, PDFs, audio and video, as WASM you drive from Python, Node or Rust.**
 
-OpenCDR decodes a file in one sandboxed VM, streams a deliberately dumb intermediate representation (IR) through a strict verifier into a second VM, and writes a **brand-new file** from that IR. The output depends only on what the verifier accepted, never on the input bytes. It does not detect malicious documents: it gives you a safe way of decoding any document, inside limits you choose, with resource needs the documentation states.
+OpenCDR decodes a file in one sandboxed VM, streams a deliberately dumb intermediate representation (IR) through a strict verifier into a second VM, and writes a **brand-new file** from that IR. The output depends only on the verified IR and your policy, never on the raw input bytes. It does not detect malicious documents: it gives you a safe way of decoding any document, inside limits you choose, with resource needs the documentation states.
 
 > [!NOTE]
-> **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The usage below is the *design target* (names are settled by the architect and the owner, see [`docs/VISION.md`](docs/VISION.md) §7).
+> **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The usage below is the *design target* (names will be settled by the architect and the owner, see [`docs/VISION.md`](docs/VISION.md) §7).
 
 ```console
 $ uv tool install opencdr
-$ opencdr disarm upload.bin -o clean.bin --allow image --max-dimensions 2048x2048
-$ opencdr budget image 4000x3000        # the memory and fuel this input needs
+$ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
+$ opencdr budget image 4000x3000        # the memory and fuel this image size needs
 ```
 
 ```mermaid
@@ -24,7 +24,7 @@ flowchart LR
 
 | Milestone | Scope |
 |---|---|
-| M1 — 0.1.x | Images: constraints, EXIF orientation applied, opt-in metadata (kept or returned separately), measured resource model |
+| M1 — 0.1.x | Images (planned input list, pending: PNG, JPEG, GIF, WebP, BMP, baseline TIFF) disarmed to WebP by default: constraints, EXIF orientation always applied, metadata none, kept or returned externally, measured resource model |
 | M2 — 0.2.x | PDF, **without rasterization**: page content executed into a safe vector/text/image subset |
 | M3 — 0.3.x | Audio, video and the rest |
 
@@ -77,4 +77,9 @@ Never call `python`, `python3` or `pip`: use `uv run --no-project` and `uvx --of
 
 ## License
 
-Apache 2.0 — see [`LICENSE`](LICENSE).
+OpenCDR is licensed under Apache-2.0 — see [`LICENSE`](LICENSE). That licence alone sets the terms for using, copying, modifying and distributing OpenCDR, including in closed-source commercial products.
+
+> [!NOTE]
+> **Ethical-use request — NOT part of the licence.** We ask that OpenCDR is not used to cause harm to people. This is a non-binding request: it adds no condition to Apache-2.0, it restricts no commercial or closed-source use, and it does not promise that harm is prevented.
+>
+> Voluntary invitation, never a requirement: if you want to go further, you may pledge to compensate harm caused through your use of OpenCDR, for example by giving USD 1 million each month to one person living under the poverty line, chosen by a fair random draw.
