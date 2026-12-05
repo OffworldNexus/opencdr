@@ -14,8 +14,9 @@ letters, two combining marks and one emoji base). It is **not** `Tables.v1`: it 
 predicate's logic. The negative cases state `safeIRb … = false`; `safeIRb_iff` turns each into
 `¬ SafeIR …` once `canonical` is proved.
 
-#87 adds the same cases (and more) evaluated on the verifier itself, and the differential suite
-runs every case here against the Rust reference verifier.
+The same kinds of input are run through the shipped verifier in `OpenCDR.IR.VerifierCases` (#165),
+which also checks that the verifier agrees with `safeIRb` on each. The proofs that the verifier is
+sound and complete (T1, T2) are #87, and the differential against the Rust reference is slice 4.
 -/
 
 namespace OpenCDR.IR.Cases

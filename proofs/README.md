@@ -1,15 +1,20 @@
 # IR v1 proofs
 
 ```console
-$ cd proofs && lake build               # spec, ABI model, statements, proofs, kernel cases: passes (one `sorry` warning)
-$ lake build Gate                        # the final gate: fails today on `canonical` (T4), by design
-$ lake env lean OpenCDR/IR/Cases.lean    # re-run only the kernel-evaluated cases
+$ cd proofs && lake build               # everything: passes, with the one pre-existing `sorry` warning (T4)
+$ lake build --wfail                    # fails until #87: the same T4 `sorry` is an error under --wfail
+$ lake build Gate                       # the final gate: fails today on `canonical` (T4), by design
+$ lake env lean OpenCDR/IR/Cases.lean   # re-run only the spec's kernel-evaluated cases
+$ lake env lean OpenCDR/IR/VerifierCases.lean   # re-run only the shipped verifier's cases
 ```
 
 The Lean specification of what the shipped IR verifier accepts, the theorems it must satisfy, and kernel-evaluated cases. Decision: [ADR-0004](../docs/decisions/ADR-0004-ir-proofs.md); detail: [ir-proofs.md](../docs/design/ir-proofs.md). Toolchain: Lean `v4.36.0` (`lean-toolchain`) through `elan`; no Mathlib, no other dependency.
 
 !!! warning "Expected today"
-    `lake build` passes with a `declaration uses 'sorry'` warning for T4 `canonical`. `lake build Gate` fails on `canonical`, on `safeIRb_iff` (which depends on it) and on the package-wide axiom scan. This is the current status, not a regression. `make proofs` is NOT WIRED until #87 lands the verifier and `scripts/proofs.sh`.
+    `lake build` passes with a `declaration uses 'sorry'` warning for T4 `canonical`, the only warning. `lake build --wfail` and `lake build Gate` fail on `canonical` (`Gate` also on `safeIRb_iff`, which depends on it, and on the package-wide axiom scan). T1 and T2 are #87, which also lands `make proofs`; this is the current status, not a regression.
+
+!!! warning "Known gap: `Maybe` code points (ADR-0002 decision 5, ADR-0004 decision 9)"
+    The verifier follows `Spec.lean`, which admits only `NFC_Quick_Check = Yes` code points. ADR-0002 decision 5 and ADR-0004 decision 9 also admit a `Maybe` code point that cannot compose with what precedes it. The spec edit and the pair table are pending. Until they land, honest metadata text in Bengali, Tamil, Malayalam, Oriya, Kannada, Telugu and Sinhala (vowel signs and viramas) and the Hindi nukta is refused. That is a false rejection only, never a false acceptance; T2 does not hold against the ADR until then.
 
 ```mermaid
 flowchart LR
@@ -20,8 +25,19 @@ flowchart LR
   thm --> cases["IR/Cases.lean"]
   thm --> gate["Gate.lean"]
   audit["Audit.lean"] --> gate
-  ver["Verifier.lean (#87)"] -. "Wire, Tables, Abi only" .-> abi
+  subgraph verifier["shipped verifier (#165; T1, T2 at #87)"]
+    parts["IR/Verifier/*.lean"] --> ver["Verifier.lean"]
+  end
+  wire --> parts
+  tables --> parts
+  abi --> ver
+  ver --> auditcases["IR/AuditCases.lean"]
+  ver --> vcases["IR/VerifierCases.lean"]
+  cases --> vcases
+  audit --> auditcases
 ```
+
+The verifier has no edge to `Spec.lean` or `Text.lean`: it imports `Wire`, `Tables` and `Abi` only, and `#assert_imports_exclude` checks that.
 
 | File | What |
 |---|---|
@@ -33,14 +49,17 @@ flowchart LR
 | `OpenCDR/IR/Theorems.lean` | obligations T1 `Sound` and T2 `Complete` (bundled as `Certified`); spec theorems T4 `canonical` (`sorry`) and T5 `text_bidi_contained` (proved); `safeIRb_iff` |
 | `OpenCDR/IR/Proofs/Bidi.lean` | the proof of T5 |
 | `OpenCDR/IR/Cases.lean` | witnesses without `sorry`, under `Profile.v1` (colour spaces 1 and 2 at 8 bit, no 16-bit row): minimal gray8, RGBA8 and RGBA16 streams; two-page, alpha-twin and colour-space cases; a 16-bit row (4, `.d16`) only in the `withRec2020` test profile; the hostile cases of `images-ir.md` §8; accept-all fails T1, reject-all fails T2 |
+| `OpenCDR/Verifier.lean` | the shipped verifier as a `VerifierAbi`: `build T`, its `step` and `finish` (#165); the wasm exports are #166, T1 and T2 are #87 |
+| `OpenCDR/IR/Verifier/*.lean` | the verifier's parts, each importing only `Wire`, `Tables`, `Abi` and its siblings: `Bytes` (word reads and comparisons), `Layout` (v1 layouts, colour spaces, the parameter bytes), `Utf8`, `Predicate` (the text predicate over the tables; mirrors `Text.lean`), `Meta` (the 14 typed fields), `Machine` (the phase machine, one frame per step) |
+| `OpenCDR/IR/VerifierCases.lean` | the shipped verifier on the kernel: every case runs through `Abi.run` or `step` on a synthetic window, and is paired with the spec's `safeIRb` (`verdict`); constants and tables checked against the spec; the `hardDeny` breakpoint check |
 | `OpenCDR/Audit.lean` | `#assert_standard_axioms`, `#assert_package_axioms`, `#assert_verifier_subset` (T3), `#assert_imports_exclude` |
-| `OpenCDR/IR/AuditCases.lean` | the audits refuse a loop over `frame_len`, well-founded recursion, `partial` and unlisted primitives; `Abi` does not reach the spec |
+| `OpenCDR/IR/AuditCases.lean` | the audits refuse a loop over `frame_len`, well-founded recursion, `partial` and unlisted primitives; `Abi` does not reach the spec; the shipped verifier (`build`, hence `step` and `finish`) passes the subset audit with its primitive allow list and does not import the spec or `Text` |
 | `Gate.lean` | the Lean part of `make proofs` |
 
 !!! note "Rules for this directory"
-    The spec files never import a verifier. A change to `Spec.lean`, `Text.lean` or `Wire.lean` changes IR v1 and needs an ADR. The verifier (#87, `OpenCDR/Verifier.lean`) imports `Wire`, `Tables` and `Abi` only (`#assert_imports_exclude` checks it), and its author is not the spec's reviewer.
+    The spec files never import a verifier. A change to `Spec.lean`, `Text.lean` or `Wire.lean` changes IR v1 and needs an ADR. The verifier (`OpenCDR/Verifier.lean` and `OpenCDR/IR/Verifier/*`, #165; the proofs of T1 and T2 are #87) imports `Wire`, `Tables` and `Abi` only (`#assert_imports_exclude` checks it), and its author is not the spec's reviewer.
 
 !!! note "Counters: `Nat` in the spec, fixed width in the verifier"
-    The spec counts pages, frames and rows in mathematical `Nat`: it is a predicate and is never compiled to wasm. Declared counts reach 2³² − 1, and on wasm32 a Lean `Nat` above 2³¹ − 1 is a heap bignum whose runtime entry points trap. #87's verifier must keep every counter (pages, frames, rows, metadata) in the `UInt32`/`UInt64` words of `State` (8 × `u64`, `Abi.lean`), never in a `Nat`; the subset audit already refuses any `UInt32`/`UInt64` → `Nat` road.
+    The spec counts pages, frames and rows in mathematical `Nat`: it is a predicate and is never compiled to wasm. Declared counts reach 2³² − 1, and on wasm32 a Lean `Nat` above 2³¹ − 1 is a heap bignum whose runtime entry points trap. The verifier keeps every counter (pages, frames, rows, metadata) in the `UInt64` words of `State` (8 × `u64`, `Abi.lean`), never in a `Nat`; the subset audit refuses any `UInt32`/`UInt64` → `Nat` road.
 
 `Cases.fixture` is a test table, not `Tables.v1`. The generated `Tables.v1` (pinned UCD 18.0.0) comes from the table generator shared with `opencdr-ir`.

@@ -1,10 +1,13 @@
 import OpenCDR.IR.Abi
 import OpenCDR.Audit
 
+import OpenCDR.Verifier
+
 /-!
 # The audits refuse what they must (non-vacuity of T3 and of the independence boundary)
 
-Imports the ABI only, like the verifier will. Each failing command is pinned with `#guard_msgs`.
+Imports the ABI and the shipped verifier (the verifier itself imports neither the spec nor `Text`).
+Each failing command is pinned with `#guard_msgs`.
 -/
 
 namespace OpenCDR.IR.AuditCases
@@ -13,6 +16,23 @@ open OpenCDR.IR
 
 -- The ABI model does not reach the spec: a verifier importing it cannot reuse a spec definition.
 #assert_imports_exclude OpenCDR.IR.Abi [OpenCDR.IR.Spec, OpenCDR.IR.Text]
+
+/-! ## The shipped verifier (ADR-0004 decisions 2-4) -/
+
+-- It imports neither the spec nor the spec's text module: the independence is checked, not claimed.
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Spec, OpenCDR.IR.Text]
+
+/-! The primitives its compiled code may call, each a `lean.h` operation on words or on the window's
+array representation. None turns a word into a `Nat` (the `forbidden` list refuses those roads):
+`ByteArray.data` and `Array.toList` (the window as a list); `UInt8.ofNat` and `UInt8.decEq` (the
+`Begin` frame's byte literals and comparison); `UInt8.toUInt64` (widening a byte); `UInt64.ofNat`
+(word literals and table constants); `UInt64.decEq` (equality, written `decide (a = b)`);
+`add sub mul div mod land lor xor shiftLeft shiftRight` (word arithmetic and the borrow of `ltW`). -/
+-- One entry point covers the whole verifier: `build` is `⟨step T, finish⟩`, so the walk reaches
+-- `step` and `finish` through it.
+#assert_verifier_subset OpenCDR.Verifier.build allowing [ByteArray.data, Array.toList, UInt8.ofNat,
+  UInt8.decEq, UInt8.toUInt64, UInt64.ofNat, UInt64.decEq, UInt64.add, UInt64.sub, UInt64.mul,
+  UInt64.div, UInt64.mod, UInt64.land, UInt64.lor, UInt64.xor, UInt64.shiftLeft, UInt64.shiftRight]
 
 def acceptAll : VerifierAbi := ⟨fun _ s _ _ => some s, fun _ _ => true⟩
 #assert_verifier_subset acceptAll
