@@ -101,7 +101,7 @@ wasm: ## Build the guest WASM modules (scripts/wasm.sh)
 cve: inputs-check ## Validate the CVE corpus, print the ledger, regenerate docs/testing/CVE-COVERAGE.md (ARGS=--release|--check)
 	$(call gate,cve,$(ARGS))
 
-cve-check: ## Verify, never rewrite: fail if docs/testing/CVE-COVERAGE.md is stale (used by make check)
+cve-check: inputs-check ## Verify, never rewrite: fail if docs/testing/CVE-COVERAGE.md is stale (used by make check)
 	$(call gate,cve,--check)
 
 cve-links: ## Check every CVE Source URL over the network (the only network step; writes nothing)

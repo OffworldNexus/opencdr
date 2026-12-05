@@ -6,6 +6,10 @@
 derived status of each media class. Imported by cve_manifests.py, cve_links.py and
 cve_ledger.py.
 
+A manifest links to curated rows by Ref (`rows = [...]`). A row with `variants:` is covered
+when every variant has a linked manifest whose `format` is that variant; a row without
+variants is covered by any linked manifest.
+
 Errors are `Problem(code, message)` values. Messages name a file, a line or a Ref, never
 the content of a cell or of a manifest value.
 """
@@ -13,6 +17,7 @@ the content of a cell or of a manifest value.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 CLASSES = ("image", "pdf", "audio", "video", "container")
@@ -58,9 +63,6 @@ BLOCK_RE = re.compile(
 )
 TOTALS_RE = re.compile(r"^Totals: (\d+) rows", re.MULTILINE)
 
-# (class, id, variant): the variant is None for a row that lists no variants.
-Key = tuple[str, str, str | None]
-
 
 @dataclass(frozen=True, slots=True)
 class Problem:
@@ -87,20 +89,21 @@ class Row:
     def planned(self) -> bool:
         return not self.reason
 
-    def identities(self) -> tuple[Key, ...]:
-        if not self.variants:
-            return ((self.cls, self.row_id, None),)
-        return tuple((self.cls, self.row_id, name) for name in self.variants)
-
 
 @dataclass(frozen=True, slots=True)
 class Manifest:
-    """A corpus entry that passed its own schema checks, with what it claims to prove."""
+    """A corpus entry that passed its schema and file checks.
 
-    key: Key
+    `rows` are the Refs it proves, `fmt` its lowercase `format` ('' when absent), `sources`
+    its source URLs. `bug_class` is documentation only: it is not a link key.
+    """
+
+    cls: str
     rel: str
-    bug_class: str
+    rows: tuple[str, ...]
+    fmt: str
     sources: tuple[str, ...]
+    ident: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,8 +132,16 @@ class ClassLedger:
         return NO_SCOPE
 
 
-def derive(cls: str, rows: list[Row] | None, valid: set[Key]) -> ClassLedger:
-    """A planned row is covered only when every identity it lists has a valid manifest."""
+def _covered(row: Row, formats: frozenset[str]) -> bool:
+    if not row.variants:
+        return bool(formats)
+    return all(variant in formats for variant in row.variants)
+
+
+def derive(
+    cls: str, rows: list[Row] | None, covering: Mapping[tuple[str, str], frozenset[str]]
+) -> ClassLedger:
+    """`covering` maps (class, Ref) to the lowercase formats of the valid manifests linked to it."""
     if rows is None:
         return ClassLedger(cls, has_block=False)
     covered: list[str] = []
@@ -140,7 +151,7 @@ def derive(cls: str, rows: list[Row] | None, valid: set[Key]) -> ClassLedger:
     for row in rows:
         if not row.planned:
             (deferred if row.deferred else not_applicable).append(row.ref)
-        elif all(key in valid for key in row.identities()):
+        elif _covered(row, covering.get((cls, row.ref), frozenset())):
             covered.append(row.ref)
         else:
             planned.append(row.ref)
@@ -185,7 +196,6 @@ def parse_table(
     """
     rows: list[Row] = []
     refs: set[str] = set()
-    keys: set[Key] = set()
     headers = 0
     for number, raw in enumerate(text.splitlines(), first_line):
         line = raw.strip()
@@ -219,7 +229,7 @@ def parse_table(
                 )
             )
         else:
-            row = _row(cls, number, cells, refs, keys, problems)
+            row = _row(cls, number, cells, refs, problems)
             if row is not None:
                 rows.append(row)
     if not headers:
@@ -274,7 +284,6 @@ def _row(
     number: int,
     cells: list[str],
     refs: set[str],
-    keys: set[Key],
     problems: list[Problem],
 ) -> Row | None:
     ref, fmt, row_id, bug_class, title, source, status, notes = cells
@@ -333,17 +342,7 @@ def _row(
     if failed:
         problems.extend(failed)
         return None
-    row = Row(
+    refs.add(ref)
+    return Row(
         cls, ref, row_id, bug_class, sources, reason or "", variants or (), deferred_ok
     )
-    if any(key in keys for key in row.identities()):
-        problems.append(
-            Problem(
-                "CVE_ROW_DUPLICATE_ID",
-                f"{where}: Id and variant are already listed by another row",
-            )
-        )
-        return None
-    refs.add(ref)
-    keys.update(row.identities())
-    return row

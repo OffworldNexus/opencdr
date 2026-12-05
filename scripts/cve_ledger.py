@@ -5,9 +5,10 @@
 """CVE coverage ledger: the gate behind `make cve`, `make cve-check` and `make cve-links`.
 
 Validates the curated rows of docs/testing/CVE-COVERAGE.md and every corpus manifest
-(corpus/<class>/<id>[-<variant>]/cve.toml, skill cve-corpus), derives each row's status,
-prints the per-class ledger and regenerates the ledger section and the image status cell of
-that page (atomically). Stdlib only; the network is used only by --links (cve_links.py).
+(corpus/<class>/<slug>/cve.toml, skill cve-corpus). A manifest proves the curated rows named in
+its `rows` key. Derives each row's status, prints the per-class ledger and regenerates the
+ledger section and the status cell of that page (atomically). Stdlib only; the network is used
+only by --links (cve_links.py).
 
 The outcome oracle is an injected runner (`main(..., oracle=...)`, default None). Without one
 the oracle is NOT WIRED: no file on disk counts as wired, and `--release` always fails.
@@ -34,7 +35,6 @@ from cve_model import (
     CLASSES,
     TOTALS_RE,
     ClassLedger,
-    Key,
     Manifest,
     Problem,
     Row,
@@ -67,24 +67,77 @@ class Analysis:
     problems: list[Problem]
 
 
-def _match(manifest: Manifest, row: Row, problems: list[Problem]) -> bool:
-    """A manifest must claim the row's bug class and one of the row's source links."""
+def _link(
+    manifest: Manifest, index: dict[tuple[str, str], Row], problems: list[Problem]
+) -> bool:
+    """Every Ref must name a planned row of the manifest's class, and the sources must overlap."""
     before = len(problems)
-    if manifest.bug_class != row.bug_class:
-        problems.append(
-            Problem(
-                "CVE_MANIFEST_CLASS_MISMATCH",
-                f"{manifest.rel}: bug_class differs from the Class cell of row {row.ref}",
+    linked: list[Row] = []
+    for ref in manifest.rows:
+        row = index.get((manifest.cls, ref))
+        if row is None:
+            problems.append(
+                Problem(
+                    "CVE_MANIFEST_ROW_UNKNOWN",
+                    f"{manifest.rel}: rows lists {ref}, which the {manifest.cls} curated block does not hold",
+                )
             )
-        )
-    if not any(url in row.sources for url in manifest.sources):
-        problems.append(
-            Problem(
-                "CVE_MANIFEST_SOURCE_MISMATCH",
-                f"{manifest.rel}: no source URL appears in the Source cell of row {row.ref}",
+        elif not row.planned:
+            problems.append(
+                Problem(
+                    "CVE_MANIFEST_ROW_STATUS",
+                    f"{manifest.rel}: rows lists {ref}, which is not-applicable or deferred; an entry proves a planned row",
+                )
             )
-        )
+        else:
+            linked.append(row)
+    if len(problems) == before:
+        _check_identity_and_sources(manifest, linked, problems)
+    if len(problems) == before:
+        _check_format_used(manifest, linked, problems)
     return len(problems) == before
+
+
+def _check_identity_and_sources(
+    manifest: Manifest, linked: list[Row], problems: list[Problem]
+) -> None:
+    """A CVE row must belong to the manifest's CVE id, and share a source URL with it. Class rows
+    need no source overlap."""
+    for row in linked:
+        if not row.row_id.startswith("CVE-"):
+            continue
+        if not (
+            row.row_id == manifest.ident or row.row_id.startswith(manifest.ident + "-")
+        ):
+            problems.append(
+                Problem(
+                    "CVE_MANIFEST_ROW_IDENTITY",
+                    f"{manifest.rel}: rows lists {row.ref}, a CVE row of a different Id",
+                )
+            )
+        if not any(url in row.sources for url in manifest.sources):
+            problems.append(
+                Problem(
+                    "CVE_MANIFEST_SOURCE_MISMATCH",
+                    f"{manifest.rel}: no source URL appears in the Source cell of CVE row {row.ref}",
+                )
+            )
+
+
+def _check_format_used(
+    manifest: Manifest, linked: list[Row], problems: list[Problem]
+) -> None:
+    """When every linked row lists variants, the entry's format must be one of them. A linked row
+    without variants accepts any format."""
+    if not linked or any(not row.variants for row in linked):
+        return
+    if not any(manifest.fmt in row.variants for row in linked):
+        problems.append(
+            Problem(
+                "CVE_MANIFEST_FORMAT_UNUSED",
+                f"{manifest.rel}: field 'format' is in none of the variants of the linked rows",
+            )
+        )
 
 
 def analyse(root: Path) -> Analysis:
@@ -106,34 +159,29 @@ def analyse(root: Path) -> Analysis:
     }
     rows = [row for rows in rows_by_class.values() for row in rows]
     totals = TOTALS_RE.search(doc)
-    if totals and int(totals.group(1)) != len(rows):
+    if totals is None:
+        problems.append(
+            Problem(
+                "CVE_ROWCOUNT",
+                "the page has no 'Totals: N rows' line to check the curated row count against",
+            )
+        )
+    elif int(totals.group(1)) != len(rows):
         problems.append(
             Problem(
                 "CVE_ROWCOUNT",
                 f"the Totals line says {totals.group(1)} rows, the curated blocks hold {len(rows)}",
             )
         )
-    index = {key: row for row in rows for key in row.identities()}
-    valid: set[Key] = set()
+    index = {(row.cls, row.ref): row for row in rows}
+    covering: dict[tuple[str, str], set[str]] = {}
     for manifest in discover(root, CORPUS, problems):
-        row = index.get(manifest.key)
-        if row is None:
-            problems.append(
-                Problem(
-                    "CVE_MANIFEST_ORPHAN",
-                    f"{manifest.rel}: no curated row lists this Id and variant",
-                )
-            )
-        elif not row.planned:
-            problems.append(
-                Problem(
-                    "CVE_MANIFEST_STATUS",
-                    f"{manifest.rel}: row {row.ref} is not planned; an entry needs a planned row",
-                )
-            )
-        elif _match(manifest, row, problems):
-            valid.add(manifest.key)
-    ledgers = [derive(cls, rows_by_class.get(cls), valid) for cls in CLASSES]
+        if not _link(manifest, index, problems):
+            continue
+        for ref in manifest.rows:
+            covering.setdefault((manifest.cls, ref), set()).add(manifest.fmt)
+    frozen = {key: frozenset(formats) for key, formats in covering.items()}
+    ledgers = [derive(cls, rows_by_class.get(cls), frozen) for cls in CLASSES]
     return Analysis(doc, rows, ledgers, problems)
 
 
@@ -306,7 +354,7 @@ def _release_gate(ledgers: Sequence[ClassLedger], wired: bool, err: TextIO) -> i
             tail = f" and {more} more" if more > 0 else ""
             problems.append(
                 f"CVE_RELEASE_PLANNED {led.cls}: {len(led.planned)} in-scope row(s) still planned: {shown}{tail}; "
-                f"add corpus/{led.cls}/<id>[-<variant>]/cve.toml per row, or mark the row not-applicable "
+                f"add corpus/{led.cls}/<slug>/cve.toml with rows = [...] per row, or mark the row not-applicable "
                 f"with a reason in {DOC}"
             )
     if not wired:
