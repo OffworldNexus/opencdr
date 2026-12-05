@@ -15,23 +15,23 @@ The shapes below are **illustrative** — names and flags are the architect's to
 
 ```console
 $ uv tool install opencdr            # or: npm i opencdr / cargo add opencdr
-$ opencdr disarm upload.bin -o clean.bin --allow image --max-dimensions 2048x2048
+$ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
 $ opencdr budget image 4000x3000     # how much memory this input needs
 ```
 
 === "Python"
     ```python
     from opencdr import disarm, Policy
-    result = disarm(data, Policy(allow={"image"}, max_dimensions=(2048, 2048)))
+    result = disarm(data, Policy(kind="image", max_dimensions=(2048, 2048)))
     ```
 === "Node"
     ```js
     import { disarm } from "opencdr";
-    const result = await disarm(data, { allow: ["image"], maxDimensions: [2048, 2048] });
+    const result = await disarm(data, { kind: "image", maxDimensions: [2048, 2048] });
     ```
 === "Rust"
     ```rust
-    let result = opencdr::disarm(&data, &Policy::new().allow(Kind::Image).max_dimensions(2048, 2048))?;
+    let result = opencdr::disarm(&data, &Policy::new().kind(Kind::Image).max_dimensions(2048, 2048))?;
     ```
 
 ## 2. The Iron Law: Docs Before Design, Design Before Code
@@ -45,7 +45,7 @@ Before writing internal architecture or production code for a format, host or po
 ## 3. Defaults and ergonomics every feature must pass
 
 1. **Safest by default.** Unknown kinds rejected, metadata off, limits finite and derived from the documented reference workload. Unlimited is spelled out loudly.
-2. **Constraints describe the output.** `max_dimensions`, `allow`, page caps, metadata mode. Either **reject** or **fit** (e.g. downscale) is a policy choice per constraint, never a silent surprise.
+2. **Constraints describe the output.** `kind` (`image`, `pages` or `animation`, with optional `input_formats`), `max_dimensions`, pixel layout (channels, colour space, bit depth), metadata mode. A policy is an ordered list of acceptable outcomes and the result names the one that matched. Large images are fitted by default; refusing instead is a policy choice, and pages or frames are never silently dropped.
 3. **A rejection explains itself:** *what* (stable code), *why* (the limit or rule, with its value), *what to change* (the exact flag/policy key). No input bytes in the message.
 4. **Same words everywhere.** One policy vocabulary across CLI flags, policy file, Python, Node and Rust; one result type; one rejection taxonomy.
 5. **Metadata is opt-in and has an exit.** Keep only what matters (camera, GPS, …) *or* get it externally as typed data beside a clean file. EXIF orientation is always applied.
