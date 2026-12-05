@@ -39,26 +39,24 @@ be inspected. Run via `make guard` or `uv run --no-project tools/guard.py`. Opti
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from lfs_git import (
-    NOT_A_POINTER,
-    POINTER_MAX_BYTES,
+    CORPUS_ROOT,
+    INPUTS_ROOT,
     GitError,
-    Pointer,
-    PointerError,
-    blob_contents,
     blob_sizes,
+    blob_verdicts,
     candidates,
     index_entries,
     lfs_filtered,
     lfs_total,
     parse_argv,
-    parse_pointer,
     printable,
     repository_root,
+    starts_with,
 )
 
 VERSION = "3"
@@ -92,8 +90,6 @@ BANNED_EXTENSIONS = (
 )
 
 GOLDEN_FOLDER = ("tests", "golden")
-TEST_INPUTS_FOLDER = ("tests", "inputs")
-CORPUS_FOLDER = "corpus"
 ALLOWED_ENV_FILES = frozenset({".env.example"})
 
 BINARY_HINT = (
@@ -169,12 +165,12 @@ def in_golden_folder(path: PurePosixPath) -> bool:
 
 
 def in_corpus_folder(path: PurePosixPath) -> bool:
-    return bool(path.parts) and path.parts[0] == CORPUS_FOLDER
+    return starts_with(path.parts, CORPUS_ROOT)
 
 
 def in_lfs_folder(path: PurePosixPath) -> bool:
     """Folders where binaries must be Git LFS-tracked and plain files stay small."""
-    return in_corpus_folder(path) or path.parts[:2] == TEST_INPUTS_FOLDER
+    return in_corpus_folder(path) or starts_with(path.parts, INPUTS_ROOT)
 
 
 def banned_extension(path: PurePosixPath) -> str | None:
@@ -246,25 +242,6 @@ def _file_size(root: Path, path: PurePosixPath) -> int | None:
         return None
 
 
-def _pointer_verdicts(
-    root: Path, blobs: set[str], stored: Mapping[str, int]
-) -> dict[str, Pointer | str]:
-    """Each LFS blob is a valid Pointer or the reason it is not. Blobs at or above
-    POINTER_MAX_BYTES are never read: they cannot be pointers."""
-    small = [blob for blob in blobs if stored[blob] < POINTER_MAX_BYTES]
-    contents = blob_contents(root, small)
-    verdicts: dict[str, Pointer | str] = {}
-    for blob in blobs:
-        if blob not in contents:
-            verdicts[blob] = NOT_A_POINTER
-            continue
-        try:
-            verdicts[blob] = parse_pointer(contents[blob])
-        except PointerError as error:
-            verdicts[blob] = str(error)
-    return verdicts
-
-
 def inspect(root: Path) -> Inspection:
     found = candidates(root)
     entries = index_entries(root)
@@ -281,7 +258,7 @@ def inspect(root: Path) -> Inspection:
     stored = blob_sizes(root, [entries[p] for p in indexed])
     # An empty file has no payload to store, so it needs no pointer (e.g. a committed corpus/.gitkeep).
     lfs_blobs = {entries[p] for p in indexed if p in lfs_set and stored[entries[p]] > 0}
-    verdicts = _pointer_verdicts(root, lfs_blobs, stored)
+    verdicts = blob_verdicts(root, lfs_blobs, stored)
     valid_blobs: set[str] = set()
     lfs_files = 0
     for path in indexed:

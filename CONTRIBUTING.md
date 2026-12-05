@@ -42,13 +42,36 @@ new extension under those folders is Git LFS until it is listed as text.
   files elsewhere are not re-judged (CI's fast-check covers the two LFS folders only).
 - `uv run --no-project tools/lfs_check.py corpus tests/inputs` refuses Git LFS pointer files.
 
+### Add a wild file
+
+Wild files are real third-party inputs under `tests/inputs/wild/`. Finish each step before the next.
+
+1. Choose a licence from the allow-list in `tests/inputs/wild/README.md` (`Self-made` is refused for wild files).
+   Commit its text as a plain-text file under `tests/inputs/wild/licenses/`.
+2. Record the source in `tests/inputs/wild/NOTICE.md`: origin URL, licence and attribution.
+3. Dump the metadata by hand, because no dump tool exists yet: list the PNG text and time chunks, the JPEG APP
+   segments and the ICC text tags. Record each removed chunk as `{chunk, bytes}` in `privacy_removed`, never its
+   value. Keep allow-listed chunks in `metadata_allowlist` with a reason. A file that shows an identifiable person
+   is rejected.
+4. Check it is valid and benign: it must decode cleanly with the decoder named in `decoded_by`, and it must be no
+   exploit, crash trigger or malware. Corrupt or crash-class files go to `corpus/` instead.
+5. Add one entry to `tests/inputs/wild/provenance.toml`, copied from `tests/inputs/wild/provenance.example.toml`. Every
+   key in the example is required; the example itself is never read. `name` is relative to `tests/inputs/` and
+   starts with `wild/`; `licence_file` is relative to `tests/inputs/` and sits under `licenses/`.
+
+6. Run `uv run --no-project tools/manifest_check.py tests/inputs` and `make guard`, then commit the file, its
+   licence text, `NOTICE.md` and the manifest together. `uv run --no-project tools/package_check.py <artifact>` must
+   stay clean on every artifact.
+
+Rule for when `make cve` is wired: it reads `corpus/` only and never `tests/inputs/`. Wild files carry `class = "wild"`.
+
 ### Licence rules
 
 Every input comes from one of three sources:
 
 1. **Self-made:** you created it, or its generator, and you hold the rights.
 2. **CC0 or public domain:** no attribution is needed; name the source in the manifest.
-3. **Permissive licence with its text:** MIT, BSD, Apache-2.0, ISC or Zlib. Commit the licence text next to the file and put the source URL in the manifest.
+3. **Permissive licence with its text:** MIT, BSD, Apache-2.0, ISC, Zlib or the PNG Reference Library License v2. Commit the licence text next to the file and put the source URL in the manifest.
 
 OpenCDR is Apache-2.0 and must stay usable in closed-source products. Copyleft (GPL, LGPL, AGPL, CC BY-SA),
 non-commercial (CC NC) and unknown licences never enter the repository, even as test inputs.

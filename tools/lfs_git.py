@@ -1,8 +1,9 @@
-"""Git access and the Git LFS pointer grammar, shared by tools/guard.py and tools/lfs_check.py.
+"""Git access, the Git LFS pointer grammar and the test-input layout, shared by the guard and the test-input tools.
 
-Both tools run as `uv run --no-project tools/<name>.py`, which puts `tools/` on `sys.path`, so
-`import lfs_git` works. This module is the one place that asks git anything and the one place that
-defines what a valid pointer is. Limits, messages and exit codes stay in each caller.
+Each tool runs as `uv run --no-project tools/<name>.py`, which puts `tools/` on `sys.path`, so `import lfs_git`
+works. This module is the one place that asks git anything, the one place that defines a valid pointer, and the
+one place that names the test-input layout. Limits and messages stay in each caller. `parse_argv` answers usage
+errors with EXIT_USAGE (2), the code every tool uses for them.
 """
 
 from __future__ import annotations
@@ -10,15 +11,22 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+# The test-input layout, in one place: guard, manifest_check and package_check all read it.
+INPUTS_ROOT = ("tests", "inputs")
+CORPUS_ROOT = ("corpus",)
+FUZZ_ROOT = ("fuzz",)
+EXCLUDED_ROOTS = (INPUTS_ROOT, CORPUS_ROOT, FUZZ_ROOT)
 
 POINTER_VERSION = b"version https://git-lfs.github.com/spec/v1"
 POINTER_MAX_BYTES = 1024
 LFS_FILTER = b"lfs"
 NOT_A_POINTER = "not a Git LFS pointer (raw bytes where a pointer belongs)"
 EXIT_USAGE = 2
+VALID_OPTIONS = ("-h", "--help", "--version")
 
 _OID = re.compile(rb"sha256:[0-9a-f]{64}")
 _SIZE = re.compile(rb"[0-9]+")
@@ -40,9 +48,16 @@ class Pointer:
     size: int
 
 
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """A path git reports as staged in the index, or untracked (and not ignored) in the work tree."""
+
+    path: PurePosixPath
+    staged: bool
+
+
 def printable(text: str) -> str:
-    """Show a name on a terminal. Undecodable bytes, control characters (ESC, CR, LF...) and any other
-    non-printable character become escapes, so a hostile name cannot forge a line or inject a sequence."""
+    """Show a name on a terminal: undecodable bytes and control characters (ESC, CR, LF) become escapes."""
     decoded = text.encode("utf-8", "surrogateescape").decode(
         "utf-8", "backslashreplace"
     )
@@ -57,8 +72,14 @@ def to_path(raw: bytes) -> PurePosixPath:
     return PurePosixPath(raw.decode("utf-8", "surrogateescape"))
 
 
-def _name_bytes(path: PurePosixPath | str) -> bytes:
-    return str(path).encode("utf-8", "surrogateescape")
+def starts_with(parts: Sequence[str], root: tuple[str, ...]) -> bool:
+    """`parts` begins with `root`, compared casefolded: a case-insensitive checkout must not dodge a root."""
+    return tuple(part.casefold() for part in parts[: len(root)]) == root
+
+
+def contains(parts: Sequence[str], root: tuple[str, ...]) -> bool:
+    """`root` occurs anywhere in `parts`, at any depth, compared casefolded."""
+    return any(starts_with(parts[i:], root) for i in range(len(parts)))
 
 
 def git(root: Path, *args: str, stdin: bytes | None = None) -> bytes:
@@ -80,14 +101,6 @@ def git(root: Path, *args: str, stdin: bytes | None = None) -> bytes:
 def repository_root(start: Path) -> Path:
     raw = git(start, "rev-parse", "--show-toplevel")
     return Path(raw.decode("utf-8", "surrogateescape").rstrip("\n"))
-
-
-@dataclass(frozen=True, slots=True)
-class Candidate:
-    """A path git reports as staged in the index, or untracked (and not ignored) in the work tree."""
-
-    path: PurePosixPath
-    staged: bool
 
 
 def candidates(root: Path) -> tuple[Candidate, ...]:
@@ -113,7 +126,9 @@ def lfs_filtered(
     """The paths whose `filter` attribute is `lfs`: ONE `git check-attr -z --stdin` call."""
     if not paths:
         return frozenset()
-    payload = b"".join(_name_bytes(path) + b"\0" for path in paths)
+    payload = b"".join(
+        str(path).encode("utf-8", "surrogateescape") + b"\0" for path in paths
+    )
     reply = git(root, "check-attr", "-z", "--stdin", "filter", stdin=payload)
     fields = reply.split(b"\0")
     if fields.pop() != b"" or len(fields) != 3 * len(paths):
@@ -130,19 +145,24 @@ def lfs_filtered(
     )
 
 
-def index_entries(root: Path) -> dict[PurePosixPath, str]:
-    """Every index entry as path -> blob id, from `git ls-files -s -z`: the index, not the work tree."""
-    entries: dict[PurePosixPath, str] = {}
+def index_records(root: Path) -> dict[PurePosixPath, tuple[str, str]]:
+    """Every index entry as path -> (mode, blob id), from `git ls-files -s -z` (the index, not the work tree)."""
+    records: dict[PurePosixPath, tuple[str, str]] = {}
     for record in git(root, "ls-files", "-s", "-z").split(b"\0"):
-        if not record:
-            continue
         meta, sep, name = record.partition(b"\t")
         fields = meta.split(b" ")
+        if not record:
+            continue
         if not sep or len(fields) != 3:
             msg = "unexpected `git ls-files -s` record"
             raise GitError(msg)
-        entries[to_path(name)] = fields[1].decode("ascii")
-    return entries
+        records[to_path(name)] = (fields[0].decode("ascii"), fields[1].decode("ascii"))
+    return records
+
+
+def index_entries(root: Path) -> dict[PurePosixPath, str]:
+    """Every index entry as path -> blob id."""
+    return {path: blob for path, (_, blob) in index_records(root).items()}
 
 
 def _stdin_blobs(blobs: Iterable[str]) -> tuple[list[str], bytes]:
@@ -190,9 +210,9 @@ def blob_contents(root: Path, blobs: Iterable[str]) -> dict[str, bytes]:
 
 
 def parse_pointer(blob: bytes) -> Pointer:
-    """The one definition of a valid Git LFS pointer. Strict: exactly one `oid sha256:<64 hex>`
-    line and exactly one `size <digits>` line; other keys (such as `ext-N-...`) are ignored.
-    Raises PointerError with the reason; a malformed pointer is never read as size 0."""
+    """The one definition of a valid Git LFS pointer. Strict: exactly one `oid sha256:<64 hex>` line
+    and exactly one `size <digits>` line; other keys (such as `ext-N-...`) are ignored. Raises
+    PointerError with the reason; a malformed pointer is never read as size 0."""
     if len(blob) >= POINTER_MAX_BYTES:
         raise PointerError(NOT_A_POINTER)
     lines = blob.split(b"\n")
@@ -208,13 +228,32 @@ def parse_pointer(blob: bytes) -> Pointer:
     if len(sizes) != 1 or _SIZE.fullmatch(sizes[0]) is None:
         msg = "malformed Git LFS pointer: needs exactly one `size <digits>` line"
         raise PointerError(msg)
-    oid = oids[0][len(b"sha256:") :].decode("ascii")
-    return Pointer(oid=oid, size=int(sizes[0]))
+    return Pointer(oid=oids[0][len(b"sha256:") :].decode("ascii"), size=int(sizes[0]))
+
+
+def blob_verdicts(
+    root: Path, blobs: Iterable[str], stored: Mapping[str, int] | None = None
+) -> dict[str, Pointer | str]:
+    """Each blob as a valid Pointer or the reason it is not, in ONE batch; `stored` skips the size call."""
+    unique = set(blobs)
+    sizes = blob_sizes(root, unique) if stored is None else stored
+    small = [blob for blob in unique if sizes[blob] < POINTER_MAX_BYTES]
+    contents = blob_contents(root, small)
+    verdicts: dict[str, Pointer | str] = {}
+    for blob in unique:
+        if blob not in contents:
+            verdicts[blob] = NOT_A_POINTER
+            continue
+        try:
+            verdicts[blob] = parse_pointer(contents[blob])
+        except PointerError as error:
+            verdicts[blob] = str(error)
+    return verdicts
 
 
 def looks_like_pointer(head: bytes) -> bool:
-    """Lenient DETECTION for lfs_check: a `version ` first line and an `oid sha256:` line, so
-    legacy headers are caught too. Validation is parse_pointer's job, not this one's."""
+    """Lenient DETECTION for lfs_check: a `version ` first line and an `oid sha256:` line, so legacy
+    headers are caught too. Validation is parse_pointer's job, not this one's."""
     lines = head.split(b"\n")
     return lines[0].startswith(b"version ") and any(
         line.startswith(b"oid sha256:") for line in lines[1:]
@@ -222,24 +261,26 @@ def looks_like_pointer(head: bytes) -> bool:
 
 
 def lfs_total(pointers: Iterable[Pointer | str], extra_bytes: int) -> int:
-    """Sum of declared sizes of the valid pointers, plus extra bytes (work-tree files).
-    An invalid pointer (a reason string) is never counted as 0 or as any size."""
+    """Sum of declared sizes of the valid pointers, plus extra bytes (work-tree files). An invalid
+    pointer (a reason string) is never counted as 0 or as any size."""
     return sum(p.size for p in pointers if isinstance(p, Pointer)) + extra_bytes
 
 
 def parse_argv(
     argv: Sequence[str], *, prog: str, usage: str, version: str, takes_paths: bool
 ) -> tuple[int | None, tuple[str, ...]]:
-    """Shared flag handling. Returns (exit code when the flags settled the run, else None, and the
-    positional arguments). An unknown option, or a positional argument where none is allowed, exits 2
-    naming it. `-h/--help` win over `--version`; both run only when the arguments are otherwise valid."""
-    options = [arg for arg in argv if arg.startswith("-")]
-    positional = tuple(arg for arg in argv if not arg.startswith("-"))
-    valid = ("-h", "--help", "--version")
-    unknown = next((opt for opt in options if opt not in valid), None)
+    """(exit code if the flags settled the run, else None; positional args). Options end at `--`; a bad
+    option or an unexpected argument exits EXIT_USAGE naming it; help beats version."""
+    args = list(argv)
+    end = args.index("--") if "--" in args else len(args)
+    head, tail = args[:end], args[end + 1 :]
+    options = [arg for arg in head if arg.startswith("-")]
+    positional = tuple([arg for arg in head if not arg.startswith("-")] + tail)
+    unknown = next((opt for opt in options if opt not in VALID_OPTIONS), None)
     if unknown is not None:
+        valid = ", ".join(VALID_OPTIONS)
         print(
-            f"{prog}: unknown option '{printable(unknown)}'; valid options: {', '.join(valid)}",
+            f"{prog}: unknown option '{printable(unknown)}'; valid options: {valid}",
             file=sys.stderr,
         )
         return EXIT_USAGE, ()

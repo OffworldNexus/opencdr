@@ -15,3 +15,6 @@ inert fixtures: no test or agent opens one by hand.
   fix it with `git lfs install --local && git lfs pull`.
 
 Licences and the contribution steps: `CONTRIBUTING.md`, "Test inputs and Git LFS".
+
+Third-party files live in `wild/` and have their own rules and steps: `wild/README.md`, and `CONTRIBUTING.md`,
+"Add a wild file". `uv run --no-project tools/manifest_check.py tests/inputs` checks every manifest against the tree.
