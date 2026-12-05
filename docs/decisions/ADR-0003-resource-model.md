@@ -1,6 +1,6 @@
 # ADR-0003: Resource model, size caps, fuel and time
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Issue: #23 (epic #9); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
 - Design: [images-ir.md](../design/images-ir.md) §6
@@ -12,7 +12,7 @@
 
 **2. Tags** say what a term scales with: `band` — widths only, never a height; `page` — one page or frame resident on top of a band; `frame` — a pixel area, and the formula names which (`P_in` or `P`). Totals (`ir_bytes`, fuel) are always `frame`.
 
-**3. Formulas.** Every decoder adds `c_g + k_acc × W` (glue, resampler accumulators) and at most `BAND_BYTES` (262,144) of band buffer; orientations 3–8 except 2 add `C × P` (`frame`, output).
+**3. Formulas.** Every decoder adds `c_g + k_acc × W` (glue, resampler accumulators) and at most `BAND_BYTES` (262,144) of band buffer; orientations 3–8 add `C × P` (1 and 2 stream) (`frame`, output).
 
 | Format, variant | `decoder_memory` beyond the common terms | Tag | Reason |
 |---|---|---|---|
@@ -41,10 +41,10 @@
 | `ir_bytes` | `F × (C × P + 8 × ceil(H / band_rows) + 12) + 56 + metadata frames`, `band_rows = max(1, floor(262_144 / (W × C)))` | frame (out) | `Begin` 16 + `ImageHeader` 32 + `End` 8 |
 | colour conversion (decoders) | `c_cms + k_cms × W_in` | band | per-row transform; the component is a follow-up survey |
 | `fuel_decode` | `f0 + f_b × B + f_in × P_in + f_out × F × P` | frame | ref. 13.6 per input pixel, JPEG at 1/8 |
-| `fuel_verify` | `v0 + v_f × frames + v_b × control bytes` | frame | samples are never copied into the verifier |
+| `fuel_verify` | `v0 + v_f × frames + v_b × control bytes` | frame | a `Rows` frame costs its header: samples are never parsed |
 | `fuel_encode` | `e0 + e_px × F × P` | frame | |
 
-**4. Whole-frame exceptions are pixel budgets** (OD-6): the generated page states, per variant, `max input pixels = (max_memory − fixed terms) / k_px` at the configured `max_memory` (WebP references from #60: 4.6, 7 and 10.5 B/px for the pure-Rust decoder; libwebp coefficients replace them once measured). Exceeding it is `memory-exceeded`, never a dimension rejection: input size is never a reject reason by itself.
+**4. Whole-frame exceptions are pixel budgets** (OD-6): the generated page states, per variant, `max input pixels = (max_memory − fixed terms) / k_px` at the configured `max_memory` (WebP references from #60: 4.6, 7 and 10.5 B/px for the pure-Rust decoder; libwebp coefficients replace them once measured). Exceeding it is `memory-exceeded`, never a dimension rejection: input dimensions are never a reject reason by themselves.
 
 **5. Size caps** (OD-11):
 
@@ -72,5 +72,6 @@
 - **One fuel pool across all VMs**: cross-VM accounting inside nested calls for no user benefit; per VM matches `max_memory`.
 - **A fixed fuel number per format**: refuses legal large images; a default from a reference workload plus a documented formula is honest.
 - **Epoch as the primary bound**: not deterministic and not a hard bound (N5).
+- **`max_input_width` / `max_input_pixels` keys** (the pre-ADR proposal in `VISION.md` M1): whole-frame cost is already bounded by `max_memory` and stated as a pixel budget (decision 4); a second key would duplicate it.
 - **`max_ir_frame_bytes` as a user key**: the IR version fixes the largest legal frame; a smaller value only breaks wide images.
 - **Refusing bulk instructions in every module now**: Rust `std` codecs carry them, and removing them needs `std` rebuilt (nightly-only today) or `no_std` codecs (Q6).

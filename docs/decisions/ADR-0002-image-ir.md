@@ -1,6 +1,6 @@
 # ADR-0002: Image IR v1, output encodings and encoders
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Issue: #22 (epic #9); gives #86 (Lean spec) its stable hook
 - Design: [images-ir.md](../design/images-ir.md) §4.4–§4.8, §5, §11
@@ -29,7 +29,7 @@ Unknown tags, versions, layouts, fields, trailing frames and unmet counts are re
 
 **3. Colour** (OD-8): `color_space` is a row of the closed, generated `ColorSpace` table (`1` sRGB, `2` Display P3), equal to the policy's target. The decoder converts (component chosen by a follow-up survey: permissive licence, runs in the decoder VM); the encoder writes a description generated in-repo from the table. HEIC/AVIF colour variants and auxiliary images (alpha planes, gain maps) are new rows or frames by ADR, never format-specific frames.
 
-**4. Animation** (OD-7): opt-in (`animation = "keep"`), else `animation-not-allowed`. Frames are full canvases composed by the decoder at the fitted size; animated decoders count frames in a pre-scan so `frame_count` is declared first. No `max_frames`: `frame_count × width × height <= max_pixels` is a verifier rule; IR bytes, output bytes and fuel bound the rest. How `fit` shares `max_pixels` among frames is pending Q3 (default: frames shrink to fit the total).
+**4. Animation** (OD-7): opt-in (`animation = "keep"`), else `animation-not-allowed`. Frames are full canvases composed by the decoder at the fitted size; animated decoders count frames in a pre-scan so `frame_count` is declared first. No `max_frames`: `frame_count × width × height <= max_pixels` is a verifier rule; IR bytes, output bytes and fuel bound the rest. How `fit` shares `max_pixels` among frames is pending Q3 (default: frames shrink to fit the total). A multi-page TIFF decodes its first page only, documented (pending Q5, default).
 
 **5. Metadata** (OD-9): `Meta` frames only when opted in; 14 typed fields from a closed table (camera, lens, author, capture time and offset, exposure, ISO, focal length, GPS position and altitude); keys are ids, numbers stay numeric, rationals are reduced, fields ascend and appear once. Text is shortest-form UTF-8 from a pinned set of generated literal ranges (assigned, `NFC_Quick_Check = Yes`, no `Cc`, `Cf`, `Cs`, `Co`, `Cn`, `Zl`, `Zp`, noncharacters or default-ignorables), NFC by canonical ordering, plus a context set: LRM/RLM/ALM (placement pending Q4, default: anywhere); LRI/RLI/FSI closed by PDI in the same string, depth `<= 4`; ZWJ after a virama; ZWNJ after a virama or between joining contexts (RFC 5892 A.1); variation selectors only after a base listed in the pinned variation-sequence files. Embeddings and overrides are refused; confusables pass (#61); length is declared first. Honest decoders apply the same predicate and drop a failing field rather than repair it. The same verified frames feed the file (`keep`) and the typed return (`external`).
 
@@ -53,7 +53,7 @@ Unknown tags, versions, layouts, fields, trailing frames and unmet counts are re
 
 `webp-lossy` is the default only after its IR-fed fuzz target, the cross-host byte-identity test, the resource measurement and the trust gate pass; otherwise `image-webp` lossy is the default. Either way `Disarmed` names the encoder, since `quality` scales differ between encoders and a fallback changes output bytes.
 
-**8. Proof hook for #86.** The verifier accepts exactly `ir_version = 1`. Any change to a frame, field, constant (`BAND_BYTES = 262_144`, `CONTROL_WINDOW = 4096`), table (`ColorSpace`, `MetaField`, predicate ranges) or the pinned Unicode version is a new IR version and an ADR. The acceptance predicate is named **`SafeIR_v1(params, stream)`**: grammar ∧ bounds ∧ derived lengths ∧ canonical encoding ∧ typed metadata ∧ text predicate.
+**8. Proof hook for #86.** The verifier accepts exactly `ir_version = 1`. Any change to a frame, field, constant (`BAND_BYTES = 262_144`, `CONTROL_WINDOW = 4096`), table (`ColorSpace`, `MetaField`, predicate ranges) or the pinned Unicode version is a new IR version and an ADR. The acceptance predicate is named **`SafeIR_v1(params, stream)`**: grammar ∧ bounds ∧ derived lengths ∧ canonical encoding ∧ typed metadata ∧ text predicate. A stream is **accepted** when, with the state threaded from 64 zero bytes, every `opencdr_verify_step` returns `0` and `opencdr_verify_end` returns `0` (ADR-0001 decision 6).
 
 | Property | Statement (sketch) | Proof, kernel cases or test |
 |---|---|---|

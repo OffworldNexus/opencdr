@@ -1,5 +1,5 @@
 ---
-status: In review
+status: Accepted
 owner: architect
 issue: "#9 (tasks #21, #22, #23)"
 ---
@@ -152,7 +152,7 @@ sequenceDiagram
 
 **Lockstep.** Exactly one VM runs at any time. The decoder's `write` returns only after the encoder has consumed that frame and asked for the next one (or returned). The order of every event is therefore fixed by the data, so the outcome and the first failure are deterministic, and the host holds exactly one frame: the verifier's input and the encoder's window are the same host copy. Decoder and encoder each run to completion on their own stack; lockstep is implemented with two threads and rendezvous handoffs, or with wasmtime fibers (observable behaviour identical; the implementer chooses).
 
-**Close rule.** A guard on each side closes the handoff on every exit (return, trap, refusal, poison). The first failure is the outcome; the other side is woken and its result discarded. If the decoder ends without `End`, the host records **peer closed before End** (`invalid-ir`, unless the decoder's own failure was recorded first) and the encoder's pending `read` traps without being classified (it never sees `0`, which would encode a truncated stream). If the encoder ends first, its own status or record is the outcome (`output-not-available`, `output-bytes-exceeded`, `internal-error`) and the decoder's next `write` returns `-1` and poisons without adding a record. Every wait is bounded by the document deadline (`max_time`), which also covers host-side blocking that the epoch cannot interrupt.
+**Close rule.** A guard on each side closes the handoff on every exit (return, trap, refusal, poison). The first failure is the outcome; the other side is woken and its result discarded. If the decoder returns `0` without `End`, the host records **peer closed before End** (`invalid-ir`; a non-zero decoder status, or a failure recorded earlier, keeps its own code) and the encoder's pending `read` traps without being classified (it never sees `0`, which would encode a truncated stream). If the encoder ends first, its own status or record is the outcome (`output-not-available`, `output-bytes-exceeded`, `internal-error`) and the decoder's next `write` returns `-1` and poisons without adding a record. Every wait is bounded by the document deadline (`max_time`), which also covers host-side blocking that the epoch cannot interrupt.
 
 **Composition root.** `opencdr_host::Host::new(HostConfig)` is the only constructor: it builds the wasmtime `Engine` (§6.1), compiles the hash-pinned modules once, runs the load check, and starts the epoch ticker thread, joined in `Drop`. `Host::disarm(&self, input, &Policy)` creates fresh stores and instances per document. The Rust crate and CLI call it directly; the Node addon holds a `Host` in a class instance and runs `disarm` off the JS thread; the Python extension holds it in a `#[pyclass]` and releases the GIL (Q1). The convenience `disarm(data, policy)` on every host constructs a `Host` for that call and drops it (documented cost: module compilation); services construct one `Host` and reuse it. Nothing is created at import: no `OnceLock`, no static engine, no import-time ticker. Only the CLI `main` and binding constructors read the environment.
 
@@ -195,7 +195,7 @@ Module `opencdr`; `u64` arguments are `i64` reinterpreted as unsigned.
 
 A refusal in step 1 or 2 records the typed reason, returns `-1`, sets the store's fuel to `0` (the guest traps at its next fuel check), and poisons the instance: every later import traps and no export is called again (OD-10). A guest that returns status `0` after a refusal is still `Rejected`.
 
-**Disarmed** iff the decoder returned `0`, the encoder returned `0`, `opencdr_verify_end` returned `0`, and no refusal was recorded. Otherwise the outcome is the first recorded failure in lockstep order: the host's own records (fuel trap, epoch trap, limiter refused growth, import refusal), then the verifier's code (`invalid-ir`), then the guest status. A trap with no host record maps to `malformed-input` (identify, decoder), `invalid-ir` (verifier: an input-triggered trap is not a fault of trusted code) or `internal-error` (encoder). The host never reads a code from guest memory and never forwards a runtime error's text.
+**Disarmed** iff the decoder returned `0`, the encoder returned `0`, `opencdr_verify_end` returned `0`, and no refusal was recorded. Otherwise the outcome is the first recorded failure in lockstep (data) order; at one point of that order, the host's own records (fuel trap, epoch trap, limiter refused growth, import refusal), then the verifier's code (`invalid-ir`), then the guest status. A trap with no host record maps to `malformed-input` (identify, decoder), `invalid-ir` (verifier: an input-triggered trap is not a fault of trusted code) or `internal-error` (encoder). The host never reads a code from guest memory and never forwards a runtime error's text.
 
 **Encoder read window.** The encoder reads the verified IR as one byte stream by absolute offset. The current frame is `[s, e)`: `offset < s` is refused (no rewind); `offset == e` blocks for the next accepted frame (lockstep handoff); reads are clipped at `e`; `0` after `End`.
 
@@ -207,7 +207,7 @@ A refusal in step 1 or 2 records the typed reason, returns `-1`, sets the store'
 | `opencdr_verify_step(frame_len)` | `(i64) -> i32` | reads params, state and `min(frame_len, 4096)` frame bytes, never beyond; on `0` writes the next state |
 | `opencdr_verify_end()` | `() -> i32` | `0` iff the state is complete (`End` seen, every declared count met) |
 
-`VerifierParams` v1 (24 bytes, owned by `opencdr-ir`): `ir_version u16`, `kind u16`, `max_width u32`, `max_height u32`, `color_space u16`, `flags u16` (bit 0 animation kept, bits 1–2 metadata), `max_pixels u64`; every step re-checks them (`ir_version = 1`, sides `<= 65_535`, flags known). The initial state is 64 zero bytes; the host never interprets it. Text rules need no state across calls, because a `Meta` frame is always seen whole. State v1 (36 bytes used, the rest zero):
+`VerifierParams` v1 (24 bytes, owned by `opencdr-ir`): `ir_version u16`, `kind u16`, `max_width u32`, `max_height u32`, `color_space u16`, `flags u16` (bit 0 animation kept, bits 1–2 metadata), `max_pixels u64`; every step re-checks them (`ir_version = 1`, sides `<= 65_535`, flags known). The initial state is 64 zero bytes; the host never interprets it. Text rules need no state across calls, because a `Meta` frame is always seen whole. State v1 (32 bytes used, the rest zero):
 
 | Field | Type | Field | Type |
 |---|---|---|---|
@@ -270,7 +270,7 @@ band_rows = max(1, floor(BAND_BYTES / (W × C)))
 
 Constants: `BAND_BYTES = 262_144`; `CONTROL_WINDOW = 4096` (every frame other than `Rows` is at most this long and is seen whole); `max_ir_frame_bytes = 8 + BAND_BYTES`. Since `W × C <= 262_140`, every band holds at least one row. Band height is derived, so one picture has exactly one IR encoding.
 
-**Rows are judged by header and length.** The verifier accepts a `Rows` frame from its tag and its length against the derived band size; its samples carry no grammar, so they are never copied into the verifier. This is sound because the host passes the encoder the very buffer whose length the verifier judged, and takes the length from the import argument.
+**Rows are judged by header and length.** The verifier accepts a `Rows` frame from its tag and its length against the derived band size; its samples carry no grammar, so the verifier never parses them (at most the first 4096 bytes sit in its window). This is sound because the host passes the encoder the very buffer whose length the verifier judged, and takes the length from the import argument.
 
 **Colour space** (OD-8): a row of the closed, generated `ColorSpace` table in `opencdr-ir` (`1` sRGB, `2` Display P3), never an ICC profile or a string. The decoder converts (component: follow-up survey, permissive and memory-safe preferred, runs in the decoder VM); the encoder writes a description generated in-repo from the table. HEIC/AVIF need new rows (wide gamut, PQ/HLG) and auxiliary-image frames (alpha planes, gain maps): IR changes by ADR, never format-specific frames.
 
@@ -280,7 +280,7 @@ Constants: `BAND_BYTES = 262_144`; `CONTROL_WINDOW = 4096` (every frame other th
 
 The decoder reads the header and the EXIF orientation, fits the oriented size, and declares it in `ImageHeader` before any row (OD-6). Fit (integer only, `opencdr-pixels`): never upscale; if `w × bh >= h × bw` then `out_w = bw`, `out_h = max(1, (h × bw + w / 2) / w)`, else symmetrically; then the largest `out_w` (binary search, same rounding) whose area fits the per-frame budget. Under `oversize = "reject"` the decoder returns status `3` or `4`; a courtesy, since the verifier bounds the output either way.
 
-Scaling happens while decoding: libjpeg-turbo DCT scaling to the smallest `M/8 >= target`, libwebp scaled output, then one integer area-average resampler streaming input rows into `out_w` accumulators (exact rational coverage, `u64`, alpha-weighted, round half up). Orientations 3–8 other than 2 need the fitted frame before the first row: `C × P` in the decoder (§6).
+Scaling happens while decoding: libjpeg-turbo DCT scaling to the smallest `M/8 >= target`, libwebp scaled output, then one integer area-average resampler streaming input rows into `out_w` accumulators (exact rational coverage, `u64`, alpha-weighted, round half up). Orientations 3–8 (1 and 2 stream row by row) need the fitted frame before the first row: `C × P` in the decoder (§6).
 
 ### 4.6 Metadata frames
 
@@ -431,7 +431,7 @@ Each is blocked on the `TESTING_PLAN.md` validation above, ships with its decode
 | DX 12: fallback encoder changes output | `Disarmed.encoder`; a fallback is a documented output change |
 | re-check arch N1: verifier fuel classified twice | verifier fuel and deadline are host records like any VM's |
 | re-check arch N2: closed handoff untyped | "peer closed before End" → `invalid-ir`; an encoder that ends first keeps its outcome; both in §8 |
-| re-check arch N3: 64-byte state unspecified | state v1 table (36 bytes); the heap claim is a slice-1 stress gate |
+| re-check arch N3: 64-byte state unspecified | state v1 table (32 bytes); the heap claim is a slice-1 stress gate |
 | re-check arch N4: import-time default `Host` | convenience `disarm()` builds a `Host` per call; nothing at import |
 | re-check DX: MAJORs 3–12 unconfirmed | each mapped in this table; the CLI sidecar beyond `--metadata-out` and the published pages are follow-ups |
 
