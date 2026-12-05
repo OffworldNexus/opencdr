@@ -4,7 +4,7 @@ One page per decision: `ADR-NNNN-<slug>.md`, `Status: Proposed | Accepted | Amen
 
 | ADR | Decision | Status |
 |---|---|---|
-| [ADR-0001](ADR-0001-guest-abi.md) | Guest ABI: two `u64` imports, one shared verifier module, identification by a capability-free guest (HEIC/HEIF/AVIF refused by name), ordered policy alternatives in the host core | Accepted (amended by #128) |
-| [ADR-0002](ADR-0002-image-ir.md) | Image IR v1: closed frame set, fitted pages in eight developer-chosen layouts (channels × 8 or 16 bit), WebP, PNG and TIFF output, memory-safe Rust encoders | Accepted (amended by #128) |
-| [ADR-0003](ADR-0003-resource-model.md) | Resource model, size caps, per-VM fuel and the time backstop; budgets per alternative | Accepted (amended by #128) |
+| [ADR-0001](ADR-0001-guest-abi.md) | Guest ABI: two `u64` imports, one shared verifier module, identification by a capability-free guest (HEIC/HEIF/AVIF refused by name), ordered policy alternatives in the host core | Accepted (amended by #128 and #126) |
+| [ADR-0002](ADR-0002-image-ir.md) | Image IR v1: closed frame set, fitted pages in eight developer-chosen layouts (channels × 8 or 16 bit), WebP, PNG and TIFF output, memory-safe Rust encoders | Accepted (amended by #128 and #126) |
+| [ADR-0003](ADR-0003-resource-model.md) | Resource model, size caps, per-VM fuel and the time backstop; budgets per alternative | Accepted (amended by #128 and #126) |
 | [ADR-0004](ADR-0004-ir-proofs.md) | IR v1 proofs: `SafeIR` spec, theorems T1–T5, trusted base, `make proofs` gate, fallback conditions | Accepted |
