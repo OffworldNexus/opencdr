@@ -19,13 +19,17 @@ from lfs_git import Pointer
 
 STATUSES = ("accepted", "provisional", "pending", "rejected")
 CLASSES = ("generated", "wild")
-MANIFEST_FOR_CLASS = {"generated": "provenance.toml", "wild": "wild/provenance.toml"}
+MANIFEST_NAME = "provenance.toml"
+ROOTS = ("valid", "wild")
+ROOT_FOR_CLASS = {"generated": "valid", "wild": "wild"}
 # The licence allow-list (CONTRIBUTING.md, Licence rules; tests/inputs/wild/README.md).
 # fmt: off
 LICENCES = frozenset((
     "CC0 1.0 Universal", "Public Domain", "PNG Reference Library License v2", "MIT",
     "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "Zlib", "Self-made",
+    "PngSuite Licence", "ICC no-change grant",
 ))
+ICC_GRANT = "ICC no-change grant"  # the file must be byte-identical to its upstream (modified = false)
 # fmt: on
 LICENCE_MAX_BYTES = 64 * 1024
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -40,6 +44,17 @@ class Violation:
     label: str
     field: str
     reason: str
+
+
+def manifest_dir(manifest: str) -> str | None:
+    """The format directory a manifest covers: "valid/png" for valid/png/provenance.toml, else None.
+
+    One manifest per format directory: tests/inputs/valid/<format>/ (generated) or tests/inputs/wild/<format>/ (wild).
+    """
+    parts = PurePosixPath(manifest).parts
+    if len(parts) == 3 and parts[0] in ROOTS and parts[2] == MANIFEST_NAME:
+        return f"{parts[0]}/{parts[1]}"
+    return None
 
 
 def exempt(rel: PurePosixPath, size: int) -> bool:
@@ -159,16 +174,23 @@ class EntryRules:
             self.bad(
                 "name", 'must be relative under tests/inputs/, e.g. "wild/png/x.png"'
             )
+        home = manifest_dir(self.manifest)
         if self.cls not in CLASSES:
             self.bad("class", 'must be "generated" or "wild"')
-        else:
-            home = MANIFEST_FOR_CLASS[self.cls]
-            if self.manifest != home:
-                self.bad("class", f"{self.cls} entries belong in tests/inputs/{home}")
-            if self.cls == "wild" and not self.name.startswith("wild/"):
-                self.bad("class", 'class "wild" needs a name under wild/')
-            if self.cls == "generated" and self.name.startswith("wild/"):
-                self.bad("class", 'class "generated" must not be under wild/')
+        elif home is not None:
+            root = ROOT_FOR_CLASS[self.cls]
+            if not home.startswith(f"{root}/"):
+                self.bad(
+                    "class",
+                    f"{self.cls} entries belong in tests/inputs/{root}/<format>/{MANIFEST_NAME}",
+                )
+        if home is not None and not (
+            self.name == home or self.name.startswith(f"{home}/")
+        ):
+            self.bad(
+                "name",
+                f"must lie under tests/inputs/{home}/, the format directory of this manifest",
+            )
         if not _nonempty(self.entry.get("kind")):
             self.bad("kind", 'must be a non-empty string, e.g. "png"')
         if self.entry.get("status") not in STATUSES:
@@ -213,6 +235,11 @@ class EntryRules:
             self.bad(
                 "licence",
                 'class "wild" cannot be "Self-made": use a licence with its text',
+            )
+        if licence == ICC_GRANT and self.entry.get("modified") is not False:
+            self.bad(
+                "modified",
+                'licence "ICC no-change grant" covers unchanged files only: modified = false',
             )
         licence_file = self.entry.get("licence_file", "")
         if not isinstance(licence_file, str):

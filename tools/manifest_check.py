@@ -11,7 +11,9 @@ except the exempt files: README.md, NOTICE.md, *.toml, licenses/*.txt, gen/*.py 
 Only regular files count: a symbolic link (mode 120000), a submodule (mode 160000) or a symlink in the work
 tree is refused. Sizes of indexed files come from the index; untracked files are sized from the work tree.
 An accepted entry's sha256 must equal the LFS pointer oid in the index (LFS files) or the sha256 of the real
-bytes in the work tree (other files). Only manifests named provenance.toml are read; the example is not.
+bytes in the work tree (other files). Every provenance.toml under tests/inputs is read and no other file: the example
+is not. A manifest sits in its format directory (tests/inputs/valid/<format>/ or tests/inputs/wild/<format>/), and each
+entry's name lies under that directory, so every file has exactly one entry in exactly one manifest.
 
 Only field names, entry names and paths are printed. Never file bytes, never metadata values.
 
@@ -47,10 +49,9 @@ from lfs_git import (
     repository_root,
     starts_with,
 )
-from manifest_rules import EntryRules, Violation, exempt
+from manifest_rules import MANIFEST_NAME, EntryRules, Violation, exempt, manifest_dir
 
 VERSION = "3"
-MANIFEST_NAME = "provenance.toml"
 REGULAR_MODES = ("100644", "100755")
 USAGE = (
     "usage: manifest_check.py [tests/inputs]\n"
@@ -105,6 +106,15 @@ def _load_manifests(
                 )
             )
             continue
+        if manifest_dir(rel) is None:
+            violations.append(
+                Violation(
+                    label,
+                    "path",
+                    f"a manifest belongs at tests/inputs/valid/<format>/{MANIFEST_NAME} "
+                    f"or tests/inputs/wild/<format>/{MANIFEST_NAME}",
+                )
+            )
         try:
             with manifest.open("rb") as handle:
                 data = tomllib.load(handle)

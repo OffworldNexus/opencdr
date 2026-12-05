@@ -57,7 +57,7 @@ Note on the 150 to 300 guide: 281 is inside the 300 ceiling. Trim candidates are
 ## 3. Generator plan (phase 2, `tests/inputs/gen/`)
 - `gen/png.py`, `gen/gif.py`, `gen/bmp.py`, `gen/tiff.py`, `gen/apng.py`, `gen/anim_gif.py`, `gen/huge.py`: stdlib only.
 - `gen/jpeg.py`, `gen/webp.py`: `dependencies = ["pillow==13.0.0"]` in the PEP 723 header, run with `uv run --no-project`.
-- `gen/synthetic.py`: the `synthetic = true` metadata fixtures (section 7). `gen/manifest.py`: writes `tests/inputs/provenance.toml`.
+- `gen/synthetic.py`: the `synthetic = true` metadata fixtures (section 7). `gen/manifest.py`: writes one `provenance.toml` per format directory (`tests/inputs/valid/<format>/provenance.toml`).
 - `tests/inputs/gen/README.md` carries the CompuServe GIF acknowledgement (Q3, resolved): "The Graphics Interchange Format(c) is the Copyright property of CompuServe Incorporated. GIF(sm) is a Service Mark property of CompuServe Incorporated." (GIF89a section 3, read 2026-12-05.)
 - Rules: fixed seed (`random.Random(0)`), no network, no clock, synthetic metadata strings only.
 
@@ -101,7 +101,7 @@ Wild, measured: libpng top level 66,162 B (106 files); Garibal 89,148 B; Commons
 **Total inputs: 419 files, about 11.8 MB** (6.7 + 5.1). Per-file limit 5 MiB holds (largest: `CMYK_closeup.jpg`, 2.08 MB). Far below the 100 MiB wild and 200 MiB non-RAW limits.
 
 ## 6. Manifest schema
-Two manifests: `tests/inputs/provenance.toml` (generated) and `tests/inputs/wild/provenance.toml` (wild). Text files stay plain git under the `.gitattributes` text resets: `tests/inputs/wild/NOTICE.md`, `tests/inputs/wild/licenses/<source>.txt`, and both `.toml` manifests (M5).
+One `provenance.toml` per format directory: `tests/inputs/valid/<format>/provenance.toml` for generated files and `tests/inputs/wild/<format>/provenance.toml` for wild files. Each stays under the 64 KiB plain-text cap (a single manifest for all 138 generated entries would be about 94 KiB, so the split is required). Text files stay plain git under the `.gitattributes` text resets: `tests/inputs/wild/NOTICE.md`, `tests/inputs/wild/licenses/<source>.txt`, and every `provenance.toml` (M5).
 
 ```toml
 [[file]]
@@ -172,12 +172,12 @@ Rules: `status = "accepted"` needs `sha256`, `source_url`, `author`, `licence_fi
 - **Valid and benign.** Wild files are valid, inert and benign: no exploit, no crash trigger, no malware, no content that contacts the network. Anything corrupt (PngSuite `x*`, libpng `crashers/`, image-gif `crashtest/` and `stall/`, image-png `x_*` and `truncated/`) or crash-class goes to the corpus (#58), never wild.
 - **Decode check.** Phase 2 decodes every wild file with the `decoded_by` decoder and requires a clean decode; failures move to the corpus or are rejected.
 - **Not read by the CVE gate.** `make cve` reads only `corpus/`. Wild files are never read by the CVE gate, and wild files do not carry `class = "generated"` or corpus reproducer markers.
-- **Distinguishable from reproducers.** `class = "wild"` in the manifest; generated files `class = "generated"`; corpus reproducers have their own `cve.toml` and never appear in either manifest. **`tools/manifest_check.py` (task #81)** checks the manifest against the tree. Scope: LFS media files only (images, profiles and other binaries under `tests/inputs/`). `README.md`, `NOTICE.md`, `licenses/*.txt`, `gen/*.py` and `*.toml` need no entry. Checks: every LFS media file has an entry with a matching `sha256`; no entry points at a missing file; `class = "wild"` only under `tests/inputs/wild/`; `class = "generated"` never under `wild/`; `modified = false` implies `sha256 == sha256_upstream`.
+- **Distinguishable from reproducers.** `class = "wild"` in the manifest; generated files `class = "generated"`; corpus reproducers have their own `cve.toml` and never appear in either manifest. **`tools/manifest_check.py` (task #81)** checks the manifest against the tree. Scope: LFS media files only (images, profiles and other binaries under `tests/inputs/`). `README.md`, `NOTICE.md`, `licenses/*.txt`, `gen/*.py` and `*.toml` need no entry. Checks: every LFS media file has an entry with a matching `sha256`; every file has exactly one entry in exactly one manifest; each manifest sits at `valid/<format>/provenance.toml` or `wild/<format>/provenance.toml`, and each entry's `name` lies under that format directory; no entry points at a missing file; `class = "wild"` only under `tests/inputs/wild/`; `class = "generated"` never under `wild/`; `modified = false` implies `sha256 == sha256_upstream`.
 - **Package exclusion.** Nothing under `tests/inputs/wild/` enters a published wheel, npm package or crate. Configuration when the packages exist: Rust crates `exclude = ["tests/inputs/**"]`; Python sdist and wheel excludes for `tests/inputs/**` in `pyproject.toml`; npm `files` allowlist in `package.json`, never a denylist.
 - **Proof (phase 2 gate).** `cargo package --list` shows no path under `tests/inputs/`; `uv build` and a wheel content listing show none; `npm pack --dry-run` shows none. Run in CI; it is not a source-grep guard. No packages exist yet, so the gate is required but not yet implemented.
 
 ## 9. Open questions and unresolved items
-Resolved by owner decisions: **Q1** (generator library, section 3), **Q3** (GIF acknowledgement), **Q5** (two manifests), **Q6** (Commons files accepted with privacy steps), **Q7** (per-item decisions, section 4).
+Resolved by owner decisions: **Q1** (generator library, section 3), **Q3** (GIF acknowledgement), **Q5** (two manifests; superseded by one `provenance.toml` per format directory, section 6), **Q6** (Commons files accepted with privacy steps), **Q7** (per-item decisions, section 4).
 Still open:
 1. **Q2, huge-but-valid dimensions.** Pillow stops at 65500 per side. JPEG and GIF store 16-bit sides; BMP and TIFF store 32-bit sides. Recommend 65500 for JPEG, GIF, BMP, TIFF and 65535 for PNG (stdlib). Confirm.
 2. **Q8, the huge-but-valid expectation.** The 16384x16384 grey PNG decompresses to 256 MiB, and 1 GiB as RGBA8 (about 913:1). Phase 2 must state the expected typed result per policy.
@@ -217,3 +217,38 @@ Unresolved items (evidence still to read at commit time):
 - NASA `https://www.nasa.gov/multimedia/guidelines/index.html`; NOAA `https://noaa.gov/office-education/outreach-communication/faq` (read 2026-12-05).
 - libwebp `https://github.com/webmproject/libwebp/blob/main/COPYING`; giflib, libtiff, ImageMagick, exiftool and Kodak sources as cited in section 4.
 - Repository: `CONTRIBUTING.md`, `corpus/README.md`, `tests/inputs/README.md`, `.gitattributes` (read 2026-12-05).
+
+## Result of the commit phase (wild set, #57, final)
+
+Committed: **286 wild files** (the plan said 281), 4,979,775 bytes in total (largest 2.08 MB). Together with the 138
+generated files, the inputs are 424 files and 7,206,174 bytes. Decode rejects: none. Every committed file decodes with
+Pillow 13.0.0 (ICC files also parse with LittleCMS). Every stripped file decodes to the same pixels as its upstream
+file, frame by frame. The licence test is the allow-list in CONTRIBUTING.md and `tools/manifest_rules.py`, which now
+includes two named grants (owner decision #80): `PngSuite Licence` and `ICC no-change grant`.
+
+| Family | Planned | Committed | Not committed, and why |
+|---|---|---|---|
+| PNG, PngSuite (`PngSuite-2017jul19.zip`, grant `PngSuite Licence`) | 153 (estimate) | 161 | The archive has 176 PNG files (116,911 bytes). Not committed: 14 `x*` files (corrupt; corpus, #58) and `exif2c08.png` (dropped, Q10). No decode failures. |
+| PNG, libpng `contrib/testpngs` top level | 106 | 104 | 2 rejected: `ch1n3p04.png`, `ch2n3p08.png` (Yuki Sekiguchi, 2025). No licence statement covers them, and the contrib notice says some contrib files have other owners. |
+| PNG, image-png `basic_f20.png` (APNG) | 1 | 1 | |
+| PNG, Commons `Garibal_16.png` | 1 | 1 | |
+| JPEG, Commons CMYK (2) | 2 | 2 | |
+| ICC, Compact-ICC (CC0) | 6 | 6 | |
+| ICC, libjpeg-turbo `test1.icc`, `test3.icc` (MIT) | 2 | 2 | |
+| ICC, `sRGB_v4_ICC_preference.icc` (`ICC no-change grant`) | 1 | 1 | Pillow's copy, unchanged. The color.org URLs tried returned 404, so the bytes are not checked against color.org. |
+| ICC, Pillow `sRGB_IEC61966-2-1_black_scaled.icc` (`ICC no-change grant`, E1*) | 1 | 1 | Pillow's copy, unchanged. Its grant is quoted in Pillow's `Tests/icc/LICENSE.txt`. |
+| ICC, color.org `sRGB2014.icc` (E1*) | 1 | 0 | The color.org pages read name no grant for this file. The profile-library terms are general and do not name it. An earlier "fetched" copy was an HTML error page, so it was never a profile. The hash recorded earlier is withdrawn. |
+| WebP, image-webp animated and palette (E2) | 7 | 7 | |
+| **Total** | **281** | **286** | 2 rejected, 1 not committed for licence reasons, 14 corrupt and 1 `exif` PngSuite file held back. Net: +8 PngSuite, -2 libpng, -1 sRGB2014. |
+
+Metadata (byte copy only; removed chunks recorded as `{chunk, bytes}`, no values stored):
+- libpng and `basic_f20.png`: 105 `tEXt` and 104 `iTXt` chunks removed. 105 files are modified (`modified = true`).
+- PngSuite: nothing removed. Text chunks in 7 `ct*` files and `tIME` in 3 `cm*` files are kept and listed in
+  `metadata_allowlist` with a reason. The dump showed only the suite's credit lines (Title, Author, Copyright,
+  Description, Software, Disclaimer) and three fixed test dates. The `Author` line carries the suite author's published
+  contact address, which is a credit line and is kept as published.
+- No JPEG APP1, APP13 or COM segments, no EXIF or XMP in the WebP files, and no personal data in the ICC profile text.
+
+Evidence levels: PngSuite E1 (explicit grant naming the images, author named); Commons, Compact-ICC and libjpeg-turbo
+E1; `sRGB_v4` and `black_scaled` E1* (grant read; bytes from Pillow's copy); libpng and image-webp E2 (licence from the
+repository; author from the commit that added each file).

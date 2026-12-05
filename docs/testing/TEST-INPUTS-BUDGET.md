@@ -29,16 +29,16 @@ The 128 MiB sizing existed only for camera RAW, which is out of M1 (#66), so it 
 
 ## The wild set
 
-`tests/inputs/wild/` holds 281 real-world files: 166 accepted on explicit grants, 1 accepted on a grant whose bytes were not fetched, and 114 pending a per-file check (research note, section 2b). PngSuite's 153 files stay provisional until the archive is read. They are Git LFS-tracked and count against the same account quota and the same guard caps as the generated set. Nothing under `tests/inputs/wild/` enters a published wheel, npm package or crate. Its `NOTICE.md` and licence texts are plain text.
+`tests/inputs/wild/` holds 286 real-world files, all accepted: 161 PngSuite, 104 libpng, 10 ICC profiles, 7 WebP, 2 Commons JPEG, and 2 PNG (image-png and Commons). Their sizes are measured, 4,979,775 bytes in total (research note, "Result of the commit phase"). They are Git LFS-tracked and count against the same account quota and the same guard caps as the generated set. Nothing under `tests/inputs/wild/` enters a published wheel, npm package or crate. Its `NOTICE.md` and licence texts are plain text.
 
 ## Pull plan per job
 
 `.github/workflows/ci.yml` has two jobs, and both check out with `lfs: true`, so each run downloads every LFS object. `fast-check` runs `make fast-check`, which does not run the CVE gate; `check` runs `make check`.
 
-Input sizes: generated set 6.7 MB (worst case) plus wild set 5.1 MB (4.7 MB measured, 0.4 MB estimated) = 11.8 MB, 419 files. Malicious set (#58, not built yet): 20 MB, an assumption until #58 closes. Full pull = 11.8 + 20 = 31.8 MB, planned as 32 MB per job (rounded up). The 0.4 MB of wild estimates and the 20 MB malicious figure are the inputs most likely to move.
+Input sizes, measured: generated set 2.23 MB (138 files) plus wild set 4.98 MB (286 files) = 7.21 MB, 424 files. The planning figure was 11.8 MB (6.7 MB generated worst case plus 5.1 MB wild); the measured total is lower, so the 32 MB pull plan below is a conservative ceiling. Malicious set (#58, not built yet): 20 MB, an assumption until #58 closes. Full pull = 7.2 + 20 = 27.2 MB, which the planned 32 MB still covers. The 20 MB malicious figure is the input most likely to move. The projection tables keep the 32 MB figure.
 
 - **A: both jobs pull everything.** 32 MB per job per run. No cache and no workflow logic.
-- **B (recommended): `fast-check` checks out with `lfs: false`; `check` restores `.git/lfs` from an Actions cache, then runs `git lfs pull`.** Cache key: `hashFiles('tests/inputs/provenance.toml', 'tests/inputs/wild/provenance.toml', 'corpus/**/cve.toml')`, once the manifests exist. fast-check pulls 0 MB. check pulls 32 MB on a cache miss and 0 MB on a hit, because `git lfs pull` reads the local objects.
+- **B (recommended): `fast-check` checks out with `lfs: false`; `check` restores `.git/lfs` from an Actions cache, then runs `git lfs pull`.** Cache key: `hashFiles('tests/inputs/valid/*/provenance.toml', 'tests/inputs/wild/*/provenance.toml', 'corpus/**/cve.toml')`, once the manifests exist (one `provenance.toml` per format directory). fast-check pulls 0 MB. check pulls 32 MB on a cache miss and 0 MB on a hit, because `git lfs pull` reads the local objects.
 
 ```mermaid
 flowchart LR
@@ -82,7 +82,7 @@ Re-plan when LFS bandwidth in the billing cycle passes 7 GiB (70 %), or stored L
 
 ## Refresh when
 
-#57 phase 2 and the wild per-file check (114 pending files, and PngSuite once read) replace the estimates with measured `bytes` in the two provenance manifests. #58 close replaces the 20 MB assumption with the measured malicious set. Then recompute the 32 MB pull, the cap headroom and the tables.
+#57 is committed: the wild set's sizes are measured (286 files, one `provenance.toml` per format directory), and the estimates above are replaced by those measurements. #58 close replaces the 20 MB assumption with the measured malicious set. Then recompute the 32 MB pull, the cap headroom and the tables.
 
 ## See also
 
