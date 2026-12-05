@@ -7,3 +7,4 @@ One page per decision: `ADR-NNNN-<slug>.md`, `Status: Proposed | Accepted | Supe
 | [ADR-0001](ADR-0001-guest-abi.md) | Guest ABI: two `u64` imports, one shared verifier module, identification by a capability-free guest | Accepted |
 | [ADR-0002](ADR-0002-image-ir.md) | Image IR v1: closed frame set, fitted 8-bit RGB(A), WebP and PNG output, memory-safe Rust encoders | Accepted |
 | [ADR-0003](ADR-0003-resource-model.md) | Resource model, size caps, per-VM fuel and the time backstop | Accepted |
+| [ADR-0004](ADR-0004-ir-proofs.md) | IR v1 proofs: `SafeIR` spec, theorems T1–T5, trusted base, `make proofs` gate, fallback conditions | Accepted |
