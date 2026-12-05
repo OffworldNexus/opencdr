@@ -38,25 +38,33 @@ If the decoder VM is fully compromised, the only thing it can do to the rest of 
 
 ## 4. The IR (principles; the frame set is open design)
 
-Closed versioned grammar; fixed-width fields; bounded counts declared before payloads; payload lengths derived from declared geometry; no strings in the pixel path; no offsets, handles or references; canonical encoding; band/page/block granularity so receivers keep bounded state; one verifier used identically by every host and by the encoder's own input check. The rules and the change process are in skill `ir-contract`.
+Closed versioned grammar; fixed-width fields; bounded counts declared before payloads; payload lengths derived from declared geometry; no strings in the pixel path; no offsets, handles or references; canonical encoding; band/page/block granularity so receivers keep bounded state; one verifier used identically by every host and by the encoder's own input check. *Architect proposal, pending ADR (reading of the owner's "same pipelines" answer, [#2](https://github.com/OffworldNexus/opencdr/issues/2)):* nested streams (a PDF's embedded images and fonts) each get their own decoder → verifier → encoder run, so no nested bytes reach an encoder directly. The frame set must fit this grammar without relaxing it. The rules and the change process are in skill `ir-contract`.
 
 ## 5. Resources
 
 Each format has a resource model (decoder memory, encoder memory, host buffer, IR bytes, fuel) as formulas of the input's declared features, tagged `band`, `page` or `frame` with the reason. The reference page `docs/reference/resources.md` is generated from the models; a measurement test (real VMs, size ladder, hostile headers) keeps `measured <= model <= 1.25 × measured`. `Limits` carries finite defaults derived from a documented reference workload. Skill `resource-budgets`.
 
+**Images are decoded at the target size** (owner decision, [#3](https://github.com/OffworldNexus/opencdr/issues/3)). The decoder scales while it decodes, so no output needs a full-size decode followed by a resize, except the whole-frame exceptions: progressive JPEG (the coefficient plane is kept at any scale), interlaced PNG, animation, WebP (`image-webp` decodes whole frames and has no scaling in the surveyed crate; `docs/research/image-codecs.md` §4) and any non-streaming crate.
+
+*Architect proposal, pending ADR:* for streaming codecs, memory scales with the target plus one input row width. Whole-frame exceptions cost O(input pixels), so `Limits` needs a max input width and a max input pixel count. Resampling is integer-only and deterministic, so output is byte-identical on every host. The verifier checks only the declared (already fitted) dimensions against `Policy` and `Limits`, never anything derived from the input. Fit versus reject is a Policy choice: `oversize` defaults to `reject` (`docs/policy.md`).
+
 ## 6. Metadata, orientation and colour
 
 Default: nothing survives. EXIF orientation is always applied to the pixels. Opt-in metadata is parsed by a single allow-listing parser (camera, lens, exposure, capture time, GPS, …), typed and range-checked, and either written into the output (`keep`) or returned beside it (`external`). Colour handling is **open** (`docs/VISION.md` §7 Q7).
 
+**Metadata text** ([#3](https://github.com/OffworldNexus/opencdr/issues/3)). Any metadata text OpenCDR outputs, in the file or as typed data, is valid NFC-normalised UTF-8 with no control, bidi, invisible/format, private-use, unassigned or noncharacter code points. The shared verifier enforces it identically on every host. Keys are never input strings: only allow-listed typed fields are emitted. The guarantee covers metadata only. Other input-derived text the IR may carry (`ToUnicode` maps, flattened form values, page text) must be verifier-checked, bounded code-point frames under the same code-point rules; the IR ADR decides their shape. The verifier spec pins the Unicode version, and string fields have declared length caps.
+
+**Confusables** ([#61](https://github.com/OffworldNexus/opencdr/issues/61)). Mixed-script and confusable text passes through unchanged, by owner decision: no UTS #39 check and no script allow-list. The guarantee protects the machine and its decoders, not a person reading a name. It makes no claim about display spoofing, nor about HTML, SQL, shell or path injection downstream; callers must escape their own output.
+
 ## 7. Formats
 
-- **Images (M1):** decoders emit row/band IR; the encoder writes the chosen output encoding. Format scope and output encodings are **open** (Q4, Q5).
-- **PDF (M2):** no rasterization. The decoder executes page content into a safe vector/text/image subset (same IR family as images for embedded pictures); the encoder writes a new PDF. Fonts and interactivity are **open** (Q8, Q9).
-- **Audio, video, containers (M3):** sample/frame IR with allow-listed container metadata; scope settled at the M2 gate.
+- **Images (M1):** decoders emit row/band IR at the target size (§5); the encoder writes the output encoding. The M1 scope is PNG, JPEG, GIF, WebP, BMP and baseline TIFF, with WebP the default output encoding ([#2](https://github.com/OffworldNexus/opencdr/issues/2), `docs/VISION.md` §7 Q4, Q5). Still open: lossy or lossless WebP as the default (`docs/research/image-codecs.md` §7), the selectable target set (ADR #22), and animation (Q6).
+- **PDF (M2):** no rasterization. The decoder executes page content into a safe vector/text/image subset; the encoder writes a new PDF. Fonts are generated from verified outlines with a `ToUnicode` map, never the input's font bytes, and are a media class of their own (Q8). Form fields are flattened and everything else interactive is dropped (Q9). Nested streams each run their own decoder → verifier → encoder pass (§4; architect proposal, pending ADR).
+- **Audio, video, containers (M3):** sample/frame IR with allow-listed container metadata; camera RAW input (epic [#36](https://github.com/OffworldNexus/opencdr/issues/36)) is out of M1 and in M3; scope for other containers settled at the M2 gate.
 
 ## 8. Hosts
 
-Three hosts (Rust, Python, Node) expose the same `disarm(input, policy)`, the same typed results and the same budgets, and produce byte-identical output. Guest ABI, verifier placement and the Node CPU budget are **open** (Q1–Q3). The host never links a codec.
+Three hosts (Rust, Python, Node) expose the same `disarm(input, policy)`, the same typed results and the same budgets, and produce byte-identical output. Guest ABI, verifier placement and the Node CPU budget are **open** (Q1–Q3). The host never links a codec. Each package (wheel, npm package, crate, CLI) ships a generated THIRD-PARTY notices file. No GPL, LGPL, AGPL or CDDL code is shipped or linked, even statically; MPL-2.0 is used only unmodified and flagged.
 
 ## 9. Testing and proof
 
