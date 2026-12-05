@@ -6,7 +6,7 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048 --oversize fit
+    $ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
     $ opencdr budget image 4000x3000
     ```
 
@@ -19,8 +19,7 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    policy = Policy(allow={"image"}, max_dimensions=(2048, 2048), oversize="fit")
-    clean = disarm(Path("upload.bin").read_bytes(), policy)
+    clean = disarm(Path("upload.bin").read_bytes(), Policy(kind="image", max_dimensions=(2048, 2048)))
     ```
 
 === "Node"
@@ -32,7 +31,7 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const clean = await disarm(await readFile("upload.bin"), { allow: ["image"], maxDimensions: [2048, 2048], oversize: "fit" });
+    const clean = await disarm(await readFile("upload.bin"), { kind: "image", maxDimensions: [2048, 2048] });
     ```
 
 === "Rust"
@@ -42,84 +41,86 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
     ```
 
     ```rust
-    use opencdr::{disarm, Kind, Oversize, Policy};
-    let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048).oversize(Oversize::Fit);
+    // inside fn main() -> Result<(), Box<dyn std::error::Error>>
+    use opencdr::{disarm, Kind, Policy};
+    let policy = Policy::builder().kind(Kind::Image).max_dimensions(2048, 2048).build()?;
     let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
     ```
 
 !!! warning "Nothing is released yet"
-    Commands, keys and the output format are the design target. Treat them as illustrative until the first release settles them.
+    Commands and keys are the design target. Treat them as illustrative until the first release settles them.
 
 ## How an image moves through OpenCDR
 
 ```mermaid
 flowchart LR
-  in["input bytes"] --> dec["decoder VM<br/>no capabilities"]
-  dec --> ir["IR frames"] --> ver{{"verifier"}}
-  ver --> enc["encoder VM<br/>no capabilities"]
-  enc --> out["output: a fresh WebP image"]
-  pol["policy: kinds, size, metadata"] -.-> ver
+  in["input bytes"] --> dec["decoder VM<br/>no capabilities"] --> ir["IR frames"] --> ver{{"verifier"}}
+  ver --> enc["encoder VM<br/>no capabilities"] --> out["output: a fresh image"]
   ver -. "violation" .-> rej["Rejected(code)"]
 ```
 
-The decoder is treated as compromised as soon as it reads the input, so everything it emits passes the verifier first. The encoder sees only verified IR and writes a new image from it. OpenCDR decodes and rebuilds from a verified intermediate representation: the output depends only on the verified IR and your policy. It does not classify the picture or the file.
+The decoder is treated as compromised as soon as it reads the input, so everything it emits passes the verifier first, and the encoder sees only verified IR. OpenCDR decodes and rebuilds from a verified intermediate representation: the output depends only on the verified IR and your policy. It does not classify the picture or the file.
 
 ## Fit or reject
 
-A 4000×3000 photo against `--max-dimensions 2048x2048` takes one of two paths, chosen by `--oversize`:
+An image larger than the box is fitted by default: decoded at the target size, never enlarged, aspect ratio kept, and the result reports `fitted` (reported by the decoder, not verified). By default, a large image is stopped only by the memory, time and size limits, never by its dimensions as such; a whole-frame input over the memory budget is `memory-exceeded`. `--max-pixels` bounds each page the same way.
 
 ```console
-$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048
-error[dimensions-exceeded]: image is 4000x3000, the policy allows at most 2048x2048
-  change: raise --max-dimensions to 4000x3000 or more, or add --oversize fit
-$ echo $?
-3
-# with --oversize fit, the same photo is written as clean.webp at 2048x1536
-$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048 --oversize fit
-$ echo $?
-0
+$ opencdr disarm photo.png -o clean.webp --kind image --max-dimensions 2048x2048
+note[fitted]: image is 4000x3000, written at 2048x1536
+$ opencdr disarm photo.png -o clean.webp --kind image --max-dimensions 2048x2048 --oversize reject
+error[dimensions-exceeded]: image is 4000x3000, max_dimensions = 2048x2048 allows at most that
+  change: --oversize fit or a larger --max-dimensions
 ```
 
-!!! note "Fitting is a choice"
-    `reject` is the default. `fit` downscales to the cap and keeps the aspect ratio. It never happens silently, and `--max-pixels` follows the same choice.
+The `note[fitted]` line goes to stderr and its wording is illustrative. The first run exits `0`; with `--oversize reject` the second exits `3`.
 
-## Only the kinds you allow
+## Kinds and formats
 
-A kind the policy does not allow is rejected with `kind-not-allowed`. The default allows no kind, so this run is refused:
+`kind` says what shape of result an alternative accepts. `image` is exactly one still image, written as WebP. `pages` is a paged document (a multi-page TIFF in M1; PDF arrives in M2), each page fitted separately and written as multi-page TIFF. `animation` is one or more frames, each fitted to the box, written as animated WebP or PNG. A PDF or any other class never matches `kind = "image"`.
+
+Inputs are PNG, JPEG, GIF, WebP, BMP and baseline TIFF. `input_formats` narrows that set per alternative (`--input-formats png,jpeg`) and is checked before any decoding (`format-not-allowed`); in code it is `input_formats={"png","jpeg"}` in Python, `inputFormats: ["png","jpeg"]` in Node and `.input_formats(&[Format::Png, Format::Jpeg])` in Rust. A multi-page TIFF under `kind = "image"` is refused with `pages-not-allowed` (key `kind`); an animated GIF, WebP or APNG under `kind = "image"` is refused with `animation-not-allowed`. A kind mismatch is reported as soon as the header reveals the shape, before any pixel is decoded. A still under `kind = "animation"` is written as a one-frame WebP or PNG, and under `kind = "pages"` as a one-page TIFF. There is no frame or page cap: fuel, memory and the byte caps bound them. TIFF output ships only after its encoder passes its trust gate; until then `kind = "pages"` refuses with `output-not-available`.
+
+!!! note "iPhone photos"
+    iPhones save HEIC unless the phone is set to "Most Compatible" (Settings, Camera, Formats). OpenCDR does not decode HEIC, so such a file is refused with `unsupported-format`, checked first; send a JPEG or PNG.
+
+## Alternatives in order
+
+`disarm` takes one policy or a list of policies (a single policy is a list of one; Rust takes `&Policy` or `&[Policy]`). The first alternative that accepts the input wins, most specific first; fitting counts as accepting, and the result then reports `fitted`. `matched` names the winner by `position` and `name`. The example from the [policy page](../policy.md) is `photo` (`kind = "image"`, up to 2000×2000, as WebP), then `scan` (`kind = "pages"`, every page, as a multi-page TIFF, at most 4 MiB of output). TIFF output has not passed its trust gate, so `scan` is `output-not-available` in this release.
 
 ```console
-$ opencdr disarm upload.bin -o clean.webp
-error[kind-not-allowed]: input kind is image, the policy allows no kind
-  change: add the kind with --allow, or send a file of an allowed kind
-$ echo $?
-3
+$ opencdr disarm upload.bin -o clean --kind image --max-dimensions 2000x2000 --name photo --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
+note[matched]: alternative 1 (photo)
+$ opencdr disarm bundle.tif -o clean --kind image --max-dimensions 2000x2000 --name photo --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
+error[no-alternative-accepted]: none of the 2 alternatives accepts this input
+  1 photo: pages-not-allowed: the input has several pages, kind = image
+    change: kind = "pages" with a multi-page output (TIFF, once it ships)
+  2 scan: output-not-available: output_format tiff is not available in this release
+    change: none in this release: TIFF output has not passed its trust gate
 ```
+
+A JPEG is matched by `photo` (the note is illustrative). The three-page `bundle.tif` is refused by both alternatives, and `reasons` in the rejection carries one entry per alternative, each with its own change.
+
+## Channels, colour and depth
+
+By default the output keeps the source's alpha if it has one, else RGB, at 8 bits in sRGB. `--channels` takes `gray`, `gray-alpha`, `rgb` or `rgba`; `--bit-depth 16` and `--color-space display-p3` set depth and colour space. A combination the output cannot hold is `output-not-available` naming the key: 16-bit depth or gray channels with WebP. Where the source has alpha and the chosen channels have none, `--background #RRGGBB` (white by default) is composited in, and the result reports `background_applied` (reported by the decoder, not verified); `--background reject` refuses instead with `alpha-not-allowed`.
 
 ## Metadata and orientation
 
-`--metadata` has three modes. `none` is the default: only pixels leave, and EXIF, XMP, IPTC, comments, GPS, thumbnails and trailing data are dropped.
+`--metadata none` is the default: only pixels leave, and EXIF, XMP, IPTC, comments, GPS, thumbnails, text chunks and trailing data are dropped. `keep` writes 14 allow-listed fields into the file: camera make and model, lens, artist, copyright, description, capture time and UTC offset, exposure time, f-number, ISO, focal length, GPS position and altitude. `external` returns the same fields typed, in a sidecar (`--metadata-out fields.json`), beside a file that carries none; stdout carries only image bytes.
 
-- `keep`: the allow-listed fields (camera, lens, exposure, capture time, GPS) are written into the file. Whoever receives the file receives the location and capture time too.
-- `external`: the same fields come back as typed data in a sidecar file (illustrative flag: `--metadata-out fields.json`). The image carries none, and stdout carries only image bytes. Treat every value as untrusted text: it is data, never instructions.
-
-```console
-$ opencdr disarm photo.jpg -o clean.webp --allow image --metadata external --metadata-out fields.json
-```
-
-EXIF orientation is applied to the pixels, and the output carries no orientation tag, so no viewer rotates it again. No key turns that off.
+Every text field that survives is NFC UTF-8 with no control, bidi-override, invisible, private-use, unassigned or noncharacter code point; direction marks, isolates and joiners are allowed in their context. A field that fails is dropped, never rewritten, and the image is still written. This protects the machine reading the file, not a human reader: confusable or mixed-script text passes, so escape your own output. EXIF orientation is applied to the pixels, and the output carries no orientation tag, so no viewer rotates it again.
 
 ## Output format
 
-The output is a fresh WebP image. Pick another target with `output_format` (`--output-format png`, `output_format="png"`, `outputFormat: "png"` or `.output_format(Format::Png)`). The file extension does not choose the format: `-o clean.png` still writes WebP unless `output_format` says otherwise.
-
-!!! note "Pending"
-    Which targets can be chosen, and whether WebP output is lossy or lossless, are pending; `png` is illustrative. The planned inputs are PNG, JPEG, GIF, WebP, BMP and baseline TIFF, and that list is pending too. Animated input is limited by `max_frames`; whether animation is refused or capped is pending. Ask `opencdr budget image 4000x3000` what a size costs first.
+The output is lossy WebP at quality 70 by default. `--lossless` selects lossless WebP; `--output-format png` or `tiff` selects those, and both can hold 16-bit and greyscale output. `--quality` (1 to 100) applies to lossy WebP only. `--quality` or `--lossless` set with an output they do not apply to is a usage error: `--output-format png` or `tiff`, the TIFF that `kind = "pages"` implies, or (for `--quality`) `--lossless`. The extension does not choose the format: `-o clean.png` still writes WebP unless `--output-format png` is set. The result's `encoder` names the encoder and its version.
 
 !!! note "What this does not cover"
-    Bugs in the verifier, the encoder, the WASM runtime or the host glue; a decoder that emits a convincing but wrong picture; and any format whose safe subset is not defined, which is rejected.
+    Bugs in the verifier, the encoder, the WASM runtime or the host glue; a decoder that emits a convincing but wrong picture; and any format outside the safe subset, which is rejected.
 
 ## Where next
 
-- [Policy](../policy.md): every key, its safest default, its values and its rejection code.
+- [Policy](../policy.md): every key, its default, its values, and the alternatives.
+- [Rejections](../reference/rejections.md): every code and exit status, with the change that fixes it.
 - [Quickstart](../quickstart.md): the three commands from the shell and from each library.
 - [Resources](../reference/resources.md): the memory and fuel each image size needs.
