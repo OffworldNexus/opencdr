@@ -31,7 +31,7 @@ Unknown tags, versions, layouts, fields, trailing frames and unmet counts are re
 
 **4. Animation** (OD-7): opt-in (`animation = "keep"`), else `animation-not-allowed`. Frames are full canvases composed by the decoder at the fitted size; animated decoders count frames in a pre-scan so `frame_count` is declared first. No `max_frames`: `frame_count × width × height <= max_pixels` is a verifier rule; IR bytes, output bytes and fuel bound the rest. How `fit` shares `max_pixels` among frames is pending Q3 (default: frames shrink to fit the total). A multi-page TIFF decodes its first page only, documented (pending Q5, default).
 
-**5. Metadata** (OD-9): `Meta` frames only when opted in; 14 typed fields from a closed table (camera, lens, author, capture time and offset, exposure, ISO, focal length, GPS position and altitude); keys are ids, numbers stay numeric, rationals are reduced, fields ascend and appear once. Text is shortest-form UTF-8 from a pinned set of generated literal ranges (assigned, `NFC_Quick_Check = Yes`, no `Cc`, `Cf`, `Cs`, `Co`, `Cn`, `Zl`, `Zp`, noncharacters or default-ignorables), NFC by canonical ordering, plus a context set: LRM/RLM/ALM (placement pending Q4, default: anywhere); LRI/RLI/FSI closed by PDI in the same string, depth `<= 4`; ZWJ after a virama; ZWNJ after a virama or between joining contexts (RFC 5892 A.1); variation selectors only after a base listed in the pinned variation-sequence files. Embeddings and overrides are refused; confusables pass (#61); length is declared first. Honest decoders apply the same predicate and drop a failing field rather than repair it. The same verified frames feed the file (`keep`) and the typed return (`external`).
+**5. Metadata** (OD-9): `Meta` frames only when opted in; 14 typed fields from a closed table (camera, lens, author, capture time and offset, exposure, ISO, focal length, GPS position and altitude); keys are ids, numbers stay numeric, rationals are reduced, fields ascend and appear once. Text is shortest-form UTF-8 from a pinned set of generated literal ranges (assigned, `NFC_Quick_Check = Yes`, no `Cc`, `Cf`, `Cs`, `Co`, `Cn`, `Zl`, `Zp`, noncharacters or default-ignorables), NFC by canonical ordering, plus a context set: LRM/RLM/ALM (placement pending Q4, default: anywhere); LRI/RLI/FSI closed by PDI in the same string, depth `<= 4`; ZWJ after a virama; ZWNJ after a virama or between joining contexts (RFC 5892 A.1); variation selectors only after a base listed in the pinned variation-sequence files (narrowed by the proposed amendment in decision 8). Embeddings and overrides are refused; confusables pass (#61); length is declared first. Honest decoders apply the same predicate and drop a failing field rather than repair it. The same verified frames feed the file (`keep`) and the typed return (`external`).
 
 **6. Output encodings** (OD-5, OD-12): `output_format = "webp"` (default; lossy, `quality = 70`) or `"png"`; `lossless = true` selects lossless WebP. Same key and flag on every host. JPEG, GIF, BMP and TIFF output are later additions.
 
@@ -55,16 +55,18 @@ Unknown tags, versions, layouts, fields, trailing frames and unmet counts are re
 
 **8. Proof hook for #86.** The verifier accepts exactly `ir_version = 1`. Any change to a frame, field, constant (`BAND_BYTES = 262_144`, `CONTROL_WINDOW = 4096`), table (`ColorSpace`, `MetaField`, predicate ranges) or the pinned Unicode version is a new IR version and an ADR. The acceptance predicate is named **`SafeIR_v1(params, stream)`**: grammar ∧ bounds ∧ derived lengths ∧ canonical encoding ∧ typed metadata ∧ text predicate. A stream is **accepted** when, with the state threaded from 64 zero bytes, every `opencdr_verify_step` returns `0` and `opencdr_verify_end` returns `0` (ADR-0001 decision 6).
 
-| Property | Statement (sketch) | Proof, kernel cases or test |
+| Property | Statement (sketch) | Proof, kernel cases or test ([ADR-0004](ADR-0004-ir-proofs.md) decision 3) |
 |---|---|---|
-| P1 totality | every `verify_step` and `verify_end` call terminates without a trap on any window contents, with work `O(min(len, 4096))` | decided at #86 |
-| P2 soundness | accepted stream ⇒ `SafeIR_v1(params, stream)` | decided at #86 |
-| P3 completeness | `SafeIR_v1(params, stream)` ⇒ accepted (a verifier that accepts nothing fails this) | decided at #86 |
-| P4 canonicity | accepted ⇒ re-serialising the parsed stream gives the same bytes | decided at #86 |
-| P5 text | every accepted text satisfies decision 5 | decided at #86 |
-| P6 bounded state | the step function's state is the fixed 64-byte record | decided at #86 |
+| P1 totality | every `verify_step` and `verify_end` call terminates without a trap on any window contents, with work `O(min(len, 4096))` | termination by Lean totality; work: T3, the verifier-subset audit plus measured worst-case fuel; no trap: runtime rules, hostile `u32` cases, bignum-trapping differential |
+| P2 soundness | accepted stream ⇒ `SafeIR_v1(params, stream)` | T1 `Sound`: proof planned at #87, plus the Rust reference differential |
+| P3 completeness | `SafeIR_v1(params, stream)` ⇒ accepted (a verifier that accepts nothing fails this) | T2 `Complete`: proof planned at #87, plus kernel cases |
+| P4 canonicity | accepted ⇒ re-serialising the parsed stream gives the same bytes | part of `SafeIR` by definition; T4 `canonical`, stated, proof open |
+| P5 text | every accepted text satisfies decision 5 | corollary of T1; T5 `text_bidi_contained` proved; exhaustive table tests |
+| P6 bounded state | the step function's state is the fixed 64-byte record | by type (`State` = 8 × `u64`) |
 
-Guardrail: no vacuous theorem. Every soundness statement is paired with P3 or with kernel-evaluated positive cases, and `SafeIR_v1` is reviewed by someone other than the verifier's author.
+Guardrail: no vacuous theorem. Every soundness statement is paired with P3 or with kernel-evaluated positive cases, and `SafeIR_v1` is reviewed by someone other than the verifier's author. The spec, statements and cases are in `proofs/`; the theorems quantify over pages and layouts (channels × depth) as slots of the ADR amendment for #125/#128 (pending). `BAND_BYTES` becomes `524_288` (2¹⁹) with little-endian 16-bit samples in that amendment (ADR-0004 decision 8).
+
+**Amendment to decision 5 (proposed by ADR-0004 decision 9; governs once accepted).** Variation selectors are only U+FE0E and U+FE0F, directly after a base listed in the pinned `emoji-variation-sequences.txt`. Every other selector, the IVS range and the Mongolian FVS are refused. Every `Cc`, `Cf`, `Zl`, `Zp` and `Default_Ignorable_Code_Point` of the pinned UCD outside the context set is refused by the spec itself, whatever the generated tables say. The other context rules stand.
 
 **9. Reserved, not implemented** (OD-13; design §4.8): nested content as a separate bounded child pipeline named by position in the parent, never inlined bytes or offsets; font outline frames (fixed width, counts first); a `ToUnicode` map as per-glyph, position-ordered `u32` scalars under the same code-point rules. Each is a future ADR.
 
