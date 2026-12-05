@@ -1,6 +1,7 @@
 # Pure-Rust image codec survey (PNG, JPEG, GIF, WebP, BMP, baseline TIFF)
 - Node: #16 - Author: researcher - Date: 2026-12-05
 - Issue #60 (verification gaps): libwebp CVE status (6.1), the WebP memory model and `set_memory_limit` (4.1, 4.2), a wasm runtime run (5.1), and a rate-distortion sweep on real photos (7.5).
+- Superseded in part by: [2026-12-05-c-codecs-wasm](2026-12-05-c-codecs-wasm.md) (C codecs in WASM; the 'owner decision: C code' rows no longer apply).
 
 ## TL;DR
 - **Recommended (available, permissive, pure Rust):** PNG `png` 0.18.1; JPEG decode `jpeg-decoder` 0.3.2 (the only surveyed pure-Rust decoder with DCT scaling); GIF `gif` 0.14.2; BMP decode `tinybmp` 0.7.0 with an in-house writer; TIFF `tiff` 0.11.3 (baseline 1, 2, 32773); WebP decode `image-webp` 0.2.5 and its lossless encode (the lossy encoder choice is open, 7.4 and 7.5). JPEG encode `jpeg-encoder` 0.7.1 is an **owner decision** (IJG terms).
