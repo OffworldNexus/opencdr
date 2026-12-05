@@ -1,0 +1,43 @@
+# OpenCDR Rust workspace.
+#
+# `members` is empty on purpose: Cargo rejects a `crates/*` glob that matches nothing, so the
+# first epic that creates a crate also changes this line to `members = ["crates/*"]`
+# (`docs/knowledge/LESSONS.md`). Until then every Rust gate in the Makefile is a no-op that says so.
+[workspace]
+resolver = "3"
+members = []
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+repository = "https://github.com/OffworldNexus/opencdr"
+publish = false
+
+# Crates opt in with `[lints] workspace = true`. Guest, IR, policy and metadata crates also carry
+# `#![forbid(unsafe_code)]` in their source: `deny` here lets a reviewed ADR carve out a host crate,
+# `forbid` there makes the parsers of hostile bytes unable to.
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "warn"
+arithmetic_side_effects = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+
+# Hostile-input defaults: an arithmetic overflow is a trap (contained), never silent wraparound, and
+# a panic aborts the VM instead of unwinding through guest state. Neither is an error-handling
+# strategy: the typed rejection path must be reachable first (skill `security-invariants`).
+[profile.release]
+lto = "thin"
+codegen-units = 1
+overflow-checks = true
+panic = "abort"

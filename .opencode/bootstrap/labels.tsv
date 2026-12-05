@@ -1,0 +1,34 @@
+# name	color	description
+status:triage	fbca04	Proposed, not yet accepted by the planner
+status:ready	0e8a16	Actionable: no open blocker
+status:active	1d76db	A branch and worktree exist
+status:review	5319e7	PR ready for the owner
+status:blocked	b60205	Waiting on a named blocker
+kind:milestone	3f2d8a	Milestone charter
+kind:epic	0052cc	One branch, one worktree, one PR
+kind:task	c5def5	One vertical slice, one commit
+kind:bug	d73a4a	Something shipped is broken (a CVE-corpus failure is top priority)
+kind:human	ff7619	A question, decision or review for the owner
+owner:implementer	bfdadc	Done by implementer
+owner:writer	bfdadc	Done by writer
+owner:researcher	bfdadc	Done by researcher
+owner:cve-lab	bfdadc	Done by cve-lab (corpus entries)
+owner:architect	e99695	Done by architect (expensive tier)
+owner:human	000000	Only the owner can do it
+human:decision	ff7619	Owner decision needed
+human:input	ff7619	Owner input needed
+human:review	ff7619	Owner review needed
+area:ir	ededed	Intermediate representation and verifier
+area:policy	ededed	Policy, limits and resource models
+area:image	ededed	Image pipeline
+area:pdf	ededed	PDF pipeline
+area:audio	ededed	Audio pipeline
+area:video	ededed	Video pipeline
+area:host-rust	ededed	Rust host and CLI
+area:host-python	ededed	Python host
+area:host-node	ededed	Node host
+area:cve	ededed	CVE corpus and fuzzing
+area:budgets	ededed	Resource models and measurements
+area:packaging	ededed	PyPI, npm, crates.io, releases
+area:docs	ededed	Documentation site
+area:harness	ededed	The autonomous harness itself

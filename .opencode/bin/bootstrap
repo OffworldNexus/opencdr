@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# First-session setup of the GitHub tracker for OpenCDR. Idempotent: run it as often as you like.
+#
+# Creates (only what is missing): the label set, the three milestones, the milestone charters
+# (`kind:milestone`), the "Validate TESTING_PLAN.md" owner-review issue and the batched foundational
+# design questions (`docs/VISION.md` §7) as one `kind:human` decision issue. Data lives in
+# `.opencode/bootstrap/`. The conductor runs it at Boot step 2 when the repository has no milestones.
+#
+#   .opencode/bin/bootstrap             # do it
+#   .opencode/bin/bootstrap --dry-run   # print what it would do, touch nothing
+#
+# Exit codes: 0 done, 2 usage error, 3 the GitHub repository or `origin` does not exist yet (owner action).
+set -euo pipefail
+
+repo="OffworldNexus/opencdr"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+data="$root/.opencode/bootstrap"
+dry=0
+case "${1:-}" in
+  "") ;;
+  --dry-run) dry=1 ;;
+  *) echo "usage: .opencode/bin/bootstrap [--dry-run]" >&2; exit 2 ;;
+esac
+
+say() { printf 'bootstrap: %s\n' "$*" >&2; }
+act() { if ((dry)); then printf '  + %s\n' "$*" >&2; else "$@"; fi; }
+
+if ((dry)); then
+  say "dry run: nothing below is executed"
+else
+  if ! gh repo view "$repo" --json name >/dev/null 2>&1 || ! git -C "$root" remote get-url origin >/dev/null 2>&1; then
+    cat >&2 <<EOF
+bootstrap: the GitHub repository $repo (or the 'origin' remote) does not exist yet.
+Owner action, once (choose --private or --public):
+  gh repo create $repo --private --source "$root" --remote origin --push
+Then run this script again.
+EOF
+    exit 3
+  fi
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# --- labels -------------------------------------------------------------------------------------
+say "labels"
+while IFS=$'\t' read -r name color desc; do
+  [[ -z "$name" || "$name" == \#* ]] && continue
+  act gh label create "$name" --repo "$repo" --color "$color" --description "$desc" --force
+done <"$data/labels.tsv"
+
+# --- milestones ---------------------------------------------------------------------------------
+say "milestones"
+have_milestones=""
+((dry)) || have_milestones="$(gh api "repos/$repo/milestones?state=all&per_page=100" --jq '.[].title')"
+while IFS=$'\t' read -r title desc; do
+  [[ -z "$title" || "$title" == \#* ]] && continue
+  if grep -Fxq -- "$title" <<<"$have_milestones"; then
+    say "milestone exists: $title"
+    continue
+  fi
+  act gh api -X POST "repos/$repo/milestones" -f "title=$title" -f "description=$desc" --silent
+done <"$data/milestones.tsv"
+
+# --- issues -------------------------------------------------------------------------------------
+have_issues=""
+((dry)) || have_issues="$(gh issue list --repo "$repo" --state all --limit 500 --json number,title --jq '.[] | "\(.number)\t\(.title)"')"
+
+# ensure_issue <title> <labels> <milestone|""> <body-file> [assignee]  -> prints the issue number
+ensure_issue() {
+  local title="$1" labels="$2" milestone="$3" body="$4" assignee="${5:-}" found url
+  found="$(awk -F'\t' -v t="$title" '$2 == t { print $1; exit }' <<<"$have_issues")"
+  if [[ -n "$found" ]]; then
+    say "issue exists: #$found $title"
+    echo "#$found"
+    return
+  fi
+  local args=(--repo "$repo" --title "$title" --label "$labels" --body-file "$body")
+  [[ -n "$milestone" ]] && args+=(--milestone "$milestone")
+  [[ -n "$assignee" ]] && args+=(--assignee "$assignee")
+  if ((dry)); then
+    printf '  + gh issue create %q [%s] milestone=%s\n' "$title" "$labels" "${milestone:-none}" >&2
+    echo "#<n>"
+    return
+  fi
+  url="$(gh issue create "${args[@]}")"
+  say "created $url"
+  echo "#${url##*/}"
+}
+
+say "owner issues"
+plan_body="$data/human-testing-plan.md"
+questions_body="$work/design-questions.md"
+{
+  echo "Ten foundational design questions, each with options and a recommendation. Answer in one sitting by commenting \`1: A\`, \`2: B\`, … or by overriding a recommendation in words. Work that does not depend on a question keeps going; the planner links each waiting issue as blocked by this one."
+  echo
+  awk '/^## 7\./ { f = 1; next } /^## 8\./ { f = 0 } f' "$root/docs/VISION.md"
+} >"$questions_body"
+
+plan_issue="$(ensure_issue "Validate TESTING_PLAN.md (initial plan)" "kind:human,owner:human,human:review" "" "$plan_body" "@me")"
+questions_issue="$(ensure_issue "Q: foundational design decisions (batch of 10)" "kind:human,owner:human,human:decision" "" "$questions_body" "@me")"
+
+say "milestone charters"
+i=0
+while IFS=$'\t' read -r title _; do
+  [[ -z "$title" || "$title" == \#* ]] && continue
+  i=$((i + 1))
+  body="$work/charter-m$i.md"
+  sed -e "s|{{TESTING_PLAN_ISSUE}}|$plan_issue|g" -e "s|{{DESIGN_QUESTIONS_ISSUE}}|$questions_issue|g" "$data/charter-m$i.md" >"$body"
+  ensure_issue "Charter: $title" "kind:milestone,status:ready" "$title" "$body" >/dev/null
+done <"$data/milestones.tsv"
+
+say "done. Next: the conductor boots, the planner slices M1, and you answer $plan_issue and $questions_issue when you can."

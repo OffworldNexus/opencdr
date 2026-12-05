@@ -1,0 +1,83 @@
+# OpenCDR's documentation site.
+#
+# Build it with `uvx zensical build --strict` (`make docs-check`), preview it with `make docs-serve`.
+# `docs_dir` is `docs/`; `exclude_docs` keeps working material (vision, designs, ADRs, research, lessons,
+# test ledgers) out of the published site. Pages are added to `nav` by the epic that writes them.
+[project]
+site_name = "OpenCDR"
+site_description = "Memory-bounded content disarm and reconstruction for images, PDFs, audio and video, in WASM for Python, Node and Rust."
+site_author = "Offworld Nexus"
+copyright = "&copy; 2026 Offworld Nexus &middot; Apache 2.0"
+
+repo_url = "https://github.com/OffworldNexus/opencdr"
+repo_name = "OffworldNexus/opencdr"
+edit_uri = "edit/develop/docs/"
+
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "Home" = "index.md" },
+]
+
+exclude_docs = """
+/VISION.md
+/design/
+/decisions/
+/research/
+/knowledge/
+/testing/
+"""
+
+[project.theme]
+language = "en"
+features = [
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.instant",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+# A broken link or a link to a missing anchor fails `--strict`.
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+def_list = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true

@@ -1,0 +1,63 @@
+name: CI
+
+# The pull-request gate. `fast-check` is what every task must prove; `check` is the full epic gate
+# (adds cargo-deny, the CVE corpus, the resource measurement, cross-host conformance, fuzz smoke and the
+# strict docs build). `.opencode/bin/merge-pr` merges a PR only when at least one check ran and all passed.
+#
+# Gates that are not wired yet print `NOT WIRED` and pass; `make wiring` is the release-time check that
+# none is left. Runners are pinned, never `*-latest`.
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/develop' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  # The Makefile defaults to `uvx --offline` (cached tools on a developer machine); CI has the network.
+  UVX: uvx
+
+jobs:
+  fast-check:
+    name: 'fast-check: guard, fmt, clippy, rustdoc, tests, lint, hosts'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: make fast-check
+
+  check:
+    name: 'check: deny, CVE corpus, budgets, host conformance, fuzz smoke, docs'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: make check

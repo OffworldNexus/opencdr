@@ -1,0 +1,80 @@
+# OpenCDR
+
+**Memory-bounded content disarm and reconstruction for images, PDFs, audio and video, as WASM you drive from Python, Node or Rust.**
+
+OpenCDR decodes a file in one sandboxed VM, streams a deliberately dumb intermediate representation (IR) through a strict verifier into a second VM, and writes a **brand-new file** from that IR. The output depends only on what the verifier accepted, never on the input bytes. It does not detect malicious documents: it gives you a safe way of decoding any document, inside limits you choose, with resource needs the documentation states.
+
+> [!NOTE]
+> **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The usage below is the *design target* (names are settled by the architect and the owner, see [`docs/VISION.md`](docs/VISION.md) §7).
+
+```console
+$ uv tool install opencdr
+$ opencdr disarm upload.bin -o clean.bin --allow image --max-dimensions 2048x2048
+$ opencdr budget image 4000x3000        # the memory and fuel this input needs
+```
+
+```mermaid
+flowchart LR
+  in["any file"] --> dec["decoder VM<br/>no capabilities"]
+  dec -- "IR frames" --> ver{{"verifier<br/>strict · canonical · bounded"}}
+  ver --> enc["encoder VM<br/>only ever sees verified IR"]
+  enc --> out["a file that fits your constraints"]
+  ver -. "violation" .-> rej["typed rejection"]
+```
+
+| Milestone | Scope |
+|---|---|
+| M1 — 0.1.x | Images: constraints, EXIF orientation applied, opt-in metadata (kept or returned separately), measured resource model |
+| M2 — 0.2.x | PDF, **without rasterization**: page content executed into a safe vector/text/image subset |
+| M3 — 0.3.x | Audio, video and the rest |
+
+Every format ships a **CVE regression corpus**: harmless reproductions of the major past attacks on that media class, each of which must come out rejected or disarmed on every host.
+
+## Building it: the autonomous setup
+
+A hierarchy of agents runs the project unattended through GitHub issues, one worktree and one PR per epic. Humans answer design questions and merge releases.
+
+```mermaid
+flowchart TB
+  owner(["owner<br/>answers kind:human issues, merges releases"]) --- cond["conductor"]
+  cond --> lead["lead (one per epic)"]
+  cond --> plan["planner"]
+  cond -. "escalation" .-> exp["strategist · architect · expert · curator"]
+  lead --> impl["implementer · writer · researcher · cve-lab"]
+  lead --> rev["review-arch · review-sec · review-dx"]
+```
+
+Prerequisites (owner actions): a GitHub repository `OffworldNexus/opencdr` with `origin` set, `gh` authenticated, `uv`, `cargo` (and `make setup` for the WASM target), Node 22.
+
+```console
+$ gh repo create OffworldNexus/opencdr --private --source . --remote origin --push
+$ opencode          # in this directory
+> /start            # conductor boots: tracker bootstrap, then the loop
+```
+
+| Command | Effect |
+|---|---|
+| `/start` | start or resume the loop (autopilot on) |
+| `/status` | milestones, epics in flight, what waits on you (read-only) |
+| `/human` | tell the conductor you answered `kind:human` issues or reviewed PRs |
+| `/pause` | autopilot off after the current step |
+| `/replan` | ask the strategist to replan an epic or milestone |
+| `/curate` | run the curator now (dead code, factorisation, tech debt) |
+| `/cve <class>` | sweep the CVE corpus for `image`, `pdf`, `audio`, `video` or `container` |
+
+What waits on you first: validate [`TESTING_PLAN.md`](TESTING_PLAN.md) and answer the batched design questions; both are filed as issues by `.opencode/bin/bootstrap`. Rules for every agent: [`AGENTS.md`](AGENTS.md). Architecture and the security argument: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## Develop
+
+```console
+$ make help          # every target
+$ make fast-check    # per-task gate
+$ make check         # epic gate
+$ make wiring        # fails while a gate (cve, budgets, e2e-hosts, fuzz, wasm) is still a stub
+```
+
+Never call `python`, `python3` or `pip`: use `uv run --no-project` and `uvx --offline`.
+
+## License
+
+Apache 2.0 — see [`LICENSE`](LICENSE).

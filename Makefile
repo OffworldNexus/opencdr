@@ -1,0 +1,122 @@
+# OpenCDR root Makefile: unified quality gates for Rust crates, the Python/Node hosts, the CVE corpus and docs.
+#
+#   make help          # list targets
+#   make fast-check    # per-task gate: guard + Rust fmt/clippy/rustdoc/tests + Python lint + host tests
+#   make check         # epic/release gate: fast-check + deny + cve + budgets --check + e2e-hosts + fuzz smoke + docs
+#   make wiring        # fail while any gate below is still a stub (a milestone cannot ship with one)
+#
+# Gates that need real code (wasm, cve, budgets, e2e-hosts, fuzz) are implemented by `scripts/<name>.sh`.
+# A missing script prints `NOT WIRED` instead of silently passing; the epic that builds the thing adds
+# the script, and `make wiring` goes green. Every wired gate must fail when it ran zero tests.
+
+UV ?= uv
+UVX ?= uvx --offline
+CARGO ?= cargo
+
+CRATES := $(wildcard crates/*/Cargo.toml)
+PY_HOST := $(wildcard hosts/python/pyproject.toml)
+NODE_HOST := $(wildcard hosts/node/package.json)
+PY_PATHS := tools scripts corpus $(if $(PY_HOST),hosts/python)
+GATES := wasm cve budgets e2e-hosts fuzz
+
+# rs(<command>): run a cargo command only when the workspace has crates.
+define rs
+@if [ -z "$(CRATES)" ]; then echo "[no crates yet] $@: nothing to do"; else $(1); fi
+endef
+
+# gate(<name>[,<args>]): run scripts/<name>.sh, or say loudly that it does not exist yet.
+define gate
+@if [ -f scripts/$(1).sh ]; then bash scripts/$(1).sh $(2); else echo "NOT WIRED: $(1) (scripts/$(1).sh does not exist yet)" >&2; fi
+endef
+
+.PHONY: help setup fast-check check clean guard wiring wiring-report \
+        rs-format rs-fmt rs-lint rs-doc rs-test deny coverage mutants \
+        py-format py-lint host-test \
+        wasm cve budgets budgets-check e2e-hosts fuzz \
+        docs-check docs-serve
+
+help: ## Show available Make targets
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+setup: ## One-time toolchain setup: the WASM target the guests build for
+	rustup target add wasm32-unknown-unknown
+
+fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint host-test wiring-report ## Per-task gate (seconds to minutes)
+
+check: fast-check deny cve budgets-check e2e-hosts fuzz docs-check ## Epic/release gate (run once per epic)
+
+clean: rs-format py-format ## Format Rust and Python
+
+guard: ## Refuse >5 MiB files, .env secrets, oversized corpus files, committed WASM
+	$(UV) run --no-project tools/guard.py
+
+rs-format: ## Format the Rust workspace
+	$(call rs,$(CARGO) fmt --all)
+
+rs-fmt: ## Check Rust formatting
+	$(call rs,$(CARGO) fmt --all -- --check)
+
+rs-lint: ## Clippy with warnings denied
+	$(call rs,$(CARGO) clippy --workspace --all-targets --locked -- -D warnings)
+
+rs-doc: ## rustdoc with warnings denied
+	$(call rs,RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked)
+
+rs-test: ## Run every Rust test, and fail if any test is #[ignore]d
+	$(call rs,$(CARGO) test --workspace --locked)
+	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
+
+deny: ## cargo-deny: licenses (no GPL/LGPL/AGPL), advisories, sources
+	@if [ -z "$(CRATES)" ]; then echo "[no crates yet] $@: nothing to do"; \
+	elif ! command -v cargo-deny >/dev/null; then echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; \
+	else $(CARGO) deny check; fi
+
+coverage: ## Coverage of story tests: make coverage TESTS="-p opencdr-ir --tests" FILES="crates/opencdr-ir/src/verify.rs"
+	@command -v cargo-llvm-cov >/dev/null || { echo "cargo-llvm-cov is not installed: cargo install cargo-llvm-cov --locked" >&2; exit 1; }
+	$(CARGO) llvm-cov $(TESTS) --show-missing-lines $(if $(FILES),| grep -F $(addprefix -e ,$(FILES)))
+
+mutants: ## Mutation testing on disk scratch: make mutants CRATE=opencdr-ir
+	@test -n "$(CRATE)" || { echo "usage: make mutants CRATE=<crate>" >&2; exit 2; }
+	mkdir -p $(HOME)/.cache/opencdr-mutants
+	TMPDIR=$(HOME)/.cache/opencdr-mutants $(CARGO) mutants -p $(CRATE)
+
+py-format: ## Format Python tools, scripts, corpus generators and the Python host
+	$(UVX) ruff format $(PY_PATHS)
+
+py-lint: ## Ruff check + format check
+	$(UVX) ruff check $(PY_PATHS)
+	$(UVX) ruff format --check $(PY_PATHS)
+
+host-test: ## Python and Node host suites (when the hosts exist)
+	$(if $(PY_HOST),$(UV) run --project hosts/python pytest,@echo "[no python host yet] $@")
+	$(if $(NODE_HOST),cd hosts/node && node --test,@echo "[no node host yet] $@")
+
+wasm: ## Build the guest WASM modules (scripts/wasm.sh)
+	$(call gate,wasm)
+
+cve: ## Run the CVE corpus on every host and regenerate docs/testing/CVE-COVERAGE.md (scripts/cve.sh)
+	$(call gate,cve)
+
+budgets: ## Measure the resource models and regenerate docs/reference/resources.md (scripts/budgets.sh)
+	$(call gate,budgets)
+
+budgets-check: ## Fail if the committed resource page differs from the measured models
+	$(call gate,budgets,--check)
+
+e2e-hosts: ## Rust, Python and Node give byte-identical output (scripts/e2e-hosts.sh)
+	$(call gate,e2e-hosts)
+
+fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)
+	$(call gate,fuzz)
+
+wiring-report: # Non-failing status of the stub gates (part of fast-check)
+	@for g in $(GATES); do if [ -f scripts/$$g.sh ]; then s=wired; else s="NOT WIRED"; fi; printf '  gate %-10s %s\n' $$g "$$s"; done
+
+wiring: ## Fail while any gate is still a stub
+	@missing=0; for g in $(GATES); do if [ ! -f scripts/$$g.sh ]; then echo "NOT WIRED: $$g" >&2; missing=1; fi; done; exit $$missing
+
+docs-check: ## Build the documentation site with --strict (zero broken links/anchors)
+	$(UVX) zensical build --strict
+
+docs-serve: docs-check ## Serve the built site on http://127.0.0.1:8080
+	$(UV) run --no-project python -m http.server --directory site --bind 127.0.0.1 8080
