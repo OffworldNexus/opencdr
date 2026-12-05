@@ -5,6 +5,7 @@ family = "structure"
 title = "BMP: 24 bpp 32768x32768 (3 GiB) with 48 pixel bytes"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B06"]
 bug_class = "pixel-flood"
 reproducer = "generator"
 analogue_note = ""

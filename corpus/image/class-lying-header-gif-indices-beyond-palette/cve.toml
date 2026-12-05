@@ -5,6 +5,7 @@ family = "lying-header"
 title = "GIF lying structure: pixel indices up to 255 over a 2-colour table"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G04"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

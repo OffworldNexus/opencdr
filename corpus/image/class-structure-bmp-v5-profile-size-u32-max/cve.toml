@@ -5,6 +5,7 @@ family = "structure"
 title = "BMP: V5 embedded profile of 0xFFFFFFFF bytes"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B10"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

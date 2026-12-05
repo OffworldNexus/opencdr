@@ -5,6 +5,7 @@ family = "lying-header"
 title = "PNG lying structure: IHDR width 2^31-1, the largest value the spec allows, far beyond any Policy limit"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P21", "P05"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

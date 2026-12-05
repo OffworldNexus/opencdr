@@ -5,6 +5,7 @@ family = "external-reference"
 title = "JPEG XMP reference: file path (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J18"]
 bug_class = "external-reference"
 reproducer = "generator"
 analogue_note = ""

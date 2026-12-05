@@ -5,6 +5,7 @@ family = "bomb"
 title = "WebP bomb: Exif IFD whose Exif pointer and next-IFD point back to IFD0"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W13"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

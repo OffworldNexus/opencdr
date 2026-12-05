@@ -5,6 +5,7 @@ family = "external-reference"
 title = "APNG XMP reference: url (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A10"]
 bug_class = "external-reference"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "segment-structure"
 title = "JPEG segment structure: MPF index pointing to a second image at 0x7FFFFFF0"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J21"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

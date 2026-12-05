@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: 0xFFFFFFFF plays, delay 0/0"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A02"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

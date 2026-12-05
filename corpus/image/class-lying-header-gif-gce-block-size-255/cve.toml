@@ -5,6 +5,7 @@ family = "lying-header"
 title = "GIF lying structure: graphic control extension with block size 255"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G06"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

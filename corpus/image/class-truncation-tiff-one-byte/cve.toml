@@ -5,6 +5,7 @@ family = "truncation"
 title = "TIFF truncated: first signature byte only"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T15"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

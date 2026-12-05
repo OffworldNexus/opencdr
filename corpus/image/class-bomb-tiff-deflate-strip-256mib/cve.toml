@@ -5,6 +5,7 @@ family = "bomb"
 title = "TIFF bomb: Deflate strip inflating to 256 MiB from about 260 KB"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T12"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

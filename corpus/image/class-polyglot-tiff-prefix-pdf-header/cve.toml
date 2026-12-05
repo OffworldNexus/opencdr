@@ -5,6 +5,7 @@ family = "polyglot"
 title = "TIFF polyglot: prefix pdf header"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["C03"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""

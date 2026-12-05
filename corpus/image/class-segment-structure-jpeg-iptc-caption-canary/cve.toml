@@ -5,6 +5,7 @@ family = "segment-structure"
 title = "JPEG segment structure: IPTC caption in a Photoshop resource block"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J15"]
 bug_class = "active-content-in-metadata"
 reproducer = "generator"
 analogue_note = ""

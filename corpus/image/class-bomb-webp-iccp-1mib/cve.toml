@@ -5,6 +5,7 @@ family = "bomb"
 title = "WebP bomb: 1 MiB ICCP chunk"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W14"]
 bug_class = "decompression-bomb"
 reproducer = "generator"
 analogue_note = ""

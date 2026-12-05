@@ -5,6 +5,7 @@ family = "lying-header"
 title = "JPEG lying structure: SOF 0x0"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["J10"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

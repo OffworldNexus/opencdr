@@ -5,6 +5,7 @@ family = "truncation"
 title = "PNG truncated: zero-length IDAT"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P07"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

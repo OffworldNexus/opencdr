@@ -5,6 +5,7 @@ family = "external-reference"
 title = "WEBP XMP reference: billion laughs (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["L01"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from _lib.registry import all_variants, gen_script, manifest
+from _lib.rows import unmapped
 
 
 def main(argv: list[str]) -> int:
@@ -27,6 +28,14 @@ def main(argv: list[str]) -> int:
     if "--list" in argv:
         print("\n".join(v.slug for v in variants))
         return 0
+    bad = unmapped(variants)
+    if bad:
+        print("\n".join(bad.values()), file=sys.stderr)
+        print(
+            f"scaffold: {len(bad)} entr(ies) with no rows rule in _lib/rows.py; nothing written",
+            file=sys.stderr,
+        )
+        return 1
     total = 0
     for v in variants:
         entry = HERE / v.slug

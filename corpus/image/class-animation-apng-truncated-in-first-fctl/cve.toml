@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: cut inside the first fcTL"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A06"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

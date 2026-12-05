@@ -26,6 +26,7 @@ from . import (
     webp_more,
 )
 from .core import Variant, canary_for
+from .rows import rows_for
 
 BASE_FORBIDDEN = ("<script", "/JavaScript", "/Launch")
 MAX_FUEL = 2_000_000_000
@@ -87,6 +88,7 @@ def manifest(v: Variant, sha256: str, size: int) -> str:
         f"title = {toml_str(v.title)}",
         f"affected = {toml_str(v.affected)}",
         f"sources = {toml_list(v.sources)}",
+        f"rows = {toml_list(rows_for(v.slug, v.fmt, v.family))}",
         f"bug_class = {toml_str(v.bug_class)}",
         f"reproducer = {toml_str(v.reproducer)}",
         f"analogue_note = {toml_str(v.analogue_note)}",

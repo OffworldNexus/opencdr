@@ -5,6 +5,7 @@ family = "animation"
 title = "APNG: fcTL offset 100000,100000 on an 8x8 canvas"
 affected = "any decoder of this format"
 sources = ["https://wiki.mozilla.org/APNG_Specification"]
+rows = ["A03"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "polyglot"
 title = "JPEG polyglot: prefix pdf header"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+rows = ["C03"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""

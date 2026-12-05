@@ -5,6 +5,7 @@ family = "bomb"
 title = "TIFF bomb: an IFD with 65535 real entries"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T25"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

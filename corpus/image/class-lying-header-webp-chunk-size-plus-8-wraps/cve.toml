@@ -5,6 +5,7 @@ family = "lying-header"
 title = "WebP lying structure: VP8L chunk size 0xFFFFFFF8 (size+8 wraps a 32-bit add)"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W04"]
 bug_class = "container-chunk-overflow"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "polyglot"
 title = "GIF polyglot: trailing same image"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G11"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""

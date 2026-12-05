@@ -5,6 +5,7 @@ family = "lying-header"
 title = "BMP lying structure: 3 bits per pixel"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B16"]
 bug_class = "heap-out-of-bounds-read"
 reproducer = "generator"
 analogue_note = ""

@@ -5,6 +5,7 @@ family = "lying-header"
 title = "WebP lying structure: VP8X canvas 1x1, VP8L 4x4"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W04"]
 bug_class = "dimension-integer-overflow"
 reproducer = "generator"
 analogue_note = ""

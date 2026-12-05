@@ -5,6 +5,7 @@ family = "bomb"
 title = "GIF bomb: 100000 graphic control extensions before one frame"
 affected = "any decoder of this format"
 sources = ["https://www.w3.org/Graphics/GIF/spec-gif89a.txt"]
+rows = ["G19"]
 bug_class = "recursion-bomb"
 reproducer = "generator"
 analogue_note = ""

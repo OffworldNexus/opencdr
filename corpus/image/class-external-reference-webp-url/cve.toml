@@ -5,6 +5,7 @@ family = "external-reference"
 title = "WEBP XMP reference: url (reserved .invalid names, no network)"
 affected = "any decoder of this format"
 sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W11"]
 bug_class = "external-reference"
 reproducer = "generator"
 analogue_note = ""

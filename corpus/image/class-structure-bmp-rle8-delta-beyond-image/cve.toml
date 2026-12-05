@@ -5,6 +5,7 @@ family = "structure"
 title = "BMP: RLE8 delta jump of 255,255 in a 4x4 image"
 affected = "any decoder of this format"
 sources = ["https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage"]
+rows = ["B03"]
 bug_class = "heap-out-of-bounds-write"
 reproducer = "generator"
 analogue_note = ""

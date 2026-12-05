@@ -5,6 +5,7 @@ family = "polyglot"
 title = "TIFF polyglot: trailing padding 256kib"
 affected = "any decoder of this format"
 sources = ["https://download.osgeo.org/libtiff/doc/TIFF6.pdf"]
+rows = ["T17"]
 bug_class = "polyglot-trailing-data"
 reproducer = "generator"
 analogue_note = ""
