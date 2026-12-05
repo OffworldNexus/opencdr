@@ -410,3 +410,121 @@ fn img_4_text_predicate_keeps_plain_latin_and_drops_marks_controls_and_format_ch
     assert!(!is_valid_text(b""));
     assert!(!is_valid_text(&[0xFF, 0xFE]));
 }
+
+/// A block that carries every field of the table, with a bidi override in the artist that every
+/// group drops, so the hostile value is dropped whichever group is chosen.
+fn group_block() -> Vec<u8> {
+    block(
+        vec![
+            ascii(0x010F, "Canon"),
+            ascii(0x0110, "EOS R5"),
+            ascii(0x013B, "A\u{202E}da"),
+            ascii(0x8298, "(c) 2026"),
+            ascii(0x010E, "Holiday"),
+        ],
+        vec![
+            ascii(0x9003, "2024:05:06 12:30:00"),
+            ascii(0x9011, "+02:00"),
+            rationals(0x829A, &[(1, 250)]),
+            rationals(0x829D, &[(28, 10)]),
+            short(0x8827, 400),
+            rationals(0x920A, &[(50, 1)]),
+            ascii(0xA434, "RF 50mm F1.8"),
+        ],
+        vec![
+            ascii(0x0001, "N"),
+            rationals(0x0002, &[(48, 1), (51, 1), (30, 1)]),
+            ascii(0x0003, "E"),
+            rationals(0x0004, &[(2, 1), (17, 1), (40, 1)]),
+            byte(0x0005, 0),
+            rationals(0x0006, &[(35, 1)]),
+        ],
+    )
+}
+
+#[test]
+fn img_4_each_group_keeps_exactly_its_fields_and_drops_the_rest() -> TestResult {
+    let block = group_block();
+    let everything = read_exif(&block, &AllowList::all())?;
+    let groups: [(&str, &[MetaField]); 6] = [
+        ("camera", &[MetaField::CameraMake, MetaField::CameraModel]),
+        ("lens", &[MetaField::LensModel]),
+        (
+            "author",
+            &[
+                MetaField::Artist,
+                MetaField::Copyright,
+                MetaField::Description,
+            ],
+        ),
+        (
+            "capture-time",
+            &[MetaField::CaptureTime, MetaField::CaptureUtcOffset],
+        ),
+        (
+            "exposure",
+            &[
+                MetaField::ExposureTime,
+                MetaField::FNumber,
+                MetaField::Iso,
+                MetaField::FocalLength,
+            ],
+        ),
+        ("gps", &[MetaField::GpsPosition, MetaField::GpsAltitudeMm]),
+    ];
+    for (name, fields) in groups {
+        let kept = read_exif(&block, &AllowList::only(fields))?;
+        let expected: Vec<&MetaEntry> = everything
+            .iter()
+            .filter(|entry| fields.contains(&entry.field()))
+            .collect();
+        let got: Vec<&MetaEntry> = kept.iter().collect();
+        assert!(!got.is_empty(), "group {name} has a field in the block");
+        assert_eq!(got, expected, "group {name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn img_4_fields_outside_the_chosen_groups_are_ignored_even_when_malformed() -> TestResult {
+    let block = block(
+        vec![ascii(0x010F, "Canon"), ascii(0x0110, &"x".repeat(65))],
+        vec![
+            short(0x8827, 0),
+            rationals(0x829A, &[(1, 0)]),
+            ascii(0x9003, "2023:02:29 10:00:00"),
+        ],
+        vec![rationals(0x0002, &[(48, 0)]), byte(0x0005, 7)],
+    );
+    let kept = read_exif(&block, &AllowList::only(&[MetaField::CameraMake]))?;
+    let fields: Vec<MetaField> = kept.iter().map(|entry| entry.field()).collect();
+    assert_eq!(fields, vec![MetaField::CameraMake]);
+    assert!(read_exif(&block, &AllowList::only(&[MetaField::LensModel]))?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn img_4_all_six_groups_keep_what_the_full_table_keeps() -> TestResult {
+    let block = group_block();
+    let every_field = [
+        MetaField::CameraMake,
+        MetaField::CameraModel,
+        MetaField::LensModel,
+        MetaField::Artist,
+        MetaField::Copyright,
+        MetaField::Description,
+        MetaField::CaptureTime,
+        MetaField::CaptureUtcOffset,
+        MetaField::ExposureTime,
+        MetaField::FNumber,
+        MetaField::Iso,
+        MetaField::FocalLength,
+        MetaField::GpsPosition,
+        MetaField::GpsAltitudeMm,
+    ];
+    assert_eq!(
+        read_exif(&block, &AllowList::only(&every_field))?,
+        read_exif(&block, &AllowList::all())?
+    );
+    Ok(())
+}

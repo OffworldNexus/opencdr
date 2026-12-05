@@ -2,11 +2,12 @@
 //! depth and channels. A request an output cannot hold is `output-not-available`, decided from the
 //! policy alone, before any decoder runs.
 
+use crate::code::Code;
 use crate::formats::Format;
 use crate::key;
 use crate::kind::Kind;
 use crate::policy::Policy;
-use crate::rejected::{Code, Rejected};
+use crate::rejected::Rejected;
 use crate::value::{BitDepth, Channels};
 
 impl Format {

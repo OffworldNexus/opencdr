@@ -21,11 +21,13 @@ pub mod key;
 pub mod resource;
 
 mod alternatives;
+mod code;
 mod fit;
 mod formats;
 mod kind;
 mod limit;
 mod limits;
+mod meta_group;
 mod orientation;
 mod output;
 mod pairs;
@@ -37,15 +39,17 @@ mod usage;
 mod value;
 
 pub use alternatives::{Alternative, Alternatives, MAX_ALTERNATIVES, Matched};
+pub use code::Code;
 pub use fit::{Fitted, PageCaps, fit_page, pixel_count};
 pub use formats::{FORMAT_TABLE, Format, FormatRow, identify_refusal, row_for_id};
 pub use kind::Kind;
 pub use limit::LimitValue;
 pub use limits::{Limits, input_bytes_refusal};
+pub use meta_group::{MetaGroup, MetaGroups};
 pub use orientation::Orientation;
 pub use output::output_refusal;
 pub use policy::{DEFAULT_QUALITY, Policy, PolicyBuilder};
-pub use rejected::{Code, Reason, Rejected};
+pub use rejected::{Reason, Rejected};
 pub use status::{
     DecodeOutcome, EarlierFact, Permits, Source, decoder_outcome, encoder_outcome, fact_of,
     skip_refusal,

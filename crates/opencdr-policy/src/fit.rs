@@ -1,9 +1,10 @@
 //! Fitting a page into its box (design §4.5, OD-6): integer only, never enlarging, and the result
 //! says whether the page was resized. Under `oversize = reject` a page over a cap is refused instead.
 
+use crate::code::Code;
 use crate::key;
 use crate::limit::LimitValue;
-use crate::rejected::{Code, Rejected};
+use crate::rejected::Rejected;
 use crate::value::Oversize;
 
 /// The box and pixel cap one page is fitted to. A policy always has positive caps; a hand-built

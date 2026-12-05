@@ -43,6 +43,14 @@ pub enum UsageReason {
     QualityWithOutput,
     /// `lossless` set with an output that does not take it.
     LosslessWithOutput,
+    /// `metadata_groups` given with no group in it.
+    EmptyMetadataGroups,
+    /// A group listed twice in `metadata_groups`.
+    RepeatedGroup,
+    /// `metadata_groups` set with a metadata mode that keeps nothing.
+    GroupsWithoutKeep,
+    /// `metadata` set to `keep` or `external` with no `metadata_groups`.
+    GroupsRequired,
 }
 
 impl UsageReason {
@@ -64,6 +72,10 @@ impl UsageReason {
             Self::QualityWithLossless => "quality cannot be set together with lossless",
             Self::QualityWithOutput => "quality applies only to lossy WebP",
             Self::LosslessWithOutput => "lossless applies only to WebP",
+            Self::EmptyMetadataGroups => "metadata_groups names no group",
+            Self::RepeatedGroup => "a group is named more than once",
+            Self::GroupsWithoutKeep => "the groups keep fields only with metadata keep or external",
+            Self::GroupsRequired => "metadata keep and external need metadata_groups",
         }
     }
 }

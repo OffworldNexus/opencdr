@@ -2,10 +2,11 @@
 //! (`Format::Tiff` names an input format or an output), the format table that the identify guest's
 //! ids index, and the pure identification refusals that run before any decoder exists.
 
+use crate::code::Code;
 use crate::key;
 use crate::kind::Kind;
 use crate::policy::Policy;
-use crate::rejected::{Code, Rejected};
+use crate::rejected::Rejected;
 
 spelled_enum! {
     /// A format this build decodes. Every output is one of these too, so `Format::Tiff` names

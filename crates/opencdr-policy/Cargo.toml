@@ -13,3 +13,6 @@ workspace = true
 
 [dependencies]
 opencdr-ir = { path = "../opencdr-ir" }
+
+[dev-dependencies]
+opencdr-metadata = { path = "../opencdr-metadata" }

@@ -26,6 +26,11 @@ pub const TONE_MAPPING: &str = "tone_mapping";
 pub const BACKGROUND: &str = "background";
 /// The metadata mode.
 pub const METADATA: &str = "metadata";
+/// The metadata groups a policy keeps, as a comma-separated list. `keep` and `external` need it,
+/// and it needs one of them.
+///
+/// The groups are applied by the decoder; the verifier does not yet enforce them (see issue #180).
+pub const METADATA_GROUPS: &str = "metadata_groups";
 /// The output encoding.
 pub const OUTPUT_FORMAT: &str = "output_format";
 /// The lossy WebP quality.
@@ -59,6 +64,7 @@ pub const ALL: &[&str] = &[
     TONE_MAPPING,
     BACKGROUND,
     METADATA,
+    METADATA_GROUPS,
     OUTPUT_FORMAT,
     QUALITY,
     LOSSLESS,

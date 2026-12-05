@@ -2,9 +2,10 @@
 //! host, that turns a guest's status into a typed outcome, and the skip rule that lets an earlier
 //! attempt's refusal fact discard a later alternative of another kind.
 
+use crate::code::Code;
 use crate::key;
 use crate::kind::Kind;
-use crate::rejected::{Code, Rejected};
+use crate::rejected::Rejected;
 
 /// The refusal flags an attempt's decoder was started with: whether it permits animation (`bit 0`)
 /// and pages (`bit 3`), both derived from the alternative's kind.

@@ -18,4 +18,5 @@ name = "opencdr-policy"
 version = "0.0.0"
 dependencies = [
  "opencdr-ir",
+ "opencdr-metadata",
 ]

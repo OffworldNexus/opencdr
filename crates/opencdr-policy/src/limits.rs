@@ -6,9 +6,10 @@ use core::time::Duration;
 
 use opencdr_ir::BAND_BYTES;
 
+use crate::code::Code;
 use crate::key;
 use crate::limit::LimitValue;
-use crate::rejected::{Code, Rejected};
+use crate::rejected::Rejected;
 
 /// The host frame: `8 + BAND_BYTES`, the one copy the verifier and the encoder both read.
 const HOST_FRAME_BYTES: u64 = 8 + BAND_BYTES;

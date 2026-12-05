@@ -8,6 +8,7 @@ use opencdr_ir::ColorSpace;
 use crate::formats::{FORMAT_TABLE, Format};
 use crate::key;
 use crate::kind::Kind;
+use crate::meta_group::MetaGroup;
 use crate::policy::{Policy, PolicyBuilder, bad_value};
 use crate::usage::{UsageError, UsageReason, nearest_key};
 use crate::value::{
@@ -45,6 +46,12 @@ impl Policy {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// let policy = Policy::from_pairs([("kind", "image"), ("max_dimensions", "2048x2048")])?;
     /// assert_eq!(policy.max_dimensions(), Some((2048, 2048)));
+    /// let kept = Policy::from_pairs([
+    ///     ("kind", "image"),
+    ///     ("metadata", "keep"),
+    ///     ("metadata_groups", "camera,gps"),
+    /// ])?;
+    /// assert_eq!(kept.allowed_fields().len(), 4);
     /// # Ok(())
     /// # }
     /// ```
@@ -115,6 +122,7 @@ fn apply(
         key::METADATA => {
             builder.metadata(MetadataMode::parse(text).ok_or_else(|| bad(MetadataMode::NAMES))?)
         }
+        key::METADATA_GROUPS => builder.metadata_groups(parse_groups(text)?),
         key::OUTPUT_FORMAT => {
             builder.output_format(parse_output(text).ok_or_else(|| bad(Format::OUTPUT_NAMES))?)
         }
@@ -177,6 +185,27 @@ fn parse_colour(text: &str) -> Result<ColorSpace, UsageError> {
         )),
         ColourName::Unknown => Err(invalid(key::COLOR_SPACE, value::COLOUR_NAMES, text)),
     }
+}
+
+fn parse_groups(text: &str) -> Result<Vec<MetaGroup>, UsageError> {
+    if text.trim().is_empty() {
+        return Err(UsageError::new(
+            UsageReason::EmptyMetadataGroups,
+            Some(key::METADATA_GROUPS),
+            MetaGroup::NAMES,
+        ));
+    }
+    text.split(',')
+        .map(str::trim)
+        .map(|name| {
+            if name.is_empty() {
+                return Err(bad_value(key::METADATA_GROUPS, MetaGroup::NAMES)
+                    .with_detail("an empty name between commas".to_owned()));
+            }
+            MetaGroup::parse(name)
+                .ok_or_else(|| bad_value(key::METADATA_GROUPS, MetaGroup::NAMES).with_echo(name))
+        })
+        .collect()
 }
 
 fn parse_bool(text: &str) -> Option<bool> {
