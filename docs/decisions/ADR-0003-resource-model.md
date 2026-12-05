@@ -1,7 +1,7 @@
 # ADR-0003: Resource model, size caps, fuel and time
 
-- Status: Accepted (amended by #128; strategist, 2026-12-05)
-- Date: 2026-12-05 (accepted); amended 2026-12-05 (#128)
+- Status: Accepted (amended by #128, #152; strategist, 2026-12-05)
+- Date: 2026-12-05 (accepted); amended 2026-12-05 (#128, #152)
 - Issue: #23 (epic #9); amendment #128 (owner answers #125); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
 - Design: [images-ir.md](../design/images-ir.md) §6
 - Inputs: [node-cpu-budget.md](../research/node-cpu-budget.md), [guest-abi.md](../research/guest-abi.md) F4b/F10, [2026-12-05-c-codecs-wasm.md](../research/2026-12-05-c-codecs-wasm.md) "Inputs for ADR #22 and #23", [image-codecs.md](../research/image-codecs.md) §4.1; owner decisions OD-6, OD-7, OD-10, OD-11
@@ -29,7 +29,7 @@
 | BMP (top-down or bottom-up) | `c_bmp + b_in × W_in` | band | positional reads, any row order |
 | BMP RLE4/RLE8 | `+ P_in` | frame (in) | delta records move the cursor |
 | TIFF strips or tiles, any page | `c_tiff + k_strip × r × W_in` | band | one strip or tile row; `r = H_in` makes it a frame |
-| TIFF pre-scan | `c_ifd` | band | walks the IFD chain once to count pages and read alpha; keeps a count and two cursors (Floyd cycle detection: a loop is `malformed-input`), not the offsets |
+| TIFF pre-scan | `c_ifd` | band | walks the IFD chain once to count pages, read alpha and look for camera RAW markers (also in at most 8 `SubIFDs` of IFD0, entry headers only; status `11`, ADR-0001 decision 3); keeps a count and two cursors (Floyd cycle detection: a loop is `malformed-input`), not the offsets |
 
 | Quantity | Formula | Tag | Reason |
 |---|---|---|---|
@@ -45,11 +45,11 @@
 | `ir_bytes` | `24 + M + Σ_p (36 + F_p × (12 + 8 × ceil(H_p / band_rows_p) + C × P_p))`, `band_rows_p = max(1, floor(BAND_BYTES / (W_p × C)))` | frame (out) | `Begin` 16 + `End` 8; one `ImageHeader` (36) per page; `FrameStart` 12; `M` = metadata frame bytes |
 | colour conversion (decoders) | `c_cms + k_cms × W_in` | band | per-row transform; the component is a follow-up survey |
 | channel, depth and alpha conversion (decoders) | `k_cv × C × W` | band | per output row, after resampling |
-| `fuel_decode` | `f0 + f_b × B + Σ_p (f_in × P_in,p + (f_out + f_cv) × F_p × P_p) + f_ifd × N` | frame | ref. 13.6 per input pixel, JPEG at 1/8; `f_cv` covers gray/RGB, depth, compositing and colour space at the output size; `f_ifd` the page pre-scan |
+| `fuel_decode` | `f0 + f_b × B + Σ_p (f_in × P_in,p + (f_out + f_cv) × F_p × P_p) + f_ifd × (N + 8) × E_max` | frame | ref. 13.6 per input pixel, JPEG at 1/8; `f_cv` covers gray/RGB, depth, compositing and colour space at the output size; `f_ifd` is the TIFF pre-scan per IFD entry read: the `N` chain IFDs plus at most 8 `SubIFDs` of IFD0, at most `E_max = 65_535` entries each; Floyd's second cursor reads only entry counts and next offsets (at most `2N` hops, inside `f_ifd`'s constant). Measured on 9 IFDs (IFD0 and 8 SubIFDs) of 65,535 entries each |
 | `fuel_verify` | `v0 + v_f × frames + v_b × control bytes` | frame | a `Rows` frame costs its header: samples are never parsed |
 | `fuel_encode` | `e0 + e_px(C) × Σ_p F_p × P_p` | frame | measured per layout |
 
-Any `unsupported-format` row (ADR-0001 decision 7) is refused after identification and needs no model.
+Any `unsupported-format` row (ADR-0001 decision 7) is refused after identification and needs no model, except TIFF-based camera RAW (`raw`): it is identified as TIFF and refused by the TIFF pre-scan (status `11`), so the `c_ifd` and `f_ifd` terms apply.
 
 **4. Whole-frame exceptions are pixel budgets** (OD-6): the generated page states, per variant, `max input pixels = (max_memory − fixed terms) / k_px` at the configured `max_memory` (WebP references from #60: 4.6, 7 and 10.5 B/px for the pure-Rust decoder; libwebp coefficients replace them once measured). Exceeding it is `memory-exceeded`, never a dimension rejection: input dimensions are never a reject reason by themselves.
 
@@ -89,6 +89,11 @@ There is no page, frame or animation-wide pixel cap: `frames × canvas` appears 
 - Decision 7: the deadline is per attempt.
 - Decision 11 is new: budgets per alternative, at most 8 alternatives.
 - Decisions 1 and 3 also gain per-page and per-frame encoder bookkeeping terms (`k_pg`, `k_fr`), the `host_result` term, and `C` at the alpha twin under `channels = "auto"`.
+
+**2026-12-05, #152** (conductor decision on Q12, owner may override):
+
+- Decision 3: the TIFF pre-scan also reads up to 8 `SubIFDs` of IFD0 for camera RAW markers (status `11`); `fuel_decode`'s pre-scan term becomes `f_ifd × (N + 8) × E_max`; TIFF-based RAW is the one `unsupported-format` case with a model.
+- Q12/Q13 default applied by conductor decision, owner may override; accepted by strategist, 2026-12-05.
 
 ## Rejected alternatives
 
