@@ -30,7 +30,7 @@
 ## Technical Findings (native wasmtime, Rust host)
 
 ### N0. Protocol, machine, probes and timing caveat
-- Runtime: wasmtime `=51.0.1` (lean features `runtime, cranelift, std, anyhow, wat`) on rustc/cargo 1.100.1 stable; guests and WAT test modules for `wasm32-unknown-unknown`. Probe binary `ops` (modes `op`, `loop`, `jpeg`) and the earlier `host_rs` binary (`jpeg`, `synth`, `fill`), in a scratch crate `host-rs`; not committed. Scratch root: `/tmp/claude-1000/-home-remy-offworld-nexus-opencdr/8db36c79-fc2c-47ba-b611-2dcaea36840a/scratchpad/cpu/v2`.
+- Runtime: wasmtime `=51.0.1` (lean features `runtime, cranelift, std, anyhow, wat`) on rustc/cargo 1.100.1 stable; guests and WAT test modules for `wasm32-unknown-unknown`. Probe binary `ops` (modes `op`, `loop`, `jpeg`) and the earlier `host_rs` binary (`jpeg`, `synth`, `fill`), in a scratch crate `host-rs`; not committed. Scratch root: a session scratch directory (not committed), under `cpu/v2`.
 - Machine: 8 cores, 32 GB RAM, Linux 6.12, x86_64. **The machine was not quiet for the session**: other users' builds and a database ran alongside. The 1-minute load average was between 4 and 35; CPU pressure (PSI `some avg10`) was 0.1–1.5% at the start of each timed batch (gate: `< 3.0` and no process above 20% CPU) and 16% at the end of the last R batch. Timing rows are therefore noisy. Each row gives the median with the min–max over processes; the ratios are the claim.
 - Protocol: `op` rows run one fresh instance per process with `reps` calls (call 0 cold: pages not yet committed; calls ≥1 warm). `loop` rows are one call per process. `jpeg` rows use a fresh instance per call (5 processes × 5 calls at 1/8 scale; 5 × 3 at full size; configuration order rotated over 10 rounds for N5).
 - Consumed units are the budget minus the remaining fuel after the call. For a call that succeeds they include the call's own framing (about five units for the probe exports).
@@ -381,7 +381,7 @@ Fuel charges guest instructions as they enter each instruction sequence. It boun
 - **Sibling note.** `guest-abi.md` lines 185 and 187 repeat the "no fuel-to-seconds mapping" and "epoch not probed" statements. They were outside this fix pass's scope and are a follow-up.
 
 ## How to rerun (not reproducible from the repository)
-**Probe code is outside the repo by design and is not committed.** The probe lives in a session scratch directory that may be cleared: `/tmp/claude-1000/-home-remy-offworld-nexus-opencdr/8db36c79-fc2c-47ba-b611-2dcaea36840a/scratchpad/cpu` (background, earlier measurements) and `.../scratchpad/cpu/v2` (native probe: `host-rs`, `inj2`, `guest-loop2`, `guest-jpeg-nb`, `node/`, `wait-quiet.sh`, `run-R.sh`, `run-R4b.sh`, `op_summary.py`, `loop_summary.py`, `licences.py`, `results-R`, `results-R4b`, `results-boundary`). Anyone rerunning must recover those files first.
+**Probe code is outside the repo by design and is not committed.** The probe lives in a session scratch directory (not committed) that may be cleared: its `cpu` folder (background, earlier measurements) and its `cpu/v2` folder (native probe: `host-rs`, `inj2`, `guest-loop2`, `guest-jpeg-nb`, `node/`, `wait-quiet.sh`, `run-R.sh`, `run-R4b.sh`, `op_summary.py`, `loop_summary.py`, `licences.py`, `results-R`, `results-R4b`, `results-boundary`). Anyone rerunning must recover those files first.
 
 Version pins (exact where stated):
 - rustc / cargo 1.100.1 stable (`cargo 1.100.1 (3acc79c0c 2026-11-05)`, `rustc 1.100.1 (20ddd0171 2026-11-25)`), target `wasm32-unknown-unknown` for guests.

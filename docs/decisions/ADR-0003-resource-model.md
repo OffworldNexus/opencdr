@@ -1,8 +1,8 @@
 # ADR-0003: Resource model, size caps, fuel and time
 
-- Status: Accepted (amended by #128, #152; strategist, 2026-12-05)
-- Date: 2026-12-05 (accepted); amended 2026-12-05 (#128, #152)
-- Issue: #23 (epic #9); amendment #128 (owner answers #125); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
+- Status: Accepted (amended by #128, #152 and #126; strategist, 2026-12-05)
+- Date: 2026-12-05 (accepted); amended 2026-12-05 (#128, #152, #126)
+- Issue: #23 (epic #9); amendments #128 (owner answers #125), #152 (TIFF camera RAW pre-scan) and #126 (policy kinds); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
 - Design: [images-ir.md](../design/images-ir.md) §6
 - Inputs: [node-cpu-budget.md](../research/node-cpu-budget.md), [guest-abi.md](../research/guest-abi.md) F4b/F10, [2026-12-05-c-codecs-wasm.md](../research/2026-12-05-c-codecs-wasm.md) "Inputs for ADR #22 and #23", [image-codecs.md](../research/image-codecs.md) §4.1; owner decisions OD-6, OD-7, OD-10, OD-11
 
@@ -76,7 +76,7 @@ There is no page, frame or animation-wide pixel cap: `frames × canvas` appears 
 
 **10. Defaults** (`max_dimensions`, `max_pixels`, `max_memory`, `max_fuel`, `max_time`, byte caps) are generated from the models for a documented reference workload; nothing is typed into an ADR or a page. The measurement contract of the draft stands: `measured <= model <= 1.25 × measured`, band terms flat when `H` doubles and when `N` doubles, each limit a typed stop with a healthy host, the three hosts within one 64 KiB page.
 
-**11. Alternatives do not share budgets** (#125). Each attempt runs under its own alternative's `max_memory`, `max_fuel`, byte caps and `max_time`, and the deadline restarts per attempt. A run attempt's rejection then depends only on its own alternative's keys, so its `reasons[]` entry names a key that really changes that outcome, and fuel counts per attempt stay deterministic. (An alternative skipped from an earlier attempt's refusal status, ADR-0001 decision 11 (c), carries a derived reason; for an honest decoder a skip never changes the winner, and a lying one can only steer to a later alternative, as if it had refused its own attempt.) A shared fuel pool or deadline would let alternative 1's spend refuse alternative 2 under a key alternative 2 does not own. Cost: attempts run one after another and their VMs are dropped in between, so peak memory per document is the largest alternative's; worst-case CPU and wall time are the sums over the alternatives tried plus one identify run, and a list holds at most 8 alternatives (ADR-0001 decision 11, owner decision Q10), so the multiplier an input can trigger is the developer's and bounded. The generated page and `opencdr budget` state both, and the policy page advises putting the cheapest alternative first.
+**11. Alternatives do not share budgets** (#125). Each attempt runs under its own alternative's `max_memory`, `max_fuel`, byte caps and `max_time`, and the deadline restarts per attempt. A run attempt's rejection then depends only on its own alternative's keys, so its `reasons[]` entry names a key that really changes that outcome, and fuel counts per attempt stay deterministic. (An alternative skipped from an earlier attempt's refusal status, ADR-0001 decision 11 (c), carries a derived reason; for an honest decoder a skip never changes the winner, and a lying one can only steer among the developer's own later alternatives, discarding those of the other kinds, or with status `11` every later one (amended by #126).) A shared fuel pool or deadline would let alternative 1's spend refuse alternative 2 under a key alternative 2 does not own. Cost: attempts run one after another and their VMs are dropped in between, so peak memory per document is the largest alternative's; worst-case CPU and wall time are the sums over the alternatives tried plus one identify run, and a list holds at most 8 alternatives (ADR-0001 decision 11, owner decision Q10), so the multiplier an input can trigger is the developer's and bounded. The generated page and `opencdr budget` state both, and the policy page advises putting the cheapest alternative first.
 
 ## Amendments
 
@@ -94,6 +94,8 @@ There is no page, frame or animation-wide pixel cap: `frames × canvas` appears 
 
 - Decision 3: the TIFF pre-scan also reads up to 8 `SubIFDs` of IFD0 for camera RAW markers (status `11`); `fuel_decode`'s pre-scan term becomes `f_ifd × (N + 8) × E_max`; TIFF-based RAW is the one `unsupported-format` case with a model.
 - Q12/Q13 default applied by conductor decision, owner may override; accepted by strategist, 2026-12-05.
+
+**2026-12-05, #126** (owner decision: policy kinds; ADR-0001 decision 11). No formula, term, cap or budget changes. Decision 11: the parenthesis on a lying refusal status now says it can discard later alternatives of the other kinds, not only refuse its own attempt; the worst case (one identify run plus N attempts) is unchanged, since a skip only removes attempts. The #152 terms (TIFF pre-scan over 8 `SubIFDs`, `f_ifd × (N + 8) × E_max`) stand.
 
 ## Rejected alternatives
 

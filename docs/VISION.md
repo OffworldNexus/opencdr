@@ -31,7 +31,7 @@ It does not detect malicious documents. It provides a safe way of decoding any d
 
 ```console
 $ uv tool install opencdr
-$ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
+$ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
 $ opencdr budget image 4000x3000          # what this input costs in memory and fuel
 ```
 

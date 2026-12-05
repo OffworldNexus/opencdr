@@ -39,7 +39,7 @@ One line each. The researcher decides none of them; each is also listed where it
 ## Technical Findings
 
 ### F0. Probe record and how to rerun
-The probe code is not committed, by design. It lives in the researcher's scratch directory, **`/tmp/claude-1000/-home-remy-offworld-nexus-opencdr/5513c4e6-8a44-4230-96d2-c2e2effb8950/scratchpad/abi`** (#53 session). The first probe tree was at `/tmp/claude-1000/-home-remy-offworld-nexus-opencdr/5178ac2c-0ead-4c7f-a982-4e44fe2a85df/scratchpad/abi`; the #53 session copied it and rebuilt every artifact (the copy had no `.wasm` or host binary). The same pins were used, so no version changed. Baseline hashes reproduced in the new session: mode 0 IR `a65abccac069...b914`, mode 2 IR `2b2c5d9a8539...080beb`.
+The probe code is not committed, by design. It lives in a session scratch directory (not committed) from the #53 session. The first probe tree was in an earlier session scratch directory; the #53 session copied it and rebuilt every artifact (the copy had no `.wasm` or host binary). The same pins were used, so no version changed. Baseline hashes reproduced in the new session: mode 0 IR `a65abccac069...b914`, mode 2 IR `2b2c5d9a8539...080beb`.
 
 | Item | Version used | Source of version |
 |---|---|---|
