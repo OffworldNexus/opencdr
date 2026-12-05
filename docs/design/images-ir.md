@@ -1,5 +1,5 @@
 ---
-status: Amended (#128), pending strategist acceptance
+status: Accepted (amended by #128)
 owner: architect
 issue: "#9 (tasks #21, #22, #23); amendment #128 (owner answers on #125, #116)"
 ---

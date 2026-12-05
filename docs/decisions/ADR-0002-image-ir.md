@@ -1,6 +1,6 @@
 # ADR-0002: Image IR v1, output encodings and encoders
 
-- Status: Amended (#128), pending strategist acceptance
+- Status: Accepted (amended by #128; strategist, 2026-12-05)
 - Date: 2026-12-05 (accepted); amended 2026-12-05 (#128)
 - Issue: #22 (epic #9); amendment #128 (owner answers #125, #116); gives #86 (Lean spec, ADR-0004 on PR #130, lands with #86) its stable hook
 - Design: [images-ir.md](../design/images-ir.md) §4.4–§4.8, §5, §11
@@ -27,7 +27,7 @@ band_rows = max(1, floor(BAND_BYTES / (width × C)))               per page; C =
 | `0x0104` | `Rows` | samples only; length derived from the page's header |
 | `0x0002` | `End` | empty |
 
-Unknown tags, versions, layouts, fields, trailing frames and unmet counts are refusals; there is no extension mechanism. Every frame other than `Rows` is at most 4096 bytes and is verified whole; a `Rows` frame is verified by tag and derived length, since any byte is a valid sample, and the encoder reads the same host copy. **Width, height, frame and loop counts belong to the page; layout, colour space and metadata to the document**: every header's `layout` and `color_space` must equal the policy's, so they cannot vary between pages (the source page's own colour is converted by the decoder; pending owner Q9 of the design, default: per document). `page_count` is `>= 1` in the first header and `> 1` only when `VerifierParams` permits pages; it and `meta_count` are `0` in every later header.
+Unknown tags, versions, layouts, fields, trailing frames and unmet counts are refusals; there is no extension mechanism. Every frame other than `Rows` is at most 4096 bytes and is verified whole; a `Rows` frame is verified by tag and derived length, since any byte is a valid sample, and the encoder reads the same host copy. **Width, height, frame and loop counts belong to the page; layout, colour space and metadata to the document**: every header's `layout` and `color_space` must equal the policy's (for `layout`, or its alpha twin under `channels = auto`, decision 8) and the first header's, so they cannot vary between pages (the source page's own colour is converted by the decoder; pending owner Q9 of the design, default: per document). `page_count` is `>= 1` in the first header and `> 1` only when `VerifierParams` permits pages; it and `meta_count` are `0` in every later header.
 
 **2. Only what WebP, PNG and TIFF output need.** `layout` is a row of the closed `Layout` table, channels × sample depth:
 

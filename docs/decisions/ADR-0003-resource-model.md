@@ -1,6 +1,6 @@
 # ADR-0003: Resource model, size caps, fuel and time
 
-- Status: Amended (#128), pending strategist acceptance
+- Status: Accepted (amended by #128; strategist, 2026-12-05)
 - Date: 2026-12-05 (accepted); amended 2026-12-05 (#128)
 - Issue: #23 (epic #9); amendment #128 (owner answers #125); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
 - Design: [images-ir.md](../design/images-ir.md) §6

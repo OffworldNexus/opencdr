@@ -1,6 +1,6 @@
 # ADR-0001: Guest ABI, verifier placement and input identification
 
-- Status: Amended (#128), pending strategist acceptance
+- Status: Accepted (amended by #128; strategist, 2026-12-05)
 - Date: 2026-12-05 (accepted); amended 2026-12-05 (#128)
 - Issue: #21 (epic #9); amendment #128 (owner answers on #125, #116)
 - Design: [images-ir.md](../design/images-ir.md) §4.1–§4.3, §4.9, §5
