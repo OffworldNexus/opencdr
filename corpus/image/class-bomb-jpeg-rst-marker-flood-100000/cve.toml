@@ -1,0 +1,18 @@
+id = "class-bomb-jpeg-rst-marker-flood-100000"
+class = "image"
+format = "jpeg"
+family = "bomb"
+title = "JPEG bomb: 100000 restart markers inside the scan, DRI=1"
+affected = "any decoder of this format"
+sources = ["https://www.w3.org/Graphics/JPEG/itu-t81.pdf"]
+bug_class = "recursion-bomb"
+reproducer = "generator"
+analogue_note = ""
+expect = "either"
+canary = "OPENCDR-CANARY-E1594610"
+must_not_contain = ["<script", "/JavaScript", "/Launch", "OPENCDR-CANARY-E1594610"]
+max_memory_mb = 64
+max_fuel = 2000000000
+file = "input.jpg"
+sha256 = "a690c7cbd7a5750dd51d3bb3ca3a62034beb7ba28da74d05ab908914b816bd18"
+bytes = 200173

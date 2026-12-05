@@ -1,0 +1,1155 @@
+# Provenance of the third-party test inputs in this format directory. Accepted entries only.
+# Schema: docs/research/test-inputs.md, section 6; the rules are in tools/manifest_rules.py.
+# Only field names and values of the upstream files are recorded; removed metadata values are never stored.
+
+[[file]]
+name = "wild/png-libpng-gray/gray-1-1.8-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "99391c36984b60ba557a396e635b841d8ede25043ea54720a585286147baee17"
+sha256_upstream = "83f2309fe4ea2c06109a9fa8b0a507ac58ba5b7d41b0c1cda13138c4a7622cb8"
+bytes = 141
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-1-1.8-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "1-bit", "1.8", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-1-1.8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "47e97a899398b1cf5099392258f671b2bd897d03d71d9a524674af19c057665d"
+sha256_upstream = "3d173dcec82b8c878bf65dfee7799d05fad0117b68ccf56d260fa5f1eddc42da"
+bytes = 127
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-1-1.8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "1-bit", "1.8"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-1-linear-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "4a55a812227f1708dc739a673e7629d26628ef0515c1b08160c0fe9a3312c9c7"
+sha256_upstream = "106f15335fb98d96149113f79657f2c1bdf3e939b2e8d6be8a4c94c995e9f931"
+bytes = 141
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-1-linear-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "1-bit", "linear", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-1-linear.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "4ca6cddc3869585ad41e0d1545d4e5551cf453f2c64dd327ff349f59ad76c40e"
+sha256_upstream = "1bc53e1e00c6e21e0bd1d7cf40904948366303f98c7ff6a4463d142b4802385d"
+bytes = 127
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-1-linear.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "1-bit", "linear"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-1-sRGB-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "e2a9d6d8c8c1df9d26a3611b74330d3a6583cc1275a1fffc16d623b2274cdde5"
+sha256_upstream = "17cf26259f3ba6a6b70f9ff972996dfc83f73e95a7486dc3cba9699c8473c6d1"
+bytes = 94
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-1-sRGB-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "1-bit", "sRGB", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-1-sRGB.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "ae1a555d28ed5682b074a8052b7b3e89c6e6f72bdc1079677f130b41bc10c745"
+sha256_upstream = "44c5d094008a2388b4d3088b261eb2af668cc800f4d11fcb828fc24e47913a19"
+bytes = 80
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-1-sRGB.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "1-bit", "sRGB"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-1-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "5add8d0f17893a7396533598cbe64d3a4c5dc3a468605464767901231e04b2f1"
+sha256_upstream = "2e31d68e0073b66c8077f5db7cbde1dc7edcf0a66839b1330b9cc972f4f7a604"
+bytes = 81
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-1-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "1-bit", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-1.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "247f28d25407ddac9f3cffa643c1cc1e19fc521678b98c9cfa568bb827bc7b78"
+sha256_upstream = "c747f0a2b921c64c2ac85e58a44710a1559a87aa8d9ffb26fc7cb616a085ebfd"
+bytes = 67
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-1.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "1-bit"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-16-1.8-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "2538096454f4b08f3623ab8a241b85896cb39a5140f6ddf30d2266cebb24f1d9"
+sha256_upstream = "5b7b3179a4ad997f1d12ae020cb28536d89e71086118bd93e5774cd2de14e236"
+bytes = 560
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-16-1.8-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "16-bit", "1.8", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-16-1.8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "2538096454f4b08f3623ab8a241b85896cb39a5140f6ddf30d2266cebb24f1d9"
+sha256_upstream = "5b7b3179a4ad997f1d12ae020cb28536d89e71086118bd93e5774cd2de14e236"
+bytes = 560
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-16-1.8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "16-bit", "1.8"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-16-linear-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "9d54ce8862a27cb11b882d77e3ddaefea2a3801f27c8e79945afa089f004ab24"
+sha256_upstream = "4f079601662e06fa01dbbfb09a6e0e5d154e084f52e97abc4f9c142ec3aff755"
+bytes = 560
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-16-linear-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "16-bit", "linear", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-16-linear.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "9d54ce8862a27cb11b882d77e3ddaefea2a3801f27c8e79945afa089f004ab24"
+sha256_upstream = "4f079601662e06fa01dbbfb09a6e0e5d154e084f52e97abc4f9c142ec3aff755"
+bytes = 560
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-16-linear.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "16-bit", "linear"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-16-sRGB-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "2b3c7d67b1a6daa3cba297e97f8c6780575d9b0c483610b96fc9fdb059d8859d"
+sha256_upstream = "7528a538e8ca97f49569dc58616314efa113aac96e959f168dd1aa91fd6d4f5e"
+bytes = 513
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-16-sRGB-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "16-bit", "sRGB", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-16-sRGB.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "2b3c7d67b1a6daa3cba297e97f8c6780575d9b0c483610b96fc9fdb059d8859d"
+sha256_upstream = "7528a538e8ca97f49569dc58616314efa113aac96e959f168dd1aa91fd6d4f5e"
+bytes = 513
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-16-sRGB.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "16-bit", "sRGB"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-16-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "5135402effc5ad481495d3d0f9a73b63e4faaafae2451fdc1595e48fd4595953"
+sha256_upstream = "f150b76c824e4870322d6564a214a8ef00b4b100d5fd6f5ba551f6f242005bcc"
+bytes = 500
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-16-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "16-bit", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-16.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "5135402effc5ad481495d3d0f9a73b63e4faaafae2451fdc1595e48fd4595953"
+sha256_upstream = "f150b76c824e4870322d6564a214a8ef00b4b100d5fd6f5ba551f6f242005bcc"
+bytes = 500
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-16.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "16-bit"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-2-1.8-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "e0edd790ae59fce79f153d8c5418628ecd11ee5df0befbe7c1d7b8847e949225"
+sha256_upstream = "2339a4da318d49e1f7ab1881893801d4597fcd1bb34b6a0a566e1b88829f6343"
+bytes = 141
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-2-1.8-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "2-bit", "1.8", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-2-1.8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "f646ab6e875a2371c861b88463cdd234f9ca28be63deb93f242e37fc985cac4b"
+sha256_upstream = "409565119d3783e9f31637871fd39bbdf55bab0991dd593324461b85475b76f5"
+bytes = 127
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-2-1.8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "2-bit", "1.8"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-2-linear-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "b3212504d7cccece335ae6afc545a8bf04ed6266891eece44731e90e8bacdc17"
+sha256_upstream = "314690b2ed9949b3c0b9db646bec9e1bbdcd2460960a80816b19f57f9679d463"
+bytes = 141
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-2-linear-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "2-bit", "linear", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-2-linear.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "2ee6ba2fc4b761a71028aa5166a9dc50e78477211ab80760e54346245fe29510"
+sha256_upstream = "24f8aa3b3f28a693c58e92af8ba1240244894886e64ce36fb5ca4f0b33e799b4"
+bytes = 127
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-2-linear.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "2-bit", "linear"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-2-sRGB-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "d90f83435c5ea871825c8fbd79baed3d929dfc4aa59dcfc9025f61dc148b0ffa"
+sha256_upstream = "e51c60e394fb8ab61e6550f6ef3b167d61f610b2e1c58983b8ff2fa80f0677d6"
+bytes = 94
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-2-sRGB-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "2-bit", "sRGB", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-2-sRGB.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "b28b575285004a15e7e72895f172055f5bb22896849554facb6f402153d62ca0"
+sha256_upstream = "61910a8564ff4251e7dbc8f2043f85b981817f36c0c3fd2cc0dcfba90468056f"
+bytes = 80
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-2-sRGB.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "2-bit", "sRGB"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-2-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "255d987417e0eb8fe277763131c23bf7bc72103ff6bf8da0b9697df1d225e69c"
+sha256_upstream = "c36d10c8498bbe148bc44d41e0243137e47b07402dfb8e58978d1a9b5029cabc"
+bytes = 81
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-2-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "2-bit", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-2.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "095ba29dc4e01b6d51bba83542e7b757ec4a9efe5fd8b3491b1164159642bfcc"
+sha256_upstream = "9578cb4d1fc771b10a1e7c048d78cd22e39098f915513dd6885b7ac596d0c476"
+bytes = 67
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-2.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "2-bit"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-4-1.8-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "471be65ed47cd0bdb41911a1d5ac1a8e26a0530f64b9a81b06a7c4ddad06f0f7"
+sha256_upstream = "6cf0e2dcaeeeb7746401db10630604e3b5b5cbf958c1da5de69371c0208c9203"
+bytes = 143
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-4-1.8-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "4-bit", "1.8", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-4-1.8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "46143ecd87d3062b4ebbd22bebe41fd5a53be022ede20aef35252c4cd09f098d"
+sha256_upstream = "9921e23cb5a23980fda74ac5a09c786608c7d8c33cfe07ca5bd715609adf0ba6"
+bytes = 129
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-4-1.8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "4-bit", "1.8"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-4-linear-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "88d4894b31b6ae062dda2295d91db5906b0fea7c6cc7541a5e6b6940a9aed34e"
+sha256_upstream = "0aaa42f91dd242a144e49c1bb896c170cc5261d9b04eb299ea1bb7baf25a606e"
+bytes = 143
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-4-linear-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "4-bit", "linear", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-4-linear.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "fe9c3a31ab8500d568e04a96277f7622763b499896779ab8ca5008a3a9006b20"
+sha256_upstream = "160e41e774b6c1de8f247cd76f959bb5b1033a2e99f9f2ab57f20380f18ba2bd"
+bytes = 129
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-4-linear.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "4-bit", "linear"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-4-sRGB-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "0bd2b64d927d29fb1d417c9bcfcaa8639b39f888ead245dc0dd35c07b41d0e3e"
+sha256_upstream = "b61a35601140c6bff052ef32d1df2287df23bb9244853392e06dc362b5efe39f"
+bytes = 96
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-4-sRGB-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "4-bit", "sRGB", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-4-sRGB.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "c6075e15ab7b64237aae18c2f30f287ec4dcaadba6f6e2b612406b415b4ba2d9"
+sha256_upstream = "ae1be17bf3f6c4f9e918a78cbad376854f4f76580ca56583829b466ec74fcda4"
+bytes = 82
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-4-sRGB.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "4-bit", "sRGB"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-4-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "fc9e413321d8602362b98f0be87d5371fc5e9a57698be0f30d8b8d78546166de"
+sha256_upstream = "217248c079a0ed7896803a2bf5d9719b6060ef898314a5f6ab898c6c4349f341"
+bytes = 83
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-4-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "4-bit", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-4.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "758a37c7c4eedf2d4858f5f81214b6db782eee2f0fd7b82b5c68f4e66f4a8146"
+sha256_upstream = "480042992a4aace736b7f85e3957eeb5f00cba6f403d1a299a0041b06d442012"
+bytes = 69
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-4.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "4-bit"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-8-1.8-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "f63d2692ccb0e295f85ae7cd8619b44179a4d2b078c1af5306b03b8f0d4fe014"
+sha256_upstream = "ce8031e8a126ecbbbc7db125bcd257050e8243de2b58fc70f6d72133f29d5c35"
+bytes = 143
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-8-1.8-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "8-bit", "1.8", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-8-1.8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "599e5202294493b623a990b5610b965702df28efe0dcd3b2f1b57d2df9ff485c"
+sha256_upstream = "ec9d366875f40f08b13bbc5f8fd679d97bd1221d98d1358fd7cec1107697f353"
+bytes = 129
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-8-1.8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "8-bit", "1.8"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-8-linear-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "5fb8f60e653a4a463435e72fe147feab48d24deced468e6fb87bf5c2164cb673"
+sha256_upstream = "a2a557651db88d89072293202d53ccb52fe126cfd4dbd5c5eef21bb896d7bd24"
+bytes = 143
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-8-linear-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "8-bit", "linear", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-8-linear.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "843a429454716b5f22e250bd43dae922ef2f4ef48dba8fd168e1624328d3bcf0"
+sha256_upstream = "1e92f0d4bca22c8857d99608027a1e1be45a93efe22d2a7d2626c49a7a462961"
+bytes = 129
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-8-linear.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "8-bit", "linear"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-8-sRGB-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "9199a4fb0cdcb17068bf7f63ec7a30d5404e344cb3afe3394ea97bb0716f0761"
+sha256_upstream = "538a6040f599c19dbfa652728a39bb3e4caab04e08f03556ca5a6397d5d96b68"
+bytes = 96
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-8-sRGB-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "8-bit", "sRGB", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-8-sRGB.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "810c67b43eef57983d973cb18e4e85d408faabb9df5304686f50832c39e68877"
+sha256_upstream = "98475c6238165fd682ddbfb937ad9ccfbceb7ed31dd6f82df6b538a1fc8b5cb8"
+bytes = 82
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-8-sRGB.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "8-bit", "sRGB"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-8-tRNS.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "e8c2f5c7f99176b6023cd949a7acdd3f0947ef4541370dfc16c607602b41936e"
+sha256_upstream = "6e14dce9350fc40f7ee542d1dc788fbf6c1c0178515ea8b76ffa0b18bcf54e8a"
+bytes = 83
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-8-tRNS.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "8-bit", "tRNS"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "f936084b2d3aa40d16ae10c182641ad45548f5c2ff44d1e125a33af16eefc24a"
+sha256_upstream = "5c52e4295af12673caf6e9bb5b690a4a50ddf807ec9ddcceef4d1d5ab5b914a4"
+bytes = 69
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray", "8-bit"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-alpha-16-1.8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "c725991373551eaff074b75209c340051c6296697b85af94c7ff1734dd68904f"
+sha256_upstream = "5f13d6371db68d41d3564465cb7fa781585966c27bf53ffddfbbba67ff6f33ce"
+bytes = 735
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-alpha-16-1.8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray-alpha", "16-bit", "1.8"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-alpha-16-linear.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "22c97e3036ef650e3ce4da926076c342816ee71033c82a7fb7480337da99a9ec"
+sha256_upstream = "2c4c428caf6b37bc16fb1a8dcaee2765114195eca7fd995053dbe5803636e53c"
+bytes = 735
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-alpha-16-linear.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray-alpha", "16-bit", "linear"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-alpha-16-sRGB.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "24a242554e13217479545d8f80a48a6c4f74a9afee971a5afb78b75fa9a04f6d"
+sha256_upstream = "f6810ae417083de5fbcfe9375b1c98892c389efcae9726c89dabbcfc6554d394"
+bytes = 688
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-alpha-16-sRGB.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray-alpha", "16-bit", "sRGB"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-alpha-16.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "c71200f17dd1c42c59084490e461399d114349ca000ffc6dbdec29a34c29a9b8"
+sha256_upstream = "dc3444bd2457c7c3414359bed6f05d1a5b84c08186b3b54a9ab4a4c503775f63"
+bytes = 675
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-alpha-16.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray-alpha", "16-bit"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-alpha-8-1.8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "820bb8ce060ca4f47aea11c8f623306aad5dcd2bec41c0f6c0aa19585b26a03e"
+sha256_upstream = "3fcacd9656324b5fc86d35db1975292013dc10c789080e1693a100e544eb4536"
+bytes = 560
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-alpha-8-1.8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray-alpha", "8-bit", "1.8"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-alpha-8-linear.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "af70f937967b101aed3bf007b308117f31e3f750c9fe1375475ded56e870d3df"
+sha256_upstream = "92f93403a4337e88a441d7ac99bce62ea74df0c7766476397c5a476c214f54a5"
+bytes = 560
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-alpha-8-linear.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray-alpha", "8-bit", "linear"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-alpha-8-sRGB.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "1547edb776b38f52f1da32971172c06ba830beac0148acf169849233520f7a69"
+sha256_upstream = "02edd1e34627de45fe9268237be35dc108776a19f6b6b8714e790e843ff3770d"
+bytes = 513
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-alpha-8-sRGB.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray-alpha", "8-bit", "sRGB"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png-libpng-gray/gray-alpha-8.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "a27dd21ae85d1f6446472a45c897aac3435878fb41caeb188953daa4181f5673"
+sha256_upstream = "c0e327f49e2b0deda69811cdf20d36f2ff54f9335e11647755ad4473a6f1408a"
+bytes = 500
+modified = true
+origin = "https://github.com/pnggroup/libpng/tree/libpng18/contrib/testpngs"
+source_url = "https://github.com/pnggroup/libpng/blob/libpng18/contrib/testpngs/gray-alpha-8.png"
+author = "John Bowler"
+fetched = 2026-12-05
+licence = "PNG Reference Library License v2"
+licence_file = "wild/licenses/libpng.txt"
+evidence = "E2"
+features = ["png", "gray-alpha", "8-bit"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 44 }, { chunk = "iTXt", bytes = 116 }]
+metadata_allowlist = []
+generator = "none"
