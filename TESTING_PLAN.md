@@ -22,6 +22,23 @@ Each story has an id; every test carries it in its name. No test exists unless i
 
 ---
 
+## 2b. Camera RAW Input (Milestone 1)
+
+> **PROPOSED — awaiting owner validation.** Validation happens on the human review issue "Validate TESTING_PLAN.md update for RAW input"; no RAW test or code may be written until it is closed. This proposal also appends the RAW bug classes to the CVE-1 class list in §6; that appended wording is part of what awaits validation.
+
+- **RAW-1 A camera RAW in, a workable image out:** A photographer hands over a camera RAW of about 100 MB from any camera brand the documentation lists and gets back a workable image that matches the documented rendering of that RAW within the documented tolerance, and within the memory the documentation promises. The image comes in one of the formats the photographer chooses (WebP by default), never as a camera RAW.
+- **RAW-2 Orientation is respected:** A camera RAW shot in any orientation comes out upright, with the orientation reset so no viewer rotates it again, the same promise IMG-3 makes for other images.
+- **RAW-3 Asking for less decodes less:** Ask for an image no bigger than a given size and the RAW is decoded at that size, so the result fits and the memory needed follows the requested size rather than the sensor's size; where a camera's format cannot be decoded that way, the documentation says so and the measured memory agrees.
+- **RAW-4 Oversized RAW is refused up front:** A camera RAW larger than the size limit in the policy is refused before any of its contents are read (or, when it arrives as a stream of unknown length, as soon as the limit is crossed), and the message names the setting that limits input size and the value to change.
+- **RAW-5 Broken camera RAW fails cleanly:** A camera RAW with a lying header, wrong sizes, looping internal directories or truncated data is rejected with a named reason, never a crash, a hang or a partial image.
+- **RAW-6 Bombs are cheap rejections:** A camera RAW that claims absurd sensor dimensions, or compressed data that inflates far beyond its declared size, is rejected quickly and within the memory budget.
+- **RAW-7 Same camera RAW, same bytes on every host:** The same camera RAW with the same policy gives byte-identical output, or the identical rejection, from the command line and from the Rust, Python and Node libraries.
+- **RAW-8 The documented RAW memory is true:** Across a ladder of camera RAW sensor sizes, from small up to the largest the documentation lists, the memory measured while decoding never exceeds what the documentation states, and is not wildly pessimistic.
+- **RAW-9 Camera leftovers stay behind:** By default nothing but pixels survives a camera RAW, so the embedded preview or thumbnail, the maker notes and the identifying details never come through. When asked, only the allow-listed useful fields are kept, and any text that is kept is clean text.
+- **RAW-10 A RAW that is also something else is only an image:** A camera RAW that is secretly also an image in another format, an archive, a script or a document comes out as only an image, and the extra content is gone.
+
+---
+
 ## 3. Constraints, Resources & Honest Numbers
 
 - **RES-1 The documented budget is true:** For image sizes across a ladder (small, large, extremely wide, extremely tall), the memory and instruction budget stated in the documentation is never exceeded by what was measured, and is not wildly pessimistic.
@@ -50,7 +67,7 @@ Each story has an id; every test carries it in its name. No test exists unless i
 
 ## 6. Past-CVE Regressions
 
-- **CVE-1 Every major past attack on a media class is rejected or disarmed:** For each class in scope (images now; PDF, audio and video as their milestones land), a harmless reproduction of each major past CVE and bug class (oversized dimensions, malformed compression tables, heap-corruption triggers, decompression and pixel bombs, polyglots, active content in metadata, external-reference fetches, recursion bombs) is processed on every host, and the result is either a rejection or an output that contains none of the malicious part, parses in an independent strict reader, and stayed within its budgets.
+- **CVE-1 Every major past attack on a media class is rejected or disarmed:** For each class in scope (images now; PDF, audio and video as their milestones land), a harmless reproduction of each major past CVE and bug class (oversized dimensions, malformed compression tables, heap-corruption triggers, decompression and pixel bombs, polyglots, active content in metadata, external-reference fetches, recursion bombs, sensor-dimension and strip-count bombs, malformed tables in lossless image data, compressed data that inflates beyond its declared size, directory and maker-note loops, lying offsets and lengths, lying box sizes, truncated image data, and camera RAW files that are also another file kind) is processed on every host, and the result is either a rejection or an output that contains none of the malicious part, parses in an independent strict reader, and stayed within its budgets.
 - **CVE-2 The coverage is visible:** A generated ledger lists, per class, each major CVE or bug class as covered, planned, or not applicable (with the reason), and a milestone cannot be released with a planned entry.
 - **CVE-3 Fuzzing finds nothing new, and keeps what it found:** Fuzzing the intermediate-data verifier and every parser finds no crash within the gate budget; any crash found earlier stays in the corpus as a permanent regression.
 
