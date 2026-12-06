@@ -10,7 +10,7 @@ use opencdr_core::FormatId;
 use crate::{isobmff::match_isobmff, magic::match_magic, svg::match_svg};
 
 /// The number of bytes identification reads: the input's first 256 bytes, at most.
-pub const PREFIX_LEN: usize = 256;
+pub const PREFIX_LEN: usize = opencdr_core::IDENTIFY_PREFIX_BYTES;
 
 /// Names the format of `prefix`, reading at most its first [`PREFIX_LEN`] bytes in one forward pass
 /// with fixed work. `None` covers unknown, empty and short input; it never panics.

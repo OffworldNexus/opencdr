@@ -20,3 +20,5 @@ opencdr-core = { path = "../opencdr-core" }
 [dev-dependencies]
 # Dev only: the cross-check that every id this guest returns is a row of the policy's format table.
 opencdr-policy = { path = "../opencdr-policy" }
+# Dev only: the one builder of the identify module for wasm32, shared with the host's tests.
+opencdr-testkit = { path = "../opencdr-testkit" }

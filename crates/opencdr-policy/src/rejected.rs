@@ -9,7 +9,7 @@
 use core::fmt;
 
 use crate::code::Code;
-use crate::formats::Format;
+use crate::formats::{Format, FormatRow};
 use crate::key;
 use crate::kind::Kind;
 use crate::limit::LimitValue;
@@ -135,6 +135,27 @@ impl Rejected {
             output: None,
             reasons: Vec::new(),
         }
+    }
+
+    /// A recognised format this build has no decoder for: `unsupported-format`, naming the row's format.
+    #[must_use]
+    pub const fn unsupported_format(row: &FormatRow) -> Self {
+        Self::new(Code::UnsupportedFormat).with_input_format(row.name)
+    }
+
+    /// An output this build cannot write: `output-not-available`, keyed by `output_format`, naming the format.
+    #[must_use]
+    pub const fn output_not_available(output: Format) -> Self {
+        Self::new(Code::OutputNotAvailable)
+            .with_key(key::OUTPUT_FORMAT)
+            .with_output(output)
+    }
+
+    /// A resource cap the attempt reached: `code` (`fuel-exceeded` and the rest), the key that changes it, and
+    /// the limit's value.
+    #[must_use]
+    pub const fn exceeded(code: Code, key: &'static str, limit: LimitValue) -> Self {
+        Self::new(code).with_key(key).with_limit(limit)
     }
 
     /// The `no-alternative-accepted` rejection of a list, one reason per alternative in order.

@@ -6,9 +6,22 @@
 use opencdr_core::status::{decoder, encoder};
 
 use crate::code::Code;
+use crate::formats::Format;
 use crate::key;
 use crate::kind::Kind;
 use crate::rejected::Rejected;
+
+impl Source {
+    /// The source a decoder of `format` reports under: the TIFF decoder is the only one that may return
+    /// status 11 (camera RAW), so the table needs to know which decoder ran.
+    #[must_use]
+    pub const fn of(format: Format) -> Self {
+        match format {
+            Format::Tiff => Self::Tiff,
+            Format::Png | Format::Jpeg | Format::Gif | Format::Webp | Format::Bmp => Self::Other,
+        }
+    }
+}
 
 /// The refusal flags an attempt's decoder was started with: whether it permits animation (`bit 0`)
 /// and pages (`bit 3`), both derived from the alternative's kind.

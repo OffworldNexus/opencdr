@@ -1,0 +1,36 @@
+[package]
+name = "opencdr-host"
+description = "OpenCDR host core: the one native Rust host (engine, load check, checked imports, identify, verifier, lockstep pipeline and the alternatives loop)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# wasmtime is pinned exactly: fuel counts depend on the version (design §6.1). The feature set is the lean one of
+# guest-abi.md F11: no profiling (ittapi), no cache (option-ext), no WASI, no wat, no gc, threads or component
+# model. `anyhow` is not needed with these features. Its build pulls `cc` (a build script that compiles a small C
+# helper) and `memfd` (a runtime dependency); both are permissively licensed and no ittapi or WASI code is linked.
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+opencdr-policy = { path = "../opencdr-policy" }
+sha2 = "=0.10.9"
+wasmparser = "=0.263.0"
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std"] }
+# The `testkit` feature only: the WAT assembler the fixtures use, and the shared artifact builders.
+wat = { version = "=1.264.0", optional = true }
+opencdr-testkit = { path = "../opencdr-testkit", optional = true }
+
+[features]
+# The shared test fixtures (`testkit`) and the diagnostic counters the tests read. Off in every shipped build.
+testkit = ["dep:wat", "dep:opencdr-testkit"]
+
+# The crate's own integration tests are built against the library without `cfg(test)`, so they need the feature:
+# this dev-dependency on the crate itself turns it on for them (and for its unit tests).
+[dev-dependencies]
+opencdr-host = { path = ".", features = ["testkit"] }

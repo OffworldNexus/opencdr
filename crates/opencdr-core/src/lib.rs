@@ -19,5 +19,9 @@ pub mod status;
 
 pub use fit::{FitError, Fitted, OversizeMode, PageCaps, fit_page, pixel_count};
 pub use format_id::FormatId;
+
+/// The number of input bytes the identify guest may read, and the host serves it: the first 256 bytes of
+/// the input (ADR-0001 decision 7). One owner for the guest and the host.
+pub const IDENTIFY_PREFIX_BYTES: usize = 256;
 pub use orientation::Orientation;
 pub use read::{ReadError, guest_address, read_at};
