@@ -6,7 +6,7 @@ entry names it covers (a CVE rule lists its CVE id as a prefix), so an entry nob
 raises LookupError: a new entry stays unmapped until someone maps it on purpose. A Ref starting
 with "@" is one row per format, looked up in PER_FORMAT. A verified CVE entry maps to its CVE
 row and a class entry to a `class-*` row of its format (an analogue of a CVE never covers the CVE
-row); a second Ref is added only when the entry truthfully proves both. The mapping note in
+row). Class entries of the identify family are the exception: they prove X04, which has no per-format class row. A second Ref is added only when the entry truthfully proves both. The mapping note in
 docs/research/2026-12-05-image-cve-sources.md lists the near fits. Ref names are validated only by
 `make cve` (scripts/cve_ledger.py) against docs/testing/CVE-COVERAGE.md; this module only resolves them.
 
@@ -272,6 +272,21 @@ external-reference * => @ext L04 : stylesheet-pi
 external-reference * => @ext : url xxe-file unc v5-linked-profile-http-url v5-linked-profile-local-path
     v5-linked-profile-posix-path v5-linked-profile-traversal v5-linked-profile-unc file-path
     https-remote-resource xinclude xxe-http
+identify jp2 => X04 : signature-box-jp2 signature-box-jpx signature-box-jpm signature-box-jph
+    signature-box-only signature-box-truncated-11-bytes jp2-brand-in-ftyp-at-offset-4
+identify j2k => X04 : codestream-soc-siz codestream-soc-then-eoc codestream-cod-before-siz
+identify cr2 => X04 : tiff-header-cr-marker precedence-over-valid-tiff
+identify cr3 => X04 : ftyp-crx-major ftyp-crx-compatible-only ftyp-crx-and-mif1
+identify crw => X04 : ciff-heapccdr
+identify orf => X04 : iiro-little-endian iirs-little-endian mmor-big-endian
+identify rw2 => X04 : iiu-panasonic-banner
+identify raf => X04 : fujifilm-ccd-raw
+identify mrw => X04 : mrm-prd-block
+identify x3f => X04 : fovb-empty-directory
+identify svg => X04 : bare-root utf8-bom-then-root leading-whitespace-then-root xml-declaration-then-root
+    declaration-generator-comment-then-root doctype-svg-then-root doctype-svg-internal-subset-then-root
+    prefixed-root-svg-colon xml-stylesheet-prologue-before-root uppercase-root-name root-name-svgx
+    html-page-holding-an-svg
 """
 
 

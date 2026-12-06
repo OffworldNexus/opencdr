@@ -3,6 +3,16 @@
 # data. The generator reads it; it decides nothing on its own, and a value that is not here is not inferred.
 
 # The sentence the IJG (libjpeg) licence asks products to carry in their documentation.
+# Condition (2) of the IJG licence: "If only executable code is distributed, then the accompanying documentation
+# must state that 'this software is based in part on the work of the Independent JPEG Group'". The sentence below
+# is that statement. Three inputs make the notice for `jpeg-encoder` 0.7.1 (`(MIT OR Apache-2.0) AND IJG`, #201):
+# this sentence, deny.toml's `IJG` allowance, and the licence text (the crate's own `LICENSE-IJG`, else
+# tools/notices/spdx/IJG.txt). No election is needed: both sides of the OR are allowed and both texts are shipped.
+# Checked on 2026-12-06 by running `crate_entry` on the unpacked 0.7.1 crate (sha256 of the .crate file
+# a0370574b86f7eca156b9f298392b5e69a23f8c86f3f865add60bbc2e79467a6): `ijg` true; texts LICENSE-APACHE,
+# LICENSE-MIT and LICENSE-IJG. That LICENSE-IJG is written by the crate's publisher, not copied from the IJG: it
+# lists the IJG-derived files (src/fdct.rs, src/avx2/fdct.rs) and then the IJG terms. Re-check it when the crate
+# version changes (a new release may drop the file; the standard text is then used and labelled as such).
 ijg_sentence = "This software is based in part on the work of the Independent JPEG Group."
 
 # The ONE list of shipped target triples. `make deny` and `make notices` read it via `notices.py triples`.

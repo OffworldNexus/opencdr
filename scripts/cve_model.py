@@ -18,7 +18,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import MappingProxyType
+
+# A value of a manifest's optional `[policy]` table: a flat setting, never a nested table.
+PolicyValue = bool | int | str | tuple[str, ...]
 
 CLASSES = ("image", "pdf", "audio", "video", "container")
 FORMATS = frozenset(
@@ -95,7 +99,9 @@ class Manifest:
     """A corpus entry that passed its schema and file checks.
 
     `rows` are the Refs it proves, `fmt` its lowercase `format` ('' when absent), `sources`
-    its source URLs. `bug_class` is documentation only: it is not a link key.
+    its source URLs. `bug_class` is documentation only: it is not a link key. `policy` is the
+    optional `[policy]` table, read-only and empty when the manifest has none: the Policy
+    settings the entry runs under, handed to the outcome oracle as written (lists become tuples).
     """
 
     cls: str
@@ -104,6 +110,9 @@ class Manifest:
     fmt: str
     sources: tuple[str, ...]
     ident: str
+    policy: Mapping[str, PolicyValue] = field(
+        default_factory=lambda: MappingProxyType({}), compare=False, hash=False
+    )
 
 
 @dataclass(frozen=True, slots=True)

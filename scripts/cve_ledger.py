@@ -25,7 +25,7 @@ import re
 import sys
 import tempfile
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
 
@@ -61,10 +61,14 @@ OracleRunner = Callable[["Analysis"], tuple[int, list[Problem]]]
 
 @dataclass(slots=True)
 class Analysis:
+    """What the oracle runner receives: the page, the derived ledgers and every well-formed manifest
+    (with its optional `[policy]` table in `Manifest.policy`)."""
+
     doc: str
     rows: list[Row]
     ledgers: list[ClassLedger]
     problems: list[Problem]
+    manifests: list[Manifest] = field(default_factory=list)
 
 
 def _link(
@@ -175,14 +179,15 @@ def analyse(root: Path) -> Analysis:
         )
     index = {(row.cls, row.ref): row for row in rows}
     covering: dict[tuple[str, str], set[str]] = {}
-    for manifest in discover(root, CORPUS, problems):
+    manifests = discover(root, CORPUS, problems)
+    for manifest in manifests:
         if not _link(manifest, index, problems):
             continue
         for ref in manifest.rows:
             covering.setdefault((manifest.cls, ref), set()).add(manifest.fmt)
     frozen = {key: frozenset(formats) for key, formats in covering.items()}
     ledgers = [derive(cls, rows_by_class.get(cls), frozen) for cls in CLASSES]
-    return Analysis(doc, rows, ledgers, problems)
+    return Analysis(doc, rows, ledgers, problems, manifests)
 
 
 def oracle_line(wired: bool, exercised: int) -> str:
