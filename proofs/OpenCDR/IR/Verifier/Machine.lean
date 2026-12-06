@@ -138,10 +138,12 @@ def headerStep (m : Machine) (p : VParams) (tag blen : UInt64) (fr : List UInt8)
          lastMeta := 0 }
 
 /-- One `Meta` frame; the document's `meta_count` of them follow the first header. -/
-def metaStep (T : Tables) (m : Machine) (tag : UInt64) (fr : List UInt8) (len : UInt64) :
+def metaStep (T : Tables) (p : VParams) (m : Machine) (tag : UInt64) (fr : List UInt8) (len : UInt64) :
     Option Machine := do
   need (decide (tag = tagMeta) && ltW m.metaDone m.metaCount)
   let id ← metaFrameOk T fr len m.lastMeta
+  -- the field's bit must be in the mask (#181): bit `id − 1`; the `1 ≤ id` test is local
+  need (leW 1 id && decide (((p.metaMask >>> (id - 1)) &&& 1) = 1))
   let done := m.metaDone + 1
   pure { m with metaDone := done, lastMeta := id,
                 phase := if decide (done = m.metaCount) then phaseStart else phaseMeta }
@@ -181,7 +183,7 @@ def stepMachine (T : Tables) (p : VParams) (m : Machine) (len : UInt64) (win : L
     let fr ← takeExact win len
     if decide (m.phase = phaseBegin) then beginStep m fr
     else if decide (m.phase = phaseHeader) then headerStep m p tag blen fr
-    else if decide (m.phase = phaseMeta) then metaStep T m tag fr len
+    else if decide (m.phase = phaseMeta) then metaStep T p m tag fr len
     else if decide (m.phase = phaseStart) then startStep m tag blen fr
     else if decide (m.phase = phaseEnd) then endStep m tag blen
     else none

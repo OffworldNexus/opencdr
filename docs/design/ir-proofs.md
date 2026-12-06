@@ -84,7 +84,7 @@ Kernel cases (each paired with `safeIRb` through `verdict` where a `Params` can 
 | in-mask then out-of-mask | `keep` and `external`, mask `0b11` | `Meta` 1, then `Meta` 13 | refuse |
 | reserved bits | `rawOf` with `mf` ∈ {2¹⁴, 2¹⁵, 2¹⁶, 2⁴⁰, 2⁶³, 2⁶⁴ − 1}, under mode `keep` and under `none` | `Begin` | `step` returns `none`; `finish` is `false` |
 
-**Rust reference (#133) mirrors** (the mask check lands there: today's `opencdr-ir` `parse` and `serialise` take no params, and #181's slices do not add one) `decodeParams` on the 32 bytes (refusals for a fourth word with any bit above 13 and for the mode/mask mismatch) and the `Meta` bit test; its fuzz and differential draw the fourth word from `0`, every union of groups, each single bit 0–13, the reserved values above and random `u64`, each under every metadata mode, and run the exhaustive 14 × 14 matrix of single-bit masks against one-field streams of every id.
+**Rust reference (#133) mirrors** (the per-Meta-frame bit test in the Rust reference's `parse` lands with #133; the 32-byte params refusals are already in `opencdr-ir`'s `VerifierParams`); its fuzz and differential draw the fourth word from `0`, every union of groups, each single bit 0–13, the reserved values above and random `u64`, each under every metadata mode, and run the exhaustive 14 × 14 matrix of single-bit masks against one-field streams of every id.
 
 **Independent review of `SafeIR_v1`.** The spec's author is not the verifier's author (#87). `review-sec` attacked the spec for streams it admits that `ir-contract` forbids, and found none (§9). Before T1 is claimed, a person who wrote neither the spec nor the verifier reviews `Spec.lean` and `Text.lean` against `images-ir.md` §4.4–§4.7.
 

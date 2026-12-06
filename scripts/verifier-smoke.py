@@ -4,7 +4,7 @@
 #     "wasmtime==51.0.0",
 # ]
 # ///
-"""Regression smoke test of the verifier module on ONE instance (#166, fix pass 2).
+"""Regression smoke test of the verifier module on ONE instance (#166, fix pass 2; #181).
 
     uv run --no-project scripts/verifier-smoke.py dist/verifier/verifier.placeholder.wasm
     uv run --no-project scripts/verifier-smoke.py MODULE --survival   # measurement only
@@ -16,9 +16,22 @@ Groups, run in order on the same instance (the host's one-instance-per-document 
         finished state, a wrong magic, and a frame after End are refused (1), state untouched;
   (iii) hostile frame lengths (negative, 2^63-1, 0, 7, 4097, 524297 and the maximum 524296):
         1, no trap, state untouched;
-  (iv)  300,000 refused step cycles over all window lengths: no trap (arena leak check).
+  (iv)  300,000 refused step cycles over all window lengths: no trap (arena leak check);
+  (v)   the metadata field mask (#181, ADR-0001 decision 6 as amended): under `keep` with mask 0b11,
+        Meta 1 is accepted and Meta 13 refused with the state untouched; Meta 1 then Meta 13 is
+        refused; under `none` with a non-zero mask, and under `keep` or `external` with a zero mask,
+        Begin is refused, state untouched; `keep` with mask 1 and each of bytes 26..31 set on its own
+        refuses Begin; Meta ids 0, 15 and 65535 are refused under the full mask, state untouched. Each
+        refusal has a positive control on the same stream.
 Exit 0 only if every group passes. `--survival` runs only (i) without failing on a trap and prints
 how many distinct lengths survived before the first trap.
+
+The window offsets are the `opencdr-ir` constants (WINDOW_STATE_AT = 32, WINDOW_FRAME_AT = 96,
+WINDOW_BYTES = 4_192), mirrored here and in runtime/glue.c: params 0..31 (four u64 words; the fourth
+carries `meta_fields` at offset 24, bits 14-15 zero, bytes 26-31 zero), state 32..95, frame 96.
+Offsets 24 (meta_fields) and 32 (state) are pinned behaviourally by group (v): a mask read from the
+wrong offset would accept Meta 13 or refuse Meta 1, and a state at the wrong offset would fail the
+untouched-state checks.
 """
 
 from __future__ import annotations
@@ -39,6 +52,7 @@ except (
     )
     raise SystemExit(1) from err
 
+# ir_version, kind, max w, max h, cs, flags, max pixels, meta_fields (offset 24; bytes 26-31 zero)
 PARAMS = (
     1,
     1,
@@ -47,7 +61,12 @@ PARAMS = (
     1,
     3 << 8,
     1 << 32,
-)  # ir_version, kind, max w, max h, cs, flags, pixels
+    0,
+)
+PARAMS_FORMAT = "<HHIIHHQH6x"  # 2+2+4+4+2+2+8+2+6 = 32 bytes (PARAMS_BYTES)
+PARAMS_BYTES = 32
+STATE_AT = 32  # WINDOW_STATE_AT: the state follows the params
+FRAME_AT = 96  # WINDOW_FRAME_AT: the frame follows the state (32 + 64)
 WINDOW = 4096
 MAX_FRAME = 8 + 524288  # 8 + BAND_BYTES (ADR-0004 decision 8)
 ZERO_STATE = bytes(64)
@@ -67,15 +86,43 @@ def frame(tag: int, body: bytes = b"") -> bytes:
 BEGIN = bytes([1, 0, 0, 0, 8, 0, 0, 0]) + b"OCIR" + bytes([1, 0, 1, 0])
 HEADER = frame(
     0x0101, struct.pack("<IIHHIIII", 2, 1, 3, 1, 1, 0, 0, 1)
-)  # gray8 2x1, one frame
+)  # gray8 2x1, one frame, no metadata
 START = frame(0x0103, bytes(4))
 ROWS = frame(0x0104, bytes([0x10, 0x20]))
 END = frame(0x0002)
 GOLDEN = [BEGIN, HEADER, START, ROWS, END]
 
+# Group (v): `keep` = mode 1 (flags bits 1-2 = 2), `external` = mode 2 (bits 1-2 = 4), layout 3 at 8.
+GRAY8_FLAGS = 3 << 8
+KEEP = 2
+EXTERNAL = 4
+
+
+def params_with(flags: int, mask: int) -> bytes:
+    return struct.pack(
+        PARAMS_FORMAT, 1, 1, 65535, 65535, 1, GRAY8_FLAGS | flags, 1 << 32, mask
+    )
+
+
+def header_with(meta_count: int) -> bytes:
+    """A gray8 2x1 header declaring `meta_count` Meta frames (the first and only page)."""
+    return frame(0x0101, struct.pack("<IIHHIIII", 2, 1, 3, 1, 1, 0, meta_count, 1))
+
+
+FULL = 0x3FFF  # every field of the closed table (bits 0-13)
+
+
+def meta_text(field: int) -> bytes:
+    """A Meta frame carrying the text value "A" under field id `field` (any id, valid or not)."""
+    return frame(0x0102, struct.pack("<HH", field, 1) + b"A")
+
+
+META1 = meta_text(1)  # camera make
+META13 = frame(0x0102, struct.pack("<Hii", 13, 0, 0))  # GPS position, value 0 and 0
+
 
 def params_bytes() -> bytes:
-    return struct.pack("<HHIIHHQ", *PARAMS)
+    return struct.pack(PARAMS_FORMAT, *PARAMS)
 
 
 class Verifier:
@@ -90,13 +137,20 @@ class Verifier:
         self.instance = Instance(self.store, Module.from_file(self.engine, path), [])
         ex = self.instance.exports(self.store)
         self.mem = ex["memory"]
-        base = ex["opencdr_window"](self.store)
-        self.state_at = base + 24
-        self.frame_at = base + 88
+        self.base = ex["opencdr_window"](self.store)
+        self.state_at = self.base + STATE_AT
+        self.frame_at = self.base + FRAME_AT
         self._step = ex["opencdr_verify_step"]
         self._end = ex["opencdr_verify_end"]
-        self.mem.write(self.store, params_bytes(), base)
+        self.set_params(params_bytes())
         self.max_fuel = 0
+
+    def set_params(self, data: bytes) -> None:
+        expect(
+            len(data) == PARAMS_BYTES,
+            f"params are {len(data)} bytes, want {PARAMS_BYTES}",
+        )
+        self.mem.write(self.store, data, self.base)
 
     def _call(self, fn, *args) -> int:
         self.store.set_fuel(PER_CALL_FUEL)
@@ -218,6 +272,116 @@ def cycles(v: Verifier) -> None:
     expect(v.end() == 1, "verify_end accepted an empty stream after the cycles")
 
 
+def masks(v: Verifier) -> None:
+    """(v): the metadata field mask (#181): the mask is an upper bound per field, and the mode and the
+    mask must agree. Every refusal is paired with a positive control on the same stream under a mask
+    that admits it, so a format error cannot pass as a refusal. Each refusal leaves the state
+    untouched. In each check, `== 0` means accepted and `== 1` means refused."""
+    # Begin is refused when the mode and the mask disagree, or a reserved bit is set.
+    for params, what in [
+        (params_with(0, 1), "mode none with mask 1"),
+        (params_with(KEEP, 0), "keep with mask 0"),
+        (params_with(EXTERNAL, 0), "external with mask 0"),
+        (params_with(KEEP, 1 << 14), "keep with bit 14 set"),
+    ]:
+        v.set_state(ZERO_STATE)
+        v.set_params(params)
+        expect(v.step(BEGIN) == 1, f"Begin accepted under {what}")
+        expect(v.state() == ZERO_STATE, f"refused Begin under {what} changed the state")
+
+    # Positive control for the byte checks below: the unmodified keep/mask-1 params are accepted.
+    v.set_state(ZERO_STATE)
+    v.set_params(params_with(KEEP, 1))
+    expect(v.step(BEGIN) == 0, "Begin refused under keep with mask 1 (control)")
+    # Each of bytes 26..31 set on its own (the reserved bytes after meta_fields): Begin is refused.
+    for k in range(26, 32):
+        params = bytearray(params_with(KEEP, 1))
+        params[k] = 1
+        v.set_state(ZERO_STATE)
+        v.set_params(bytes(params))
+        expect(v.step(BEGIN) == 1, f"Begin accepted with byte {k} set")
+        expect(
+            v.state() == ZERO_STATE,
+            f"refused Begin with byte {k} set changed the state",
+        )
+
+    # Meta ids outside the closed table (0, 15, 65535) are refused under the full mask, state
+    # unchanged. Field 1 under the same stream is the positive control.
+    v.set_state(ZERO_STATE)
+    v.set_params(params_with(KEEP, FULL))
+    expect(
+        v.step(BEGIN) == 0, "Begin refused under keep with the full mask (id control)"
+    )
+    expect(
+        v.step(header_with(1)) == 0, "a header declaring one Meta refused (id control)"
+    )
+    expect(v.step(meta_text(1)) == 0, "Meta 1 refused under the full mask (id control)")
+    for field in (0, 15, 65535):
+        v.set_state(ZERO_STATE)
+        v.set_params(params_with(KEEP, FULL))
+        expect(v.step(BEGIN) == 0, f"Begin refused before Meta {field}")
+        expect(
+            v.step(header_with(1)) == 0,
+            f"a header declaring one Meta refused before Meta {field}",
+        )
+        before = v.state()
+        expect(
+            v.step(meta_text(field)) == 1, f"Meta {field} accepted under the full mask"
+        )
+        expect(v.state() == before, f"a refused Meta {field} changed the state")
+
+    # keep with mask 0b11: field 1 is accepted, field 13 is refused, and the refusal leaves no trace.
+    # Positive control first: under the full mask field 13 is accepted on this same stream.
+    v.set_state(ZERO_STATE)
+    v.set_params(params_with(KEEP, FULL))
+    expect(v.step(BEGIN) == 0, "Begin refused under keep with the full mask (control)")
+    expect(v.step(header_with(1)) == 0, "a header declaring one Meta refused (control)")
+    expect(
+        v.step(META13) == 0, "Meta 13 refused under the full mask (positive control)"
+    )
+    v.set_state(ZERO_STATE)
+    v.set_params(params_with(KEEP, 0b11))
+    expect(v.step(BEGIN) == 0, "Begin refused under keep with mask 0b11")
+    expect(
+        v.step(header_with(1)) == 0,
+        "a header declaring one Meta refused under mask 0b11",
+    )
+    before = v.state()
+    expect(v.step(META13) == 1, "Meta 13 refused under mask 0b11")
+    expect(v.state() == before, "a refused Meta 13 changed the state")
+    expect(v.step(META1) == 0, "Meta 1 refused under mask 0b11")
+    expect(
+        [v.step(START), v.step(ROWS), v.step(END)] == [0, 0, 0],
+        "the stream after the accepted Meta 1 was refused",
+    )
+    expect(v.end() == 0, "verify_end refused the complete masked stream")
+
+    # Meta 1 then Meta 13 under mask 0b11: the first is accepted, the second refused, state unchanged.
+    # Positive control first: under the full mask both are accepted on this same stream.
+    v.set_state(ZERO_STATE)
+    v.set_params(params_with(KEEP, FULL))
+    expect(v.step(BEGIN) == 0, "Begin refused under the full mask (second run control)")
+    expect(
+        v.step(header_with(2)) == 0,
+        "a header declaring two Meta frames refused (control)",
+    )
+    expect(
+        v.step(META1) == 0, "Meta 1 refused under the full mask (second run control)"
+    )
+    expect(
+        v.step(META13) == 0,
+        "Meta 13 refused after Meta 1 under the full mask (control)",
+    )
+    v.set_state(ZERO_STATE)
+    v.set_params(params_with(KEEP, 0b11))
+    expect(v.step(BEGIN) == 0, "Begin refused under keep with mask 0b11 (second run)")
+    expect(v.step(header_with(2)) == 0, "a header declaring two Meta frames refused")
+    expect(v.step(META1) == 0, "Meta 1 refused under mask 0b11 (second run)")
+    before = v.state()
+    expect(v.step(META13) == 1, "Meta 13 refused after Meta 1 under mask 0b11")
+    expect(v.state() == before, "a refused Meta 13 after Meta 1 changed the state")
+
+
 def main(argv: list[str]) -> int:
     survival_only = "--survival" in argv
     args = [a for a in argv[1:] if a != "--survival"]
@@ -240,6 +404,7 @@ def main(argv: list[str]) -> int:
         ("(ii) golden stream and refusals", golden),
         ("(iii) hostile frame lengths", hostile),
         (f"(iv) {CYCLES} refused cycles", cycles),
+        ("(v) metadata field mask (#181)", masks),
     ]
     for name, fn in groups:
         try:

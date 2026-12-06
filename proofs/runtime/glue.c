@@ -1,8 +1,9 @@
 /*
  * The verifier module's glue (ADR-0001 decision 6, images-ir.md §4.2; #166).
  *
- * Owns the fixed window block and the four wasm exports. The host writes the 24 parameter bytes,
- * the 64 state bytes and the frame into the block at `opencdr_window()`; `opencdr_verify_step`
+ * Owns the fixed window block and the four wasm exports. The host writes the 32 parameter bytes (four
+ * little-endian words: the last one is `meta_fields`, ADR-0001 decision 6 as amended by #181), the 64
+ * state bytes and the frame into the block at `opencdr_window()`; `opencdr_verify_step`
  * turns them into Lean objects, calls the Lean verifier (`runtime/OpenCDRWasm.lean`) and writes the
  * next state back. Nothing here decides acceptance.
  *
@@ -15,17 +16,23 @@
  */
 #include <lean/lean.h>
 
-#define OPENCDR_PARAMS_BYTES 24u
+/* The window (images-ir.md §4.2, ADR-0001 decision 6 as amended by #181): params at 0, state at
+ * PARAMS_BYTES, frame at PARAMS_BYTES + STATE_BYTES. The host core and the smoke script use the same
+ * offsets (`opencdr-ir` owns them; `scripts/verifier-smoke.py` mirrors them with a comment). */
+#define OPENCDR_PARAMS_BYTES 32u /* four u64 words: w3 holds meta_fields in bits 0-15 */
+#define OPENCDR_PARAM_WORDS (OPENCDR_PARAMS_BYTES / 8u)
 #define OPENCDR_STATE_BYTES 64u
+#define OPENCDR_STATE_WORDS (OPENCDR_STATE_BYTES / 8u)
 #define OPENCDR_FRAME_BYTES 4096u
 #define OPENCDR_FRAME_HEADER 8u
 #define OPENCDR_MAX_FRAME_BYTES (8u + 524288u) /* 8 + BAND_BYTES (ADR-0004 decision 8) */
 #define OPENCDR_STATE_AT OPENCDR_PARAMS_BYTES
 #define OPENCDR_FRAME_AT (OPENCDR_PARAMS_BYTES + OPENCDR_STATE_BYTES)
+#define OPENCDR_WINDOW_BYTES (OPENCDR_PARAMS_BYTES + OPENCDR_STATE_BYTES + OPENCDR_FRAME_BYTES)
 #define OPENCDR_WINDOW_CAP 4096u
 
-/* params | state | frame: the layout the host checks once per instance. */
-static _Alignas(8) uint8_t g_block[OPENCDR_PARAMS_BYTES + OPENCDR_STATE_BYTES + OPENCDR_FRAME_BYTES];
+/* params | state | frame: the layout the host checks once per instance (4,192 bytes). */
+static _Alignas(8) uint8_t g_block[OPENCDR_WINDOW_BYTES];
 static int g_ready;
 
 /* `Init`'s module initialiser. The closure's initialisers call `initialize_Init`, defined here as a
@@ -71,10 +78,10 @@ static void ensure_ready(void) {
     }
 }
 
-/* RawParams: three little-endian u64 words, a constructor with no object fields. */
+/* RawParams: four little-endian u64 words (32 bytes), a constructor with no object fields. */
 static lean_object *raw_params(void) {
     lean_object *o = lean_alloc_ctor(0, 0, OPENCDR_PARAMS_BYTES);
-    for (unsigned i = 0; i < 3; i++) {
+    for (unsigned i = 0; i < OPENCDR_PARAM_WORDS; i++) {
         lean_ctor_set_uint64(o, 8 * i, load_le64(g_block + 8 * i));
     }
     return o;
@@ -83,7 +90,7 @@ static lean_object *raw_params(void) {
 /* State: eight little-endian u64 words, a constructor with no object fields. */
 static lean_object *state_object(void) {
     lean_object *o = lean_alloc_ctor(0, 0, OPENCDR_STATE_BYTES);
-    for (unsigned i = 0; i < 8; i++) {
+    for (unsigned i = 0; i < OPENCDR_STATE_WORDS; i++) {
         lean_ctor_set_uint64(o, 8 * i, load_le64(g_block + OPENCDR_STATE_AT + 8 * i));
     }
     return o;
@@ -115,7 +122,7 @@ __attribute__((export_name("opencdr_verify_step"))) int32_t opencdr_verify_step(
         result = 1;
     } else {
         lean_object *state = lean_ctor_get(next, 0);
-        for (unsigned i = 0; i < 8; i++) {
+        for (unsigned i = 0; i < OPENCDR_STATE_WORDS; i++) {
             store_le64(g_block + OPENCDR_STATE_AT + 8 * i, lean_ctor_get_uint64(state, 8 * i));
         }
         lean_dec_ref(next);

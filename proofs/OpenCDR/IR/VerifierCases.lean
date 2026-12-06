@@ -21,13 +21,14 @@ set_option maxRecDepth 10000
 
 abbrev vf : VerifierAbi := OpenCDR.Verifier.build fixture
 
-/-- The 24 parameter bytes, as the host passes them. -/
+/-- The 32 parameter bytes, as the host passes them. -/
 def raw (p : Params) : RawParams := RawParams.ofBytes p.bytes
 
-/-- Raw parameters written field by field (version, kind, sides, colour space, flags, pixels), for
-hostile values the `Params` type cannot carry. -/
-def rawOf (ver kind mw mh cs flags mp : Nat) : RawParams :=
-  RawParams.ofBytes (u16 ver ++ u16 kind ++ u32 mw ++ u32 mh ++ u16 cs ++ u16 flags ++ u64 mp)
+/-- Raw parameters written field by field (version, kind, sides, colour space, flags, pixels, and
+`meta_fields` at offset 24 as a whole `u64`, so a value above 14 bits reaches bytes 26–31), for
+hostile values the `Params` type cannot carry. `mf` defaults to zero, the mask of `none`. -/
+def rawOf (ver kind mw mh cs flags mp : Nat) (mf : Nat := 0) : RawParams :=
+  RawParams.ofBytes (u16 ver ++ u16 kind ++ u32 mw ++ u32 mh ++ u16 cs ++ u16 flags ++ u64 mp ++ u64 mf)
 
 /-- Frame-level acceptance: the host's threading (`run`) and the final test (`finish`). -/
 def acceptsB (V : VerifierAbi) (r : RawParams) (frames : List Frame) : Bool :=
@@ -361,6 +362,8 @@ example : acceptsB vf (rawOf 1 1 65536 16 1 (3 * 256) 256) (serialise gray8) = f
 example : acceptsB vf (rawOf 1 1 16 16 1 0 256) (serialise gray8) = false := by decide +kernel
 example : acceptsB vf (rawOf 1 1 16 16 1 (3 * 256 + 16) 256) (serialise gray8) = false := by decide +kernel
 example : acceptsB vf (rawOf 1 1 16 16 3 (3 * 256) 256) (serialise gray8) = false := by decide +kernel
+
+/-! The metadata field mask (#181) is in `VerifierMaskCases`. -/
 
 /-! ### Step-level: large geometry, hostile lengths, the window tail
 

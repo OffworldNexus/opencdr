@@ -2,7 +2,7 @@ import OpenCDR.IR.Abi
 import OpenCDR.IR.Verifier.Bytes
 
 /-!
-# Layouts, colour spaces and the 24 parameter bytes (IR v1: ADR-0002 decisions 2, 3 and 8)
+# Layouts, colour spaces and the 32 parameter bytes (IR v1: ADR-0002 decisions 2, 3 and 8; #181)
 
 The v1 tables are restated here rather than imported from `Spec.lean`, so the verifier stays an
 independent implementation. `Cases` checks that they agree with the spec's tables.
@@ -50,10 +50,14 @@ structure VParams where
   pages : Bool
   alphaTwin : Bool
   maxPixels : UInt64
+  /-- `meta_fields` (#181): bit `id − 1` set means the `Meta` field `id` may appear. -/
+  metaMask : UInt64
 
-/-- The 24 parameter bytes as the host passes them. Refuses a version or kind other than 1, a
-reserved flag bit (5-7), an unknown metadata mode, a side above 65,535, a layout outside the table,
-a colour space the profile does not enable, and an alpha twin on a layout without one. -/
+/-- The 32 parameter bytes as the host passes them (ADR-0001 decision 6, #181). Refuses a version or
+kind other than 1, a reserved flag bit (5-7), an unknown metadata mode, a side above 65,535, a layout
+outside the table, a colour space the profile does not enable, an alpha twin on a layout without one,
+a mask with a bit at 14 or above (which includes every byte from 26 to 31), and a mask that is zero
+exactly when the metadata mode is not `none` (the implication in each direction). -/
 def decodeParams (raw : OpenCDR.IR.RawParams) : Option VParams := do
   let flags := (raw.w1 >>> 48) &&& 0xFFFF
   let p : VParams :=
@@ -65,10 +69,15 @@ def decodeParams (raw : OpenCDR.IR.RawParams) : Option VParams := do
       metaMode := (flags >>> 1) &&& 3
       pages := decide ((flags &&& 8) = 8)
       alphaTwin := decide ((flags &&& 16) = 16)
-      maxPixels := raw.w2 }
+      maxPixels := raw.w2
+      metaMask := raw.w3 }
+  -- the mode is `none` only when the mask is zero, and the mask is zero only when the mode is `none`
+  let noneMode := decide (p.metaMode = 0)
+  let zeroMask := decide (p.metaMask = 0)
   need (decide ((raw.w0 &&& 0xFFFF) = 1) && decide (((raw.w0 >>> 16) &&& 0xFFFF) = 1)
     && decide ((flags &&& 0xE0) = 0) && leW p.metaMode 2 && leW p.maxWidth 65535
-    && leW p.maxHeight 65535 && colourFits p.colour p.layout && (!p.alphaTwin || isRGB p.layout))
+    && leW p.maxHeight 65535 && colourFits p.colour p.layout && (!p.alphaTwin || isRGB p.layout)
+    && decide ((raw.w3 >>> 14) = 0) && (!noneMode || zeroMask) && (!zeroMask || noneMode))
   pure p
 
 end OpenCDR.IR.Verifier
