@@ -118,12 +118,7 @@ pub fn frames_of(bytes: &[u8]) -> Result<Vec<Vec<u8>>, String> {
     let mut frames = Vec::new();
     let mut rest = bytes;
     while !rest.is_empty() {
-        let prefix = rest.get(4..8).ok_or("a frame prefix is cut")?;
-        let body = usize::try_from(u32::from_le_bytes(
-            prefix.try_into().map_err(|_| "a frame prefix is cut")?,
-        ))
-        .map_err(|_| "a frame length is out of range")?;
-        let total = body.checked_add(8).ok_or("a frame length overflows")?;
+        let total = opencdr_ir::frame_len(rest).ok_or("a frame prefix is cut or overflows")?;
         frames.push(
             rest.get(..total)
                 .ok_or("a frame runs past the stream")?

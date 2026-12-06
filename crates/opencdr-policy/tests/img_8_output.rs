@@ -160,6 +160,42 @@ fn img_9_display_p3_is_accepted_on_request() -> TestResult {
 }
 
 #[test]
+fn img_9_png_refuses_display_p3_from_the_policy_alone_and_names_srgb() -> TestResult {
+    // The refusal is the capability of this build (no `cICP`/`iCCP` writer yet), so it is decided before any decoder.
+    let policy = Policy::builder()
+        .kind(Kind::Image)
+        .output_format(Format::Png)
+        .color_space(ColorSpace::DisplayP3)
+        .build()?;
+    let rejection = output_refusal(&policy).ok_or("PNG with Display P3 must be refused")?;
+    assert_eq!(rejection.code(), Code::OutputNotAvailable);
+    assert_eq!(rejection.key(), Some("color_space"));
+    assert!(rejection.allowed().is_empty());
+    let text = rejection.to_string();
+    assert!(
+        text.contains("--color-space srgb"),
+        "the change names sRGB: {text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn img_9_png_holds_srgb_and_webp_holds_display_p3() -> TestResult {
+    let png = Policy::builder()
+        .kind(Kind::Image)
+        .output_format(Format::Png)
+        .color_space(ColorSpace::Srgb)
+        .build()?;
+    assert!(output_refusal(&png).is_none(), "PNG holds sRGB");
+    let webp = Policy::builder()
+        .kind(Kind::Image)
+        .color_space(ColorSpace::DisplayP3)
+        .build()?;
+    assert!(output_refusal(&webp).is_none(), "WebP holds Display P3");
+    Ok(())
+}
+
+#[test]
 fn img_9_reserved_colour_space_is_a_usage_error_listing_the_enabled_ones() -> TestResult {
     let error = Policy::from_pairs([("kind", "image"), ("color_space", "rec2020")])
         .err()

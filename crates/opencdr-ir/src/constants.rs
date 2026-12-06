@@ -12,6 +12,9 @@ pub const KIND_IMAGE: u16 = 1;
 /// `BAND_BYTES`: the largest `Rows` body of one band (ADR-0004 decision 8).
 pub const BAND_BYTES: u64 = 524_288;
 
+/// `MAX_DELAY_MS`: the longest frame delay the IR admits, in milliseconds (ADR-0002 decision 1, `delay_ms <= 655_350`).
+pub const MAX_DELAY_MS: u32 = 655_350;
+
 /// `MAX_SIDE`: the largest side of a page and the largest `max_width` or `max_height` of the
 /// verifier's parameters (`proofs/OpenCDR/IR/Wire.lean`).
 pub const MAX_SIDE: u32 = 65_535;

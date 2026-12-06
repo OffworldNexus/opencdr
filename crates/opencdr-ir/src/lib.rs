@@ -43,13 +43,16 @@ mod meta;
 mod meta_fields;
 mod options;
 mod params;
+mod prefix;
 pub mod tables;
 mod wire;
 
+pub use prefix::{PREFIX_BYTES, frame_len, split_prefix};
+
 pub use constants::{
-    BAND_BYTES, CONTROL_WINDOW, IR_VERSION, KIND_IMAGE, MAGIC, MAX_SIDE, META_FIELD_COUNT,
-    TAG_BEGIN, TAG_END, TAG_FRAME_START, TAG_HEADER, TAG_META, TAG_ROWS, VERIFIER_PARAMS_BYTES,
-    VERIFIER_STATE_BYTES, WINDOW_BYTES, WINDOW_FRAME_AT, WINDOW_STATE_AT,
+    BAND_BYTES, CONTROL_WINDOW, IR_VERSION, KIND_IMAGE, MAGIC, MAX_DELAY_MS, MAX_SIDE,
+    META_FIELD_COUNT, TAG_BEGIN, TAG_END, TAG_FRAME_START, TAG_HEADER, TAG_META, TAG_ROWS,
+    VERIFIER_PARAMS_BYTES, VERIFIER_STATE_BYTES, WINDOW_BYTES, WINDOW_FRAME_AT, WINDOW_STATE_AT,
 };
 pub use document::{AnimFrame, Document, Page, parse, serialise};
 pub use error::IrError;

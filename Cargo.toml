@@ -30,6 +30,14 @@ arithmetic_side_effects = "warn"
 cast_possible_truncation = "warn"
 cast_sign_loss = "warn"
 
+# The zlib state is miniz_oxide's and the Adler-32 is adler2's: the 256 MiB flood test (opencdr-zlib) runs both on
+# every byte, so both are optimised in the dev and test profiles.
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.adler2]
+opt-level = 3
+
 # Hostile-input defaults: an arithmetic overflow is a trap (contained), never silent wraparound, and
 # a panic aborts the VM instead of unwinding through guest state. Neither is an error-handling
 # strategy: the typed rejection path must be reachable first (skill `security-invariants`).

@@ -1,0 +1,19 @@
+[package]
+name = "opencdr-zlib"
+description = "OpenCDR zlib: one streaming level-6 zlib writer over miniz_oxide, shared by the PNG and TIFF encoders (ADR-0002 decision 7)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Exact pins (ADR-0002 decision 7, design §4.9): the one Deflate tree of the encoder artefacts. Default
+# features only; `simd` stays off, so no SIMD Adler-32 enters the tree. `flate2`, `crc32fast` and
+# `simd-adler32` are never dependencies of this crate.
+[dependencies]
+adler2 = { version = "=2.0.1", default-features = false }
+miniz_oxide = "=0.9.1"

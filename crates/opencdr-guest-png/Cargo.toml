@@ -1,0 +1,30 @@
+[package]
+name = "opencdr-guest-png"
+description = "OpenCDR PNG and APNG encoder guest: an in-house writer over opencdr-zlib, fed only verified IR (ADR-0002 decisions 6 and 7)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+opencdr-zlib = { path = "../opencdr-zlib" }
+
+# The guest SDK supplies the `read` and `write` imports to the wasm entry only; native builds never link it.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+opencdr-guest = { path = "../opencdr-guest" }
+
+[dev-dependencies]
+# Dev only: the valid-IR generator and the independent PNG reader (`oracle`, which keeps 16-bit samples exact). The
+# reader's pin lives in the testkit. Never a dependency of the shipped module: `cargo tree -p opencdr-guest-png -e
+# normal` shows no `png` and no `flate2`.
+opencdr-testkit = { path = "../opencdr-testkit" }

@@ -421,6 +421,11 @@ impl Rejected {
                 self.value.unwrap_or("this"),
                 output.name()
             ),
+            (Some(key::COLOR_SPACE), Some(output)) => format!(
+                "color_space {} is not available for {}",
+                self.value.unwrap_or("this"),
+                output.name()
+            ),
             (Some(key::TONE_MAPPING), _) => {
                 "HDR input needs tone mapping, and tone_mapping is none".to_owned()
             }
@@ -435,6 +440,7 @@ impl Rejected {
         match self.key {
             Some(key::BIT_DEPTH) => options.push("--bit-depth 8".to_owned()),
             Some(key::CHANNELS) => options.push("--channels rgb".to_owned()),
+            Some(key::COLOR_SPACE) => options.push("--color-space srgb".to_owned()),
             _ => {}
         }
         options.extend(

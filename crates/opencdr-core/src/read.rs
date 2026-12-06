@@ -45,6 +45,25 @@ pub fn read_at(
     Ok(filled)
 }
 
+/// Fills `buf` completely from `offset`: [`read_at`] followed by a check that nothing was short. An exact
+/// read has no end of input to report, so a count short of the buffer is a refusal like any other.
+///
+/// # Errors
+///
+/// [`ReadError::Refused`] for any refusal of [`read_at`], and when the input ends before `buf` is full.
+pub fn read_exact(
+    source: impl FnMut(u64, &mut [u8]) -> i64,
+    offset: u64,
+    buf: &mut [u8],
+) -> Result<(), ReadError> {
+    let wanted = buf.len();
+    if read_at(source, offset, buf)? == wanted {
+        Ok(())
+    } else {
+        Err(ReadError::Refused)
+    }
+}
+
 /// A pointer into the guest's linear memory, as the `i64` a guest import takes. On `wasm32`, where
 /// `usize` is 32 bits, every address converts; `None` only for an address that does not fit.
 #[must_use]

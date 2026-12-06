@@ -2,6 +2,8 @@
 //! depth and channels. A request an output cannot hold is `output-not-available`, decided from the
 //! policy alone, before any decoder runs.
 
+use opencdr_ir::ColorSpace;
+
 use crate::code::Code;
 use crate::formats::Format;
 use crate::key;
@@ -53,6 +55,14 @@ impl Format {
         )
     }
 
+    /// Whether the output can carry `colour`. PNG holds sRGB only: a Display P3 PNG needs a `cICP` chunk and a
+    /// generated `iCCP` (ADR-0002 decision 6), which the colour work (#189) adds. Until then the request is refused
+    /// here, from the policy, so no decoder runs for it.
+    #[must_use]
+    pub const fn holds_colour(self, colour: ColorSpace) -> bool {
+        !matches!((self, colour), (Self::Png, ColorSpace::DisplayP3))
+    }
+
     /// Whether the output holds this channel layout at this depth.
     #[must_use]
     pub const fn holds(self, channels: Channels, depth: BitDepth) -> bool {
@@ -70,14 +80,16 @@ fn enabled_that(holds: impl Fn(Format) -> bool) -> Vec<Format> {
 
 /// The policy-only refusal of an alternative whose output cannot hold its request, checked in this
 /// order: the kind (`output_format`), the enabled state (`output_format`), the depth
-/// (`bit_depth`), the channels (`channels`). `None` when the output holds the request. The
-/// `allowed` list names only enabled outputs.
+/// (`bit_depth`), the colour space (`color_space`), the channels (`channels`). `None` when the
+/// output holds the request. The `allowed` list names only enabled outputs; a colour refusal names
+/// its change in `change:` (`--color-space srgb`).
 #[must_use]
 pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
     let output = policy.output_format();
     let kind = policy.kind();
     let channels = policy.channels();
     let depth = policy.bit_depth();
+    let colour = policy.color_space();
     let not_available = |key: &'static str, allowed: Vec<Format>| {
         Rejected::new(Code::OutputNotAvailable)
             .with_key(key)
@@ -100,6 +112,9 @@ pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
     if !output.holds_depth(depth) {
         let allowed = enabled_that(|other| other.holds(channels, depth));
         return Some(not_available(key::BIT_DEPTH, allowed).with_value(depth.name()));
+    }
+    if !output.holds_colour(colour) {
+        return Some(not_available(key::COLOR_SPACE, Vec::new()).with_value("display-p3"));
     }
     if !output.holds_channels(channels) {
         let allowed = enabled_that(|other| other.holds(channels, depth));

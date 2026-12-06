@@ -25,12 +25,18 @@ fn word(source: u32, mapping: u32, gamut: u32, fitted: bool, base: u32) -> i32 {
     (base | (source << 8) | (mapping << 16) | (gamut << 20) | fitted_bit).cast_signed()
 }
 
-/// The attempt parameters of a gray 8-bit PNG output of `oversize` and `space`.
+/// The attempt parameters of `oversize` and `space`: a gray 8-bit PNG output, or for Display P3 an RGB WebP output,
+/// because PNG writes sRGB only until the colour work adds its profile (the policy refuses PNG with Display P3). The
+/// coherence rules these tests check do not depend on the output.
 fn params(oversize: Oversize, space: ColorSpace) -> Result<AttemptParams, String> {
+    let (output, channels) = match space {
+        ColorSpace::DisplayP3 => (Format::Webp, Channels::Rgb),
+        ColorSpace::Srgb => (Format::Png, Channels::Gray),
+    };
     Policy::builder()
         .kind(Kind::Image)
-        .channels(Channels::Gray)
-        .output_format(Format::Png)
+        .channels(channels)
+        .output_format(output)
         .oversize(oversize)
         .color_space(space)
         .build()

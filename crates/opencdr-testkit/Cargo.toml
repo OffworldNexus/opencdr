@@ -11,6 +11,10 @@ publish = false
 [lints]
 workspace = true
 
-# No dependency on the host or the policy: the artifacts are built from the guest crates alone, so any crate
-# of the workspace may link this one as a dev-dependency without a cycle.
+# No dependency on the host, the policy or any guest crate: the artifacts are built from the guests' sources by
+# nested cargo runs, so any crate of the workspace may link this one as a dev-dependency without a cycle.
 [dependencies]
+opencdr-ir = { path = "../opencdr-ir" }
+# The one pin of the independent PNG reader (ADR-0002 decision 7). The image tests and fuzz targets decode every
+# output with it through `oracle`; it is never part of a shipped artefact.
+png = "=0.18.1"

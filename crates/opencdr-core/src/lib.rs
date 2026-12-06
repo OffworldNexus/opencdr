@@ -26,4 +26,4 @@ pub use format_id::FormatId;
 /// the input (ADR-0001 decision 7). One owner for the guest and the host.
 pub const IDENTIFY_PREFIX_BYTES: usize = 256;
 pub use orientation::Orientation;
-pub use read::{ReadError, guest_address, read_at};
+pub use read::{ReadError, guest_address, read_at, read_exact};

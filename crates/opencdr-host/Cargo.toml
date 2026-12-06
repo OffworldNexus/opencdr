@@ -34,3 +34,5 @@ testkit = ["dep:wat", "dep:opencdr-testkit"]
 # this dev-dependency on the crate itself turns it on for them (and for its unit tests).
 [dev-dependencies]
 opencdr-host = { path = ".", features = ["testkit"] }
+# Dev only: the PNG encoder's pin (`opencdr_guest_png::PIN`, its name and version) and nothing else of the guest.
+opencdr-guest-png = { path = "../opencdr-guest-png" }

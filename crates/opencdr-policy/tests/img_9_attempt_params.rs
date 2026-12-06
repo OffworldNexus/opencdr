@@ -90,19 +90,37 @@ fn img_9_the_policy_words_are_the_spec_golden_words() -> TestResult {
     assert_eq!(twin.verifier().to_bytes(), TWIN_BOX_2000);
     assert_eq!(twin.decoder().to_u64(), 0xFFFF_FF00_0001_0110);
 
-    let wide = Policy::builder()
+    // PNG with Display P3 is refused by the policy until the colour work adds the profile, so this golden word is
+    // checked on the IR's own constructor, and the refusal is checked on the policy.
+    let flags = opencdr_ir::VerifierFlags::new(
+        false,
+        opencdr_ir::MetaMode::None,
+        false,
+        false,
+        Layout::Rgba16,
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let wide = opencdr_ir::VerifierParams::new(
+        opencdr_ir::MAX_SIDE,
+        opencdr_ir::MAX_SIDE,
+        ColorSpace::DisplayP3,
+        flags,
+        0xFFFE_0001,
+        opencdr_ir::MetaFields::from_fields(std::iter::empty()),
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    assert_eq!(wide.to_bytes(), RGBA16_P3_FULL_BOX);
+    let refused = Policy::builder()
         .kind(Kind::Image)
         .output_format(Format::Png)
         .channels(Channels::Rgba)
         .bit_depth(BitDepth::Sixteen)
         .color_space(ColorSpace::DisplayP3)
         .build()?
-        .attempt_params()?;
-    assert_eq!(wide.verifier().to_bytes(), RGBA16_P3_FULL_BOX);
-    assert_eq!(
-        wide.encoder().to_u64(),
-        1,
-        "PNG is lossless by construction"
+        .attempt_params();
+    assert!(
+        refused.is_err(),
+        "PNG with Display P3 is refused until the colour work"
     );
     Ok(())
 }
