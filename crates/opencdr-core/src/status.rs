@@ -1,0 +1,45 @@
+//! The closed status sets of the decoder and the encoder (ADR-0001 decision 3, design §4.2). Owned
+//! here, once: the guest SDK re-exports them, and `opencdr-policy`'s status table matches on them.
+//! A guest returns one of these; any other value is `internal-error` on the host.
+
+/// Decoder statuses, returned by `opencdr_decode`.
+pub mod decoder {
+    /// Done: a whole document was emitted.
+    pub const DONE: i32 = 0;
+    /// The input is a recognised format with broken structure (`malformed-input`).
+    pub const MALFORMED_INPUT: i32 = 1;
+    /// A supported format using a feature outside the safe subset (`unsupported-input`).
+    pub const UNSUPPORTED_INPUT: i32 = 2;
+    /// A page is over `max_dimensions` under `oversize = reject`.
+    pub const DIMENSIONS_EXCEEDED: i32 = 3;
+    /// A page is over `max_pixels` under `oversize = reject`.
+    pub const PIXELS_EXCEEDED: i32 = 4;
+    /// Animated input, and the alternative's kind is not `animation`.
+    pub const ANIMATED_INPUT: i32 = 5;
+    /// A fault inside the decoder (`internal-error`).
+    pub const INTERNAL_ERROR: i32 = 6;
+    /// Several pages, and the alternative's kind is not `pages`.
+    pub const MULTI_PAGE_INPUT: i32 = 7;
+    /// The source has alpha, the layout has none, and `background = reject`.
+    pub const ALPHA_REFUSED: i32 = 8;
+    /// Done, with the background applied (the decoder reports it; the host does not verify it).
+    pub const DONE_BACKGROUND_APPLIED: i32 = 9;
+    /// An HDR source, and `tone_mapping = none`.
+    pub const HDR_NEEDS_TONE_MAPPING: i32 = 10;
+    /// Camera RAW refused. Valid from the TIFF decoder only; any other decoder returning it is an
+    /// internal error on the host.
+    pub const CAMERA_RAW_REFUSED: i32 = 11;
+    /// A colour description the decoder does not convert (ADR-0002 decision 3). Policy-free and fixed by the
+    /// file, so it skips every later alternative; any decoder may return it, before any IR.
+    pub const UNSUPPORTED_COLOR: i32 = 12;
+}
+
+/// Encoder statuses, returned by `opencdr_encode`.
+pub mod encoder {
+    /// Done: the output was written whole.
+    pub const DONE: i32 = 0;
+    /// The output cannot hold what the verified IR asks for (`output-not-available`).
+    pub const OUTPUT_NOT_AVAILABLE: i32 = 1;
+    /// A fault inside the encoder (`internal-error`).
+    pub const INTERNAL_ERROR: i32 = 6;
+}

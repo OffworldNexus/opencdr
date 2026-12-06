@@ -1,0 +1,54 @@
+# Provenance of the third-party test inputs in this format directory. Accepted entries only.
+# Schema: docs/research/test-inputs.md, section 6; the rules are in tools/manifest_rules.py.
+# Only field names and values of the upstream files are recorded; removed metadata values are never stored.
+
+[[file]]
+name = "wild/png/Garibal_16.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "d747526ad273dc23d8b221fb4a651bf9c61a09e8c456364724e56cb0ee0051c8"
+sha256_upstream = "9a9ea93970332bcb5f0fe9a2fdbeb7a26fed84d2d4b49b45202aa1d87f1344c2"
+bytes = 89111
+modified = true
+origin = "https://commons.wikimedia.org/wiki/File:Garibal_16.png"
+source_url = "https://commons.wikimedia.org/wiki/File:Garibal_16.png"
+author = "Ja1961~commonswiki"
+upload_timestamp = "2011-02-21T22:38:25Z"
+page_revid = 1261986374
+fetched = 2026-12-05
+licence = "CC0 1.0 Universal"
+licence_template = "{{self|Cc-zero}}"
+licence_file = "wild/licenses/cc0-1.0.txt"
+evidence = "E1"
+features = ["png", "grey", "technical-drawing"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = [{ chunk = "tEXt", bytes = 25 }]
+metadata_allowlist = []
+generator = "none"
+
+[[file]]
+name = "wild/png/basic_f20.png"
+class = "wild"
+kind = "png"
+status = "accepted"
+sha256 = "ce0905f339f44370c0fecc226ef4b422d86f06a3ec4f194e5cfb9d0b50aafb2e"
+sha256_upstream = "ce0905f339f44370c0fecc226ef4b422d86f06a3ec4f194e5cfb9d0b50aafb2e"
+bytes = 63435
+modified = false
+origin = "https://github.com/image-rs/image-png/tree/master/tests/animated"
+source_url = "https://github.com/image-rs/image-png/blob/master/tests/animated/basic_f20.png"
+author = "Andreas Molzer"
+fetched = 2026-12-05
+licence = "Apache-2.0"
+licence_file = "wild/licenses/image-png-LICENSE-APACHE.txt"
+evidence = "E2"
+features = ["png", "apng", "animated"]
+synthetic = false
+personal_data = false
+decoded_by = "Pillow 13.0.0 (decode check)"
+privacy_removed = []
+metadata_allowlist = []
+generator = "none"

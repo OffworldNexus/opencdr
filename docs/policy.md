@@ -1,12 +1,16 @@
 # Policy
 
-Every key a policy can set, once. Leave a key out and it takes its safest default.
+Every key a policy can set, once. A policy is an ordered list of alternatives; a single policy is a list of one, and each alternative names the `kind` of result it accepts.
 
 === "CLI"
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048 --oversize fit
+    $ opencdr disarm upload.bin -o clean --kind image --max-dimensions 2000x2000 --name photo \
+        --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
+    note[matched]: alternative 1 (photo)
+    $ echo $?
+    0
     ```
 
 === "Python"
@@ -18,8 +22,10 @@ Every key a policy can set, once. Leave a key out and it takes its safest defaul
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    policy = Policy(allow={"image"}, max_dimensions=(2048, 2048), oversize="fit")
-    clean = disarm(Path("upload.bin").read_bytes(), policy)
+    photo = Policy(name="photo", kind="image", max_dimensions=(2000, 2000))
+    scan = Policy(name="scan", kind="pages", output_format="tiff", max_output_bytes="4MiB")
+    result = disarm(Path("upload.bin").read_bytes(), [photo, scan])
+    print(result.matched.name if result.status == "disarmed" else [(r.position, r.name, r.code) for r in result.reasons])
     ```
 
 === "Node"
@@ -31,7 +37,9 @@ Every key a policy can set, once. Leave a key out and it takes its safest defaul
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const clean = await disarm(await readFile("upload.bin"), { allow: ["image"], maxDimensions: [2048, 2048], oversize: "fit" });
+    const alternatives = [{ name: "photo", kind: "image", maxDimensions: [2000, 2000] }, { name: "scan", kind: "pages", outputFormat: "tiff", maxOutputBytes: "4MiB" }];
+    const result = await disarm(await readFile("upload.bin"), alternatives);
+    if (result.status === "disarmed") console.log(result.matched.name);
     ```
 
 === "Rust"
@@ -41,89 +49,80 @@ Every key a policy can set, once. Leave a key out and it takes its safest defaul
     ```
 
     ```rust
-    use opencdr::{disarm, Kind, Oversize, Policy};
-    let policy = Policy::new().allow(Kind::Image).max_dimensions(2048, 2048).oversize(Oversize::Fit);
-    let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
+    // inside fn main() -> Result<(), Box<dyn std::error::Error>>
+    use opencdr::{disarm, Format, Kind, Policy};
+    let photo = Policy::builder().name("photo").kind(Kind::Image).max_dimensions(2000, 2000).build()?;
+    let scan = Policy::builder().name("scan").kind(Kind::Pages).output_format(Format::Tiff).max_output_bytes(4 << 20).build()?;
+    let d = disarm(&std::fs::read("upload.bin")?, &[photo, scan])?;
+    println!("matched {}", d.matched.name);
     ```
 
 !!! warning "Nothing is released yet"
-    Key names, defaults, values and codes are the design target. Treat them as illustrative until the first release settles them.
+    Keys, defaults and codes are the design target until the first release settles them.
 
-## One key, four spellings
+## One key, one name everywhere
 
-Names and meaning are identical on every surface. Each host uses its native value type: Rust takes bytes and a `Duration`, Python and Node take strings such as `"256MiB"`. `max_ir_bytes` and `max_output_bytes` are spelled like `max_input_bytes`.
+Each key has the same name on the CLI, in `policy.toml`, as a Python keyword (`snake_case`), as a Node option (`camelCase`) and as a Rust builder method ending in `.build()` (`Result<Policy, UsageError>`). Flags override the file. A usage error (an unknown key or value, a missing `kind`, duplicate names, more than 8 alternatives, `quality` set explicitly with `png`, `tiff` or `lossless` (or the TIFF that `kind = "pages"` implies), `lossless` with any output but `webp`, `max_output_bytes` above 4 GiB with a TIFF output, `keep` or `external` metadata without `metadata_groups`, `metadata_groups` with `metadata = "none"`, an empty or repeated group, `--or` with `--policy`) stops before any input is read, exits `2`, names the valid choices and is not a rejection. `Rejected` and `UsageError` implement `std::error::Error`, so `?` works in the Rust examples. Every cap is finite; frames and pages have no cap of their own.
 
-| Key | CLI | Python | Node | Rust |
+| Key | CLI | Default | Values | Rejection code (key) |
 |---|---|---|---|---|
-| Accepted kinds | `--allow image` | `allow={"image"}` | `allow: ["image"]` | `.allow(Kind::Image)` |
-| Width and height | `--max-dimensions 2048x2048` | `max_dimensions=(2048, 2048)` | `maxDimensions: [2048, 2048]` | `.max_dimensions(2048, 2048)` |
-| Pixel count | `--max-pixels 4194304` | `max_pixels=4194304` | `maxPixels: 4194304` | `.max_pixels(4194304)` |
-| Too big: refuse or fit | `--oversize fit` | `oversize="fit"` | `oversize: "fit"` | `.oversize(Oversize::Fit)` |
-| Frames in animations | `--max-frames 1` | `max_frames=1` | `maxFrames: 1` | `.max_frames(1)` |
-| Metadata | `--metadata keep` | `metadata="keep"` | `metadata: "keep"` | `.metadata(Metadata::Keep)` |
-| Input bytes | `--max-input-bytes 64MiB` | `max_input_bytes="64MiB"` | `maxInputBytes: "64MiB"` | `.max_input_bytes(64 << 20)` |
-| Memory, per VM | `--max-memory 256MiB` | `max_memory="256MiB"` | `maxMemory: "256MiB"` | `.max_memory(256 << 20)` |
-| Time | `--max-time 10s` | `max_time="10s"` | `maxTime: "10s"` | `.max_time(Duration::from_secs(10))` |
-| Output format | `--output-format png` | `output_format="png"` | `outputFormat: "png"` | `.output_format(Format::Png)` |
+| `name` | `--name photo` | the 1-based position | text, unique in the list | usage error on duplicates |
+| `kind` | `--kind image` | none: required | `image` (one still), `pages` (every page, multi-page output), `animation` (every frame, animated output); a still under `animation` is written as a one-frame WebP or PNG, under `pages` as a one-page TIFF; more kinds later | `kind-not-allowed`, `pages-not-allowed`, `animation-not-allowed` (`kind`) |
+| `input_formats` | `--input-formats png,jpeg` | every format the kind supports | `png`, `jpeg`, `gif`, `webp`, `bmp`, `tiff` | `format-not-allowed` (`input_formats`) |
+| `max_dimensions` | `--max-dimensions 2000x2000` | generated | `WxH`, the box each page is fitted to; a page's frames share its size; never above the target's side limit (16,383 lossy WebP, 16,384 lossless WebP, 65,535 otherwise), so a larger box is fitted to that limit | `dimensions-exceeded` under `reject` (`limit` is the side that applied) |
+| `max_pixels` | `--max-pixels 4000000` | generated | output pixels of one page | `pixels-exceeded` under `reject` |
+| `oversize` | `--oversize fit` | `fit` | `fit`, `reject` | the two codes above |
+| `channels` | `--channels rgba` | `auto` | `auto` (alpha if the source has it and the target holds it, else RGB; JPEG is RGB, alpha composited onto `background`), `gray`, `gray-alpha`, `rgb`, `rgba` | `output-not-available` (`gray`, `gray-alpha` with WebP; `rgba`, `gray-alpha` with JPEG) |
+| `bit_depth` | `--bit-depth 16` | `8` | `8`, `16` | `output-not-available` (16 with WebP or JPEG; 16 with PNG or TIFF is offered only after its 16-bit decode test, TIFF also after its writer's gate; change: an offered output at 8 bits, `--bit-depth 8` where that output is offered) |
+| `color_space` | `--color-space display-p3` | `srgb` | `srgb`, `display-p3`; reserved: `adobe-rgb`, `rec2020`, `rec2100-pq`, `rec2100-hlg`, `linear-srgb`, `linear-rec2020` (usage error until enabled) | `output-not-available` |
+| `tone_mapping` | `--tone-mapping reinhard` | `bt2408` | `bt2408`, `reinhard`, `clip`, `none` (refuses: it never means "skip"); applies to an HDR (PQ or HLG) source with an SDR target (every output format); an SDR source ignores it | `output-not-available` under `none` (`key: tone_mapping`, `allowed: [bt2408, reinhard, clip]`); the decoder reports the mapping applied (`tone_mapping_applied`, reported by the decoder, not verified) |
+| `background` | `--background #ffffff` | `#ffffff` | `#RRGGBB`, or `reject` | `alpha-not-allowed` under `reject` |
+| `metadata` | `--metadata keep` | `none` | `none`, `keep`, `external` (CLI: `external` with `--metadata-out <file>`) | none |
+| `metadata_groups` | `--metadata-groups camera,gps` | empty | comma list, each group once: `camera` (make, model), `lens` (model), `author` (artist, copyright, description), `capture-time` (time, UTC offset), `exposure` (exposure time, f-number, ISO, focal length), `gps` (position, altitude); `keep` writes only the named groups | usage error (`key: metadata_groups`): `keep` or `external` without groups, groups with `metadata = "none"`, an empty or repeated group |
+| `output_format` | `--output-format png` | by kind: `image` webp, `pages` tiff, `animation` webp | `webp` (lossy; animated for `animation`), `png`, `jpeg` (baseline, still only, 8-bit `gray` or `rgb`, no alpha, no animation, no pages), `tiff` (multi-page, in-house writer); each offered only once its encoder passes its trust gate. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available` | `output-not-available` (`key: output_format`, `allowed` empty until a gate passes; also when the output cannot hold the `kind`) |
+| `lossless`, `quality` | `--lossless`, `--quality 85` | `false`, `70` (`75` for JPEG) | `lossless` selects lossless WebP (`image-webp`), offered only once that encoder passes its trust gate, else `output-not-available`; `quality` 1 to 100 applies to lossy WebP (offered only once `webp-lossy` passes its gate, `output-not-available` until then) and JPEG (IJG scale); scales are encoder-specific, so `Disarmed.encoder` names the encoder and its version | usage error: `quality` with `png`, `tiff` or `lossless` (the TIFF `kind = "pages"` implies included); `lossless` with any output but `webp` |
+| `max_input_bytes`, `max_ir_bytes`, `max_output_bytes` | `--max-input-bytes`, `--max-ir-bytes`, `--max-output-bytes` | generated | size with unit; `max_ir_bytes` bounds pages and frames too; with a TIFF output (explicit, or implied by `kind = "pages"`) `max_output_bytes` above 4 GiB is a usage error, and a TIFF target applies at most 4 GiB − 1 MiB (4,293,918,720) | `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` (at the TIFF ceiling: another `output_format`) |
+| `max_memory`, `max_fuel`, `max_time` | `--max-memory`, `--max-fuel`, `--max-time 10s` | generated; memory and fuel per VM, time per attempt | size with unit; `max_fuel` in CPU units, not seconds; `max_time` is a wall-clock backstop | `memory-exceeded`, `fuel-exceeded`, `time-exceeded` |
 
-## Defaults and rejection codes
+## Alternatives in order
 
-| Key | Safest default | Values | Rejection code |
-|---|---|---|---|
-| `allow` | none: every input is rejected | `image` | `kind-not-allowed` |
-| `max_dimensions` | finite | `WIDTHxHEIGHT`, positive integers | `dimensions-exceeded` |
-| `max_pixels` | finite | positive integer | `pixels-exceeded` |
-| `oversize` | `reject` | `reject`, or `fit` (downscale, keep aspect ratio) | the cap's code, under `reject` only |
-| `max_frames` | finite | frame count | `frames-exceeded` |
-| `metadata` | `none` | `none`, `keep`, `external` | none; an unknown value is a usage error |
-| `max_input_bytes` | finite | size with unit | `input-bytes-exceeded` |
-| `max_ir_bytes` | finite, from the resource model | size with unit | `ir-bytes-exceeded` |
-| `max_output_bytes` | finite | size with unit | `output-bytes-exceeded` |
-| `max_memory` | finite, from the resource model; per VM | size with unit | `memory-exceeded` |
-| `max_time` | finite | duration with unit | `time-exceeded` |
-| `output_format` | `webp` | a target name; the selectable set is pending | `output-not-available` |
-
-Every cap is finite; there is no unlimited value. To allow more, give a larger one. `oversize` applies to the dimension and pixel caps. `max_time` is one key with one rejection code on every host; how Node meters it is pending.
+Alternatives are tried in order, most specific first: a still goes to the first alternative that can hold it, so `kind = "image"` comes before `kind = "pages"`. Each may carry a `name` (default: its 1-based `position`); a list holds 1 to 8 with unique names. Each attempt is a separate pipeline with its own limits, and `max_time` restarts per attempt. Order is by specificity, never by cost: a still fits `image`, `animation` and `pages`, so `kind = "image"` goes first; an `animation` alternative placed earlier takes every still. The first attempt that ends `Disarmed` wins, and `matched` gives its `position` and `name`. An attempt can refuse after decoding or encoding, for example on output bytes. Fitting counts as accepting: a fitted image is `Disarmed` with `fitted` set. If every attempt refuses, the rejection is `no-alternative-accepted`, with one `reasons` entry per alternative, each with its own change; a list of one returns its own rejection unchanged. On the CLI, flags before the first `--or` form alternative 1, `--or` starts the next, and `--name` names the alternative it sits in. In `policy.toml`, top-level keys without a table are a list of one, each `[[alternative]]` table is one alternative, and the two forms cannot be mixed in one file.
 
 ```mermaid
 flowchart LR
-  pol["policy keys"] --> dec["decode: kind, dimensions, memory, time"]
-  dec --> ver["verify: IR bytes, frames"]
-  ver --> enc["encode: output bytes, output_format"]
-  enc --> ok["Disarmed"]
-  dec -. "cap reached" .-> rej["Rejected(code)"]
-  ver -. "cap reached" .-> rej
-  enc -. "cap reached" .-> rej
+  a1{"input: alternative 1 outcome,<br/>accepts it?"}
+  a1 -- "yes" --> ok["Disarmed(matched)"]
+  a1 -- "no: refused on decode, encode or output" --> a2{"alternative 2 outcome:<br/>accepts it?"}
+  a2 -- "yes" --> ok
+  a2 -- "no" --> none["Rejected(no-alternative-accepted)<br/>one reason per alternative"]
 ```
 
-`output_format` picks the target. The file extension does not: `-o clean.png` still writes WebP. Which targets can be chosen, and whether WebP output is lossy or lossless, is pending; `png` is illustrative.
+```toml
+[[alternative]]
+name = "photo"
+kind = "image"
+max_dimensions = "2000x2000"
+input_formats = ["png", "jpeg", "gif", "webp", "bmp"]   # TIFF is refused: format-not-allowed
 
-## Exit status and refusals
-
-| Code | Exit | Raised when |
-|---|---|---|
-| `usage` | 2 | an unknown option name or value; the valid values are listed |
-| any key code above | 3 | a cap was reached, or the input was refused |
-| `unknown-format`, `malformed-input` | 3 | the file is not a supported kind, or its structure is broken |
-| `invalid-ir` | 3 | the verifier refused what the decoder emitted; no policy key sets it |
-| (Disarmed) | 0 | the fresh file was written |
-
-An unknown value names the valid ones and exits `2`:
-
-```console
-$ opencdr disarm upload.bin -o clean.webp --metadata keep-all
-error[usage]: unknown metadata value "keep-all", valid values: none, keep, external
+[[alternative]]
+name = "scan"
+kind = "pages"
+output_format = "tiff"
+max_output_bytes = "4MiB"
 ```
 
-A rejection names the code, the limit and its value, and the setting to change. It never repeats bytes from the file:
+The same `scan` command on `bundle.tif`, a three-page TIFF, is refused by both alternatives. The in-house TIFF writer has not passed its trust gate, so `scan` is `output-not-available` in this release.
 
 ```console
-$ opencdr disarm photo.png -o clean.webp --allow image --max-dimensions 2048x2048
-error[dimensions-exceeded]: image is 4000x3000, the policy allows at most 2048x2048
-  change: raise --max-dimensions to 4000x3000 or more, or add --oversize fit
+$ opencdr disarm bundle.tif -o clean --kind image --max-dimensions 2000x2000 --name photo --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
+error[no-alternative-accepted]: none of the 2 alternatives accepts this input
+  1 photo: pages-not-allowed: the input has several pages, kind = image
+    change: kind = "pages" with a multi-page output (TIFF, once its writer passes its gate)
+  2 scan: output-not-available: output_format tiff is not available in this release
+    change: none in this release: the in-house TIFF writer has not passed its trust gate
 ```
 
 ## Where next
 
-- [Images guide](guides/images.md): what these keys do to a photo, fit or reject.
-- [Quickstart](quickstart.md): the three commands on every surface.
+- [Images guide](guides/images.md): what these keys do to a photo, fit or reject, and kinds.
+- [Rejections](reference/rejections.md): every exit status and code, with the change that fixes it.

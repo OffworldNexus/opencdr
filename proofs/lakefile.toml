@@ -1,0 +1,18 @@
+name = "opencdr-proofs"
+version = "0.1.0"
+defaultTargets = ["OpenCDR"]
+
+# Spec, ABI model, theorem statements and kernel-evaluated cases.
+[[lean_lib]]
+name = "OpenCDR"
+
+# The final gate (`make proofs`): fails while any listed theorem depends on `sorryAx` or on an axiom
+# other than propext, Classical.choice and Quot.sound. Not a default target until #87 lands.
+[[lean_lib]]
+name = "Gate"
+
+# The verifier's wasm module (#166): `@[export]` wrappers in runtime/, built only by
+# scripts/verifier-build.sh (`make verifier`). Not a default target.
+[[lean_lib]]
+name = "OpenCDRWasm"
+srcDir = "runtime"

@@ -8,7 +8,7 @@ description: How OpenCDR researchers investigate media formats, codec crates, WA
 ## Procedure
 
 1. **Check existing repo knowledge first:** `docs/research/INDEX.md`, `docs/knowledge/LESSONS.md`, and `ARCHITECTURE.md`. Never duplicate completed research.
-2. **Parallelize broad questions:** If a research issue has >= 3 independent sub-topics (e.g. pure-Rust PNG/JPEG/WebP codecs vs the IR for vector content vs the Node host's CPU budget), spawn parallel background `researcher` subagents, each writing `docs/research/<date>-<slug>-<part>.md`, then synthesize the master note.
+2. **Parallelize broad questions:** If a research issue has >= 3 independent sub-topics (e.g. PNG/JPEG/WebP codecs (pure-Rust or permissive C) vs the IR for vector content vs the Node host's CPU budget), spawn parallel background `researcher` subagents, each writing `docs/research/<date>-<slug>-<part>.md`, then synthesize the master note.
 3. **Primary sources & local verification:**
    - Format specs (PNG/JPEG/JFIF/EXIF/TIFF/GIF/WebP, ISO 32000 PDF, ISO BMFF, RIFF, Ogg/Opus, Matroska), ICC and Exif specs, and codec source code.
    - Runtime docs and source: wasmtime (fuel, epochs, `ResourceLimiter`), wasmtime-py, V8/Node `WebAssembly` limits and its lack of metering, the component model/WIT if the ABI considers it.

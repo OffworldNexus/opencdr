@@ -1,8 +1,8 @@
 # OpenCDR root Makefile: unified quality gates for Rust crates, the Python/Node hosts, the CVE corpus and docs.
 #
 #   make help          # list targets
-#   make fast-check    # per-task gate: guard + Rust fmt/clippy/rustdoc/tests + Python lint + host tests
-#   make check         # epic/release gate: fast-check + deny + cve + budgets --check + e2e-hosts + fuzz smoke + docs
+#   make fast-check    # per-task gate: guard + Rust fmt/clippy/rustdoc/tests + Python lint + tool and host tests
+#   make check         # epic/release gate: fast-check + deny + notices + cve-check + budgets --check + e2e-hosts + fuzz smoke + docs
 #   make wiring        # fail while any gate below is still a stub (a milestone cannot ship with one)
 #
 # Gates that need real code (wasm, cve, budgets, e2e-hosts, fuzz) are implemented by `scripts/<name>.sh`.
@@ -18,6 +18,8 @@ PY_HOST := $(wildcard hosts/python/pyproject.toml)
 NODE_HOST := $(wildcard hosts/node/package.json)
 PY_PATHS := tools scripts corpus $(if $(PY_HOST),hosts/python)
 GATES := wasm cve budgets e2e-hosts fuzz
+# The one list of shipped target triples (tools/notices.toml). Recursive: only the targets that use it evaluate it.
+SHIPPED_TRIPLES = $(shell $(UV) run --no-project tools/notices.py triples)
 
 # rs(<command>): run a cargo command only when the workspace has crates.
 define rs
@@ -29,11 +31,11 @@ define gate
 @if [ -f scripts/$(1).sh ]; then bash scripts/$(1).sh $(2); else echo "NOT WIRED: $(1) (scripts/$(1).sh does not exist yet)" >&2; fi
 endef
 
-.PHONY: help setup fast-check check clean guard wiring wiring-report \
-        rs-format rs-fmt rs-lint rs-doc rs-test deny coverage mutants \
-        py-format py-lint host-test \
-        wasm cve budgets budgets-check e2e-hosts fuzz \
-        docs-check docs-serve
+.PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
+        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests deny notices coverage mutants \
+        py-format py-lint host-test cve-test tools-test \
+        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
+        docs-check docs-serve tables-check
 
 help: ## Show available Make targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -41,14 +43,17 @@ help: ## Show available Make targets
 setup: ## One-time toolchain setup: the WASM target the guests build for
 	rustup target add wasm32-unknown-unknown
 
-fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint host-test wiring-report ## Per-task gate (seconds to minutes)
+fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
-check: fast-check deny cve budgets-check e2e-hosts fuzz docs-check ## Epic/release gate (run once per epic)
+check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz docs-check tables-check ## Epic/release gate (run once per epic)
 
 clean: rs-format py-format ## Format Rust and Python
 
-guard: ## Refuse >5 MiB files, .env secrets, oversized corpus files, committed WASM
+guard: ## Refuse .env secrets, committed WASM and archives, files over 5 MiB, plain files over 64 KiB under corpus/ and tests/inputs/, Git LFS inputs over 8 MiB each or 1 GiB total
 	$(UV) run --no-project tools/guard.py
+
+inputs-check: ## Refuse Git LFS pointer files in tests/inputs and corpus (fails on a tree with no LFS inputs: exit 4)
+	$(UV) run --no-project tools/lfs_check.py tests/inputs corpus
 
 rs-format: ## Format the Rust workspace
 	$(call rs,$(CARGO) fmt --all)
@@ -62,14 +67,58 @@ rs-lint: ## Clippy with warnings denied
 rs-doc: ## rustdoc with warnings denied
 	$(call rs,RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked)
 
-rs-test: ## Run every Rust test, and fail if any test is #[ignore]d
+# The verifier module the host tests load. It is rebuilt only when the content of its inputs changed (the Lean
+# proofs and runtime, the build and check scripts; see the stamp below), so a fresh checkout builds it once and
+# a current tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
+VERIFIER_WASM := dist/verifier/verifier.wasm
+VERIFIER_STAMP := dist/verifier/.inputs.sha256
+
+# Staleness is decided by content, never by timestamps (a restored cache or a fresh checkout has arbitrary
+# mtimes). The stamp holds the SHA-256 of the verifier's inputs (scripts/verifier-build.sh --inputs-sha256).
+# The FORCE rule recomputes it on every run and rewrites the file only when the hash changed, so the stamp's
+# mtime moves only with the content; the module depends on the stamp alone. `+` runs the rule under `make -n`
+# too, so a dry run sees the same staleness as a real run.
+FORCE:
+
+$(VERIFIER_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/verifier-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(VERIFIER_WASM): $(VERIFIER_STAMP)
+	bash scripts/verifier-build.sh
+
+# The guest test modules (dist/guests: the PNG encoder and decoder, identify, the hostile decoder). They are built
+# once per run, never by a test: the flags have one home (opencdr-testkit's artefacts), and the stamp hashes every
+# Rust source and manifest outside the host crate plus Cargo.lock (scripts/guests-build.sh --inputs-sha256), so a
+# change to any input rebuilds them and an unchanged tree skips the build. `make guests` forces the build.
+GUESTS_STAMP := dist/guests/.inputs.sha256
+GUESTS_BUILT := dist/guests/.built
+
+$(GUESTS_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/guests-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(GUESTS_BUILT): $(GUESTS_STAMP)
+	bash scripts/guests-build.sh && touch $@
+
+guests: $(GUESTS_STAMP) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
+	bash scripts/guests-build.sh && touch $(GUESTS_BUILT)
+
+rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT)) ## Run every Rust test (building the verifier and the guest modules first when missing or stale), and fail if any test is #[ignore]d
 	$(call rs,$(CARGO) test --workspace --locked)
 	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
 
-deny: ## cargo-deny: licenses (no GPL/LGPL/AGPL), advisories, sources
+rs-test-light: $(if $(CRATES),$(GUESTS_BUILT)) ## Quick local loop: every crate's tests except opencdr-host (the guest modules, not the verifier); not part of fast-check
+	$(call rs,$(CARGO) test --workspace --exclude opencdr-host --locked)
+	@echo "rs-test-light: opencdr-host was NOT run (its tests load $(VERIFIER_WASM)); make rs-test runs the full suite"
+
+# The deny body. Make expands it only in the has-crates branch below, so `$(SHIPPED_TRIPLES)` (a `uv` call) never runs without crates.
+DENY_RUN = if ! command -v cargo-deny >/dev/null; then echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; fi; t_list='$(SHIPPED_TRIPLES)'; if [ -z "$$t_list" ]; then echo "no shipped triples: 'tools/notices.py triples' printed none (is uv installed?)" >&2; exit 1; fi; $(CARGO) deny check || exit 1; for t in $$t_list; do $(CARGO) deny --target "$$t" check || exit 1; done
+
+deny: ## cargo-deny: licences (no GPL/LGPL/AGPL), advisories, sources; then every shipped target triple
+	@$(if $(CRATES),$(DENY_RUN),echo "[no crates yet] $@: nothing to do")
+
+notices: ## THIRD-PARTY-NOTICES.md for every shipped package into target/notices (policy: deny.toml; data: tools/notices.toml)
 	@if [ -z "$(CRATES)" ]; then echo "[no crates yet] $@: nothing to do"; \
-	elif ! command -v cargo-deny >/dev/null; then echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; \
-	else $(CARGO) deny check; fi
+	else $(UV) run --no-project tools/notices.py generate; fi
 
 coverage: ## Coverage of story tests: make coverage TESTS="-p opencdr-ir --tests" FILES="crates/opencdr-ir/src/verify.rs"
 	@command -v cargo-llvm-cov >/dev/null || { echo "cargo-llvm-cov is not installed: cargo install cargo-llvm-cov --locked" >&2; exit 1; }
@@ -94,8 +143,25 @@ host-test: ## Python and Node host suites (when the hosts exist)
 wasm: ## Build the guest WASM modules (scripts/wasm.sh)
 	$(call gate,wasm)
 
-cve: ## Run the CVE corpus on every host and regenerate docs/testing/CVE-COVERAGE.md (scripts/cve.sh)
-	$(call gate,cve)
+# cve runs inputs-check first: a corpus run over zero entries or over pointer files must never pass.
+cve: inputs-check ## Validate the CVE corpus, print the ledger, regenerate docs/testing/CVE-COVERAGE.md (ARGS=--release|--check)
+	$(call gate,cve,$(ARGS))
+
+cve-check: inputs-check ## Verify, never rewrite: fail if docs/testing/CVE-COVERAGE.md is stale (used by make check)
+	$(call gate,cve,--check)
+
+cve-links: ## Check every CVE Source URL over the network (the only network step; writes nothing)
+	$(call gate,cve,--links)
+
+cve-test: ## Unit-test the CVE ledger generator (stdlib unittest)
+	uv run --no-project python -m unittest discover -s scripts/tests -t scripts -p 'test_*.py'
+
+tools-test: ## Unit-test the tools/ scripts (notices generator: real cargo, real path crates; stdlib unittest)
+	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'test_*.py'
+
+tables-check: ## Unicode tables: regenerate from the pinned UCD 18.0.0 and diff, then the exhaustive cross-checks (ADR-0004; needs the UCD cache or network)
+	$(UV) run --no-project tools/gen_ucd_tables.py --check
+	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'tables_exhaustive.py'
 
 budgets: ## Measure the resource models and regenerate docs/reference/resources.md (scripts/budgets.sh)
 	$(call gate,budgets)
@@ -108,6 +174,9 @@ e2e-hosts: ## Rust, Python and Node give byte-identical output (scripts/e2e-host
 
 fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)
 	$(call gate,fuzz)
+
+verifier: $(VERIFIER_STAMP) ## Verifier wasm, forced: two clean builds, smoke test (incl. the F3 fuel families), shape check -> dist/verifier/verifier.wasm (`make rs-test` builds it only when stale)
+	bash scripts/verifier-build.sh
 
 wiring-report: # Non-failing status of the stub gates (part of fast-check)
 	@for g in $(GATES); do if [ -f scripts/$$g.sh ]; then s=wired; else s="NOT WIRED"; fi; printf '  gate %-10s %s\n' $$g "$$s"; done

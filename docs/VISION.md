@@ -1,6 +1,6 @@
 # OpenCDR — Vision
 
-Status: recorded from the owner's brief on 2026-12-05. Owner answers to §7 Q4, Q5, Q8 and Q9 come from [#2](https://github.com/OffworldNexus/opencdr/issues/2) (Q5 also [#66](https://github.com/OffworldNexus/opencdr/issues/66)); the licence, image-scaling and metadata-text decisions from [#3](https://github.com/OffworldNexus/opencdr/issues/3); the confusables pass-through from [#61](https://github.com/OffworldNexus/opencdr/issues/61). Recorded under [#45](https://github.com/OffworldNexus/opencdr/issues/45). Guarded by `strategist`. Not published on the site.
+Status: recorded from the owner's brief on 2026-12-05. Owner answers to §7 Q4, Q5, Q8 and Q9 come from [#2](https://github.com/OffworldNexus/opencdr/issues/2) (Q5 also [#66](https://github.com/OffworldNexus/opencdr/issues/66)); the licence, image-scaling and metadata-text decisions from [#3](https://github.com/OffworldNexus/opencdr/issues/3); the confusables pass-through from [#61](https://github.com/OffworldNexus/opencdr/issues/61); §7 Q1–Q4, Q6, Q7 and the M1 image answers from the epic [#9](https://github.com/OffworldNexus/opencdr/issues/9) brief, accepted as ADR-0001 to ADR-0003. Recorded under [#45](https://github.com/OffworldNexus/opencdr/issues/45). Guarded by `strategist`. Not published on the site.
 
 ## 1. What it is
 
@@ -31,7 +31,7 @@ It does not detect malicious documents. It provides a safe way of decoding any d
 
 ```console
 $ uv tool install opencdr
-$ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
+$ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
 $ opencdr budget image 4000x3000          # what this input costs in memory and fuel
 ```
 
@@ -44,11 +44,11 @@ A Python, a Node and a Rust developer each write the same three lines (`disarm(i
 ## 5. Milestones and exit criteria
 
 ### M1 — Images (0.1.x)
-- The image formats PNG, JPEG, GIF, WebP, BMP and baseline TIFF disarm on the CLI and on the Rust, Python and Node hosts, producing byte-identical output. The default output encoding is WebP (§7 Q4); animation follows Q6.
-- Policy: allowed kinds, max dimensions/pixels, `oversize` (`reject`, the default, or `fit`: downscale, aspect kept), metadata none/keep/external, orientation always applied.
-- Images are decoded at the target size, except the documented whole-frame exceptions: progressive JPEG, interlaced PNG, animation, WebP (no scaling in the surveyed crate, `docs/research/image-codecs.md`) and non-streaming crates.
-- *Architect proposal, pending ADR:* resampling is integer-only and deterministic, so output is byte-identical on every host; `Limits` gains a max input width and a max input pixel count, because whole-frame exceptions cost O(input pixels); the verifier checks only declared (fitted) dimensions against Policy and Limits.
-- Metadata text (metadata only) is valid NFC UTF-8 with no control, bidi, invisible/format, private-use, unassigned or noncharacter code points, enforced by the shared verifier (`ARCHITECTURE.md` §6). Mixed-script and confusable text passes through by owner decision ([#61](https://github.com/OffworldNexus/opencdr/issues/61)): the guarantee protects the machine, not the people reading it.
+- The image formats PNG, JPEG, GIF, WebP, BMP and baseline TIFF disarm on the CLI and on the Rust, Python and Node hosts, producing byte-identical output. The default output is lossy WebP at quality 70; PNG and lossless WebP on request (ADR-0002). C decoders are allowed in the decoder VM; encoders are memory-safe Rust only.
+- Policy: allowed kinds, max dimensions/pixels, `oversize` (`fit`, the default: downscale, aspect kept; or `reject`), animation opt-in with no frame cap (`max_pixels` bounds each page or picture; animation is bounded by fuel and the output and IR byte caps, with no animation-wide pixel budget), colour space from a closed set (sRGB default), metadata none/keep/external, orientation always applied.
+- Images are decoded at the target size, except the documented whole-frame exceptions: progressive JPEG, interlaced PNG, animation, WebP and the other variants ADR-0003 lists, each stated as a pixel budget under `max_memory`.
+- Resampling is integer-only and deterministic, so output is byte-identical on every host; the verifier checks only declared (fitted) dimensions against Policy and Limits (ADR-0002, ADR-0003).
+- Metadata text (metadata only) is valid NFC UTF-8 from pinned NFC-stable code-point ranges, with no control, private-use, unassigned, noncharacter or other invisible/format code points and no bidi embeddings or overrides; bidi marks, paired isolates and context-checked joiners are allowed. The shared verifier enforces it (ADR-0002). Mixed-script and confusable text passes through by owner decision ([#61](https://github.com/OffworldNexus/opencdr/issues/61)): the guarantee protects the machine, not the people reading it.
 - Every format has a resource model; the generated resource page is true (measurement test), streaming where the codec allows.
 - CVE corpus: 100 % of the researcher-curated major-CVE and bug-class list for images, rejected or disarmed on every host; hostile-guest and fuzz suites green.
 - Quickstart and per-host docs; packages build for PyPI, npm and crates.io, and every package ships its THIRD-PARTY notices file.
@@ -74,13 +74,13 @@ Detecting or classifying malware; preserving every feature or byte of the input;
 
 Each has a recommendation; nothing blocks on them except the work that depends on the answer. Decided questions keep a one-line record of the owner's answer; the others stay open.
 
-1. **Guest ABI.** (A) bare core-WASM modules, no WASI, host-driven pull-input / push-IR through a tiny export/import set; (B) WASI reactor; (C) component model + WIT. *Recommendation: A* — the fewest capabilities and the same modules on wasmtime (Rust, Python) and V8 (Node); revisit components when all three hosts support them equally.
-2. **Where the IR verifier lives.** (A) one shared WASM module every host pumps through; (B) a native implementation per host; (C) a re-implementation per language. *Recommendation: A* — one implementation, conformance by construction, hosts stay ~200 lines.
-3. **CPU budget on Node** (V8 has no fuel). (A) worker thread + deadline + terminate; (B) a build-time metering pass that injects fuel counters into the guest modules, on every host; (C) a native wasmtime addon for Node. *Recommendation: B if a research probe shows acceptable overhead (deterministic, identical `Rejected(fuel)` on all hosts), otherwise A.*
-4. **Image output encodings.** Decided ([#2](https://github.com/OffworldNexus/opencdr/issues/2)): WebP is the default; other targets are chosen explicitly, with the same key and flag on every host, and the selectable set is pending ADR #22. Still open: lossy or lossless WebP as the default (encoder survey done, `docs/research/image-codecs.md` §7).
+1. **Guest ABI.** (A) bare core-WASM modules, no WASI, host-driven pull-input / push-IR through a tiny export/import set; (B) WASI reactor; (C) component model + WIT. *Recommendation: A* — the fewest capabilities and the same modules on wasmtime (Rust, Python) and V8 (Node); revisit components when all three hosts support them equally. **Decided (#9): A**, one build, no WASI (ADR-0001).
+2. **Where the IR verifier lives.** (A) one shared WASM module every host pumps through; (B) a native implementation per host; (C) a re-implementation per language. *Recommendation: A* — one implementation, conformance by construction, hosts stay ~200 lines. **Decided (#9): A**, pure Lean preferred; the shipped language is settled at #86.
+3. **CPU budget on Node** (V8 has no fuel). (A) worker thread + deadline + terminate; (B) a build-time metering pass that injects fuel counters into the guest modules, on every host; (C) a native wasmtime addon for Node. *Recommendation: B if a research probe shows acceptable overhead (deterministic, identical `Rejected(fuel)` on all hosts), otherwise A.* **Decided (#9): C**, the same wasmtime core and fuel on every host (ADR-0003).
+4. **Image output encodings.** Decided ([#2](https://github.com/OffworldNexus/opencdr/issues/2)): WebP is the default; other targets are chosen explicitly, with the same key and flag on every host, and the selectable set is pending ADR #22. Lossy WebP at quality 70 is the default (#9); the set is WebP and PNG (ADR-0002).
 5. **M1 image format scope.** Decided ([#2](https://github.com/OffworldNexus/opencdr/issues/2), [#66](https://github.com/OffworldNexus/opencdr/issues/66)): PNG, JPEG, GIF, WebP, BMP and baseline TIFF; camera RAW is M3 (epic [#36](https://github.com/OffworldNexus/opencdr/issues/36)), out of the M1 exit gate; HEIC/AVIF, JPEG 2000 and SVG are not in M1. Animation follows Q6.
-6. **Animation (GIF, animated WebP, APNG).** (A) keep frames within `max_frames`; (B) first frame only unless opted in; (C) reject. *Recommendation: A, with a finite default.*
-7. **Colour profiles.** (A) convert to sRGB in the decoder and carry no profile in the IR; (B) keep an allow-listed ICC subset; (C) drop the profile without converting. *Recommendation: A* (unsupported profiles are treated as sRGB with a typed note).
+6. **Animation (GIF, animated WebP, APNG).** (A) keep frames within `max_frames`; (B) first frame only unless opted in; (C) reject. **Decided (#9):** opt-in, no `max_frames`; `max_pixels` bounds each page or picture, and animation is bounded by fuel and the output and IR byte caps (no animation-wide pixel budget).
+7. **Colour profiles.** (A) convert to sRGB in the decoder and carry no profile in the IR; (B) keep an allow-listed ICC subset; (C) drop the profile without converting. **Decided (#9):** A over a closed colour-space set, sRGB by default.
 8. **PDF text and fonts.** Decided ([#2](https://github.com/OffworldNexus/opencdr/issues/2)): option B, a font generated from verified outlines with a `ToUnicode` map; input font bytes never reach the encoder. M2 only; `ToUnicode` and other page text are bounded, verifier-checked code-point frames (`ARCHITECTURE.md` §6).
 9. **PDF interactivity.** Decided ([#2](https://github.com/OffworldNexus/opencdr/issues/2)): option C. Form fields are flattened into page content; everything else interactive is dropped, links included, with no opt-in later. M2 only.
 10. **Policy surface.** Flags for the common 80 % plus `--policy policy.toml` for everything, with identical keys everywhere and a typed `Policy` in each library. *Recommendation: as stated.*

@@ -193,7 +193,7 @@ and after any compaction.
   A/B (C) with consequences, a recommendation, and what waits on it. Add a native *blocked-by* edge
   from each waiting issue, label those `status:blocked`, then keep working on everything else.
 - **Implementation details inside an accepted design** (file layout, helper names, test shape, a
-  reversible default, which pure-Rust codec crate to try first): decide, and record the choice in
+  reversible default, which codec to try first (pure-Rust or permissive C for decoders; memory-safe Rust for encoders)): decide, and record the choice in
   one line on the issue. Do not ask.
 - A batch of related questions goes in one issue with numbered questions, so the owner answers in
   one sitting (the bootstrap script opens the first such batch).

@@ -1,0 +1,19 @@
+id = "class-lying-header-png-area-wraps-u32"
+class = "image"
+format = "png"
+family = "lying-header"
+title = "PNG lying structure: width*height = 2^32 wraps to 0"
+affected = "any decoder of this format"
+sources = ["https://www.w3.org/TR/png-3/"]
+rows = ["P21"]
+bug_class = "dimension-integer-overflow"
+reproducer = "generator"
+analogue_note = ""
+expect = "rejected"
+canary = "OPENCDR-CANARY-595D2757"
+must_not_contain = ["<script", "/JavaScript", "/Launch", "OPENCDR-CANARY-595D2757"]
+max_memory_mb = 64
+max_fuel = 2000000000
+file = "input.png"
+sha256 = "af1d30cccb946a1257650fbbb694c8b4e7d579fb3ab803bc89e8618831b94da3"
+bytes = 183

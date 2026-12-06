@@ -1,0 +1,15 @@
+[package]
+name = "t99-host"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone: this directory is its own workspace (it is not a member of the repository workspace).
+[workspace]
+
+[dependencies]
+wasmtime = { version = "=51.0.1" }
+anyhow = "1"
+
+[profile.release]
+debug = false

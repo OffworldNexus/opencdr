@@ -1,17 +1,27 @@
 # OpenCDR
 
-**Memory-bounded content disarm and reconstruction for images, PDFs, audio and video, as WASM you drive from Python, Node or Rust.**
-
-OpenCDR decodes a file in one sandboxed VM, streams a deliberately dumb intermediate representation (IR) through a strict verifier into a second VM, and writes a **brand-new file** from that IR. The output depends only on the verified IR and your policy, never on the raw input bytes. It does not detect malicious documents: it gives you a safe way of decoding any document, inside limits you choose, with resource needs the documentation states.
-
-> [!NOTE]
-> **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The usage below is the *design target* (names will be settled by the architect and the owner, see [`docs/VISION.md`](docs/VISION.md) §7).
-
 ```console
 $ uv tool install opencdr
-$ opencdr disarm upload.bin -o clean.webp --allow image --max-dimensions 2048x2048
+$ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
 $ opencdr budget image 4000x3000        # the memory and fuel this image size needs
 ```
+
+Python, Node and Rust: the [quickstart](docs/quickstart.md) shows the same disarm call in each.
+
+> [!NOTE]
+> **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The commands above are the *design target*: names will be settled by the architect and the owner (see [`docs/VISION.md`](docs/VISION.md) §7).
+
+**Memory-bounded content disarm and reconstruction for images, PDFs, audio and video, as WASM you drive from Python, Node or Rust.**
+
+OpenCDR decodes a file in one sandboxed VM, streams a deliberately dumb intermediate representation (IR) through a strict verifier into a second VM, and writes a **brand-new file** from the verified IR and your policy. The encoder never reads the input file: it receives only frames the verifier accepted. It does not detect malicious documents: it gives you a safe way of decoding any document, inside limits you choose, with resource needs the documentation states.
+
+## Why
+
+Media parsers have a long history of memory-corruption and remote-code-execution bugs. Their formats are large, old and nested, and the same bug classes keep coming back: an arithmetic overflow in a size calculation, a header that declares more data than the file holds, a small file that inflates to gigabytes, a file that is also a script or an archive, metadata that carries terminal escapes or hidden characters, and an external reference fetched during parsing.
+
+OpenCDR decodes and rebuilds from a verified intermediate representation. The decoder runs in a sandboxed VM with no capabilities, the verifier accepts only a closed, bounded grammar, and a second VM writes a fresh file from the accepted frames alone. An attack that works through the decoder must also pass the verifier, which makes exploitation substantially harder. Normalising odd or legacy formats into predictable output is a side benefit, not the purpose.
+
+**What this does not cover:** bugs in the verifier, the encoder, the WASM runtime or the host glue; a decoder that emits a convincing but wrong picture; byte patterns a decoder can place inside pixel data (serve output with its real content type and `nosniff`); look-alike characters in opted-in metadata (escape them when you display them); the `max_time` limit, a backstop that bounds nothing if the host's ticker is starved; viewer bugs on unusual valid output. The full list is in [`ARCHITECTURE.md`](ARCHITECTURE.md), section 3, "What this does not cover".
 
 ```mermaid
 flowchart LR
@@ -24,7 +34,7 @@ flowchart LR
 
 | Milestone | Scope |
 |---|---|
-| M1 — 0.1.x | Images (planned input list, pending: PNG, JPEG, GIF, WebP, BMP, baseline TIFF) disarmed to WebP by default: constraints, EXIF orientation always applied, metadata none, kept or returned externally, measured resource model |
+| M1 — 0.1.x | Images (PNG, JPEG, GIF, WebP, BMP, baseline TIFF) rebuilt as a new file in the output format your policy names or the kind's default, each output offered once its encoder passes its gate: constraints with fit by default, multi-page and animated input accepted or refused, never cut, ordered alternatives, HEIC, HEIF and AVIF refused by name, EXIF orientation always applied, metadata none by default (kept in the file or returned externally), resource model (measurement pending) |
 | M2 — 0.2.x | PDF, **without rasterization**: page content executed into a safe vector/text/image subset |
 | M3 — 0.3.x | Audio, video and the rest |
 

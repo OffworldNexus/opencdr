@@ -1,0 +1,952 @@
+# ICC allow-list candidates for the colour epic (#201, follow-up of #189; decision on Q14, owner may override).
+#
+# The decoder VM accepts an embedded ICC profile only by (length, SHA-256, source row); it never parses one
+# (ADR-0002 decision 3, #195). Consumers (#140) take the entries with status = "admit" and ignore every other
+# status. A profile's bytes are third-party files: none is committed, only this record is. `icc_pin.py fetch`
+# re-downloads each file and fails on a length or SHA-256 change; `icc_pin.py check` re-runs the lcms2 numbers.
+#
+# status: admit   = lcms2 shows the profile equals its source row within the error budget; listed.
+#         refuse  = fails the check or names another transfer curve than the row; never listed.
+#         defer   = passes the check but would raise the longest listed length (the carrier read cap).
+#         pending = the profile is wanted but no licence-clean copy was obtained; no hash yet.
+# row:    srgb | display-p3 | adobe-rgb | rec2020 (ADR-0002 rows 1 to 4). `trc` is the curve lcms2 reads; the
+#         colour module binds each admitted entry to its row, so a row never needs a second curve.
+# [profile.lcms2]: primaries_de76 = worst CIE76 error of the three primaries against the row (after scaling the
+#         profile's black point to zero); white_de76 = error of (1,1,1) against D50; black_y = Y of (0,0,0);
+#         bright_codes / dark_codes = worst 8-bit output-code error of the profile->row transform with black-point
+#         compensation on a 17^3 grid (bright: every channel >= 16/255; dark: any channel below 16/255, so the
+#         saturated gamut edges are dark too); no_bpc_bright_codes = the same bright number without
+#         black-point compensation. Thresholds: bright <= 1.0, dark <= 2.0 (a gross-error bound, not the budget:
+#         the three Adobe RGB entries read 1.50 codes on the pure-green gamut edge, see the note), white and
+#         primaries <= 0.1, black_y <= 0.02. needs_black_scaling = true when no_bpc_bright_codes > 1.0, and always
+#         when black_y > 0 (the profile has a flare black point that the colour module must ignore; `check`
+#         reports a PROBLEM otherwise).
+schema = 1
+lcms2_version = "2.16"
+read_cap_bytes = 60960
+
+[[profile]]
+id = "srgb-compact-v2-nano"
+file = "sRGB-v2-nano.icc"
+row = "srgb"
+status = "admit"
+length = 410
+sha256 = "72c1355ac9fa7c7e626e1faa30bd4ef89e57a3d039df249f9ca3f0aed98b3c58"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/sRGB-v2-nano.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "0"
+created = "2018-03-20"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.024
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.00055
+bright_codes = 0.302
+dark_codes = 0.312
+no_bpc_bright_codes = 0.302
+
+[[profile]]
+id = "srgb-compact-v2-micro"
+file = "sRGB-v2-micro.icc"
+row = "srgb"
+status = "admit"
+length = 456
+sha256 = "0a8a33aea66a6f154a5642ebe168ef287e73265d9f7b51c42a45e6eedbacda7a"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/sRGB-v2-micro.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.024
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.00012
+bright_codes = 0.124
+dark_codes = 0.29
+no_bpc_bright_codes = 0.124
+
+[[profile]]
+id = "srgb-compact-v4"
+file = "sRGB-v4.icc"
+row = "srgb"
+status = "admit"
+length = 480
+sha256 = "c56e1685d888f5edb92fe07f2750f387f8fe8e91b32ff8fb0b56bfbbb9458353"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/sRGB-v4.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "4.2.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "library profile, embedded by the software that uses the collection; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.024
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.0
+bright_codes = 0.115
+dark_codes = 0.29
+no_bpc_bright_codes = 0.115
+
+[[profile]]
+id = "srgb-android-parametric"
+file = "sRGB_parametric.icc"
+row = "srgb"
+status = "admit"
+length = 596
+sha256 = "33c34ecfeb998459e0075ba26a0f1ea5042e20e2419c5962e495eba3208576f2"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/mobile/sRGB_parametric.icc?format=TEXT"
+encoding = "base64"
+source = "skcms profiles/mobile: a profile embedded by an Android or iOS camera application (per the skcms README)"
+licence = "BSD-3-Clause (skcms repository licence; the profile carries a Google copyright tag and no per-file grant)"
+licence_url = "https://skia.googlesource.com/skcms/+/refs/heads/main/LICENSE"
+copyright_tag = "Copyright (c) 2016 Google Inc."
+created = "2016-12-08"
+icc_version = "4.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "Android or iOS camera application (per the skcms README)"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.007
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.0
+bright_codes = 0.051
+dark_codes = 0.122
+no_bpc_bright_codes = 0.051
+
+[[profile]]
+id = "srgb-compact-v2-magic"
+file = "sRGB-v2-magic.icc"
+row = "srgb"
+status = "admit"
+length = 736
+sha256 = "af4efe28f6d311799865f325ba39184a2e978b113ca74124d60af7de22b105f4"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/sRGB-v2-magic.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.024
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 2e-05
+bright_codes = 0.104
+dark_codes = 0.29
+no_bpc_bright_codes = 0.104
+
+[[profile]]
+id = "srgb-android-lut"
+file = "sRGB_LUT.icc"
+row = "srgb"
+status = "admit"
+length = 2624
+sha256 = "acfbdca2071cd0164b4a3ae1ea5071d5ae6aa224191880484a194dde7989a1e6"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/mobile/sRGB_LUT.icc?format=TEXT"
+encoding = "base64"
+source = "skcms profiles/mobile: a profile embedded by an Android or iOS camera application (per the skcms README)"
+licence = "BSD-3-Clause (skcms repository licence; the profile carries a Google copyright tag and no per-file grant)"
+licence_url = "https://skia.googlesource.com/skcms/+/refs/heads/main/LICENSE"
+copyright_tag = "Copyright (c) 2016 Google Inc."
+created = "2016-12-06"
+icc_version = "4.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "Android or iOS camera application (per the skcms README)"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.007
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 2e-05
+bright_codes = 0.061
+dark_codes = 0.122
+no_bpc_bright_codes = 0.061
+
+[[profile]]
+id = "srgb-2014"
+file = "sRGB2014.icc"
+row = "srgb"
+status = "admit"
+length = 3024
+sha256 = "384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a"
+url = "https://registry.color.org/rgb-registry/profiles/sRGB2014.icc"
+source = "ICC sRGB profiles page (registry.color.org)"
+licence = "ICC general profile terms: may be copied, distributed, embedded, made, used and sold without restriction; an altered version must drop the original identification and copyright"
+licence_url = "https://registry.color.org/profile-library/#license"
+copyright_tag = "Copyright International Color Consortium, 2015"
+created = "2015-02-15"
+icc_version = "2.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "the ICC's current sRGB v2 profile (a 2014 corrigendum of IEC 61966-2-1); no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.023
+white_de76 = 0.026
+black_y = 0.0
+trc_max_abs_err = 3e-05
+bright_codes = 0.218
+dark_codes = 0.508
+no_bpc_bright_codes = 0.218
+
+[[profile]]
+id = "srgb-iec61966-2-1-black-scaled"
+file = "sRGB_IEC61966-2-1_black_scaled.icc"
+row = "srgb"
+status = "admit"
+length = 3048
+sha256 = "c4c1153168e817be61a676e403c370ce2c485a6bd54fbb59c3850845cfefad00"
+url = "https://raw.githubusercontent.com/python-pillow/Pillow/main/Tests/icc/sRGB_IEC61966-2-1_black_scaled.icc"
+source = "ICC, as redistributed in Pillow Tests/icc (MIT-CMU)"
+licence = "ICC no-change grant: use, copy and distribute for any purpose without fee, given to anyone who acknowledges the file is provided AS IS with no warranty; provided the file is not changed, including the ICC copyright notice tag; the ICC name is not used in advertising or publicity"
+licence_url = "https://raw.githubusercontent.com/python-pillow/Pillow/main/Tests/icc/LICENSE.txt"
+copyright_tag = "Copyright International Color Consortium, 2009"
+created = "2009-03-27"
+icc_version = "2.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "ICC reference sRGB v2 profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.023
+white_de76 = 0.026
+black_y = 0.0
+trc_max_abs_err = 3e-05
+bright_codes = 0.218
+dark_codes = 0.508
+no_bpc_bright_codes = 0.218
+
+[[profile]]
+id = "srgb-iec61966-2-1-no-black-scaling"
+file = "sRGB_IEC61966-2-1_no_black_scaling.icc"
+row = "srgb"
+status = "admit"
+length = 3052
+sha256 = "b3599c68b79236e5ce69d8dd22178157553631c5fe829130602cde98d8764790"
+url = "https://registry.color.org/rgb-registry/profiles/sRGB_IEC61966-2-1_no_black_scaling.icc"
+source = "ICC (registry.color.org), deprecated since the 2014 corrigendum"
+licence = "ICC no-change grant: use, copy and distribute for any purpose without fee, given to anyone who acknowledges the file is provided AS IS with no warranty; provided the file is not changed, including the ICC copyright notice tag; the ICC name is not used in advertising or publicity (its own terms, different from the standard ICC licence)"
+licence_url = "https://registry.color.org/rgb-registry/black_scaled_2009_srgb"
+copyright_tag = "Copyright International Color Consortium, 2009"
+created = "2009-03-27"
+icc_version = "2.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "kept by the ICC for compatibility with existing workflows"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 0.023
+white_de76 = 0.026
+black_y = 0.0125
+trc_max_abs_err = 3e-05
+bright_codes = 0.217
+dark_codes = 0.518
+no_bpc_bright_codes = 13.672
+
+[[profile]]
+id = "srgb-v4-icc-preference"
+file = "sRGB_v4_ICC_preference.icc"
+row = "srgb"
+status = "admit"
+length = 60960
+sha256 = "83174717332326ddc198d9df188a4daec27b8979ba152cebbfc470c793d0bb11"
+url = "https://registry.color.org/rgb-registry/profiles/sRGB_v4_ICC_preference.icc"
+source = "ICC sRGB profiles page (registry.color.org)"
+licence = "ICC no-change grant: use, copy and distribute for any purpose without fee, given to anyone who acknowledges the file is provided AS IS with no warranty; provided the file is not changed, including the ICC copyright notice tag; the ICC name is not used in advertising or publicity"
+licence_url = "https://registry.color.org/rgb-registry/srgbprofiles"
+copyright_tag = "Copyright 2007 International Color Consortium"
+created = "2007-07-25"
+icc_version = "4.2.0"
+device_class = "spac"
+pcs = "Lab"
+trc = "srgb-parametric"
+evidence = "canonical profile of owner decision #195; also shipped as a test input of Pillow"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 0.019
+white_de76 = 0.004
+black_y = 0.0125
+trc_max_abs_err = 2e-05
+bright_codes = 0.157
+dark_codes = 0.38
+no_bpc_bright_codes = 13.631
+
+[[profile]]
+id = "display-p3-compact-v2-micro"
+file = "DisplayP3-v2-micro.icc"
+row = "display-p3"
+status = "admit"
+length = 456
+sha256 = "cdb9ed06df5cc3be0c24f097407a490daee8ffce764fa8ff1dd66c8b5a591eb7"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/DisplayP3-v2-micro.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.009
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.00012
+bright_codes = 0.035
+dark_codes = 0.102
+no_bpc_bright_codes = 0.035
+
+[[profile]]
+id = "display-p3-compact-v4"
+file = "DisplayP3-v4.icc"
+row = "display-p3"
+status = "admit"
+length = 480
+sha256 = "cb51de38e482ee974c0c76b9689e16aad04bad16e226fed2f30c842d15ff3a3d"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/DisplayP3-v4.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "4.2.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.009
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.0
+bright_codes = 0.02
+dark_codes = 0.05
+no_bpc_bright_codes = 0.02
+
+[[profile]]
+id = "display-p3-apple-icc-registry"
+file = "zip_Display_P3.icc"
+row = "display-p3"
+status = "admit"
+length = 536
+sha256 = "20789fdbea9835251a4f0796c8bf45cbd964896044886540da21ffc7457af0ab"
+url = "https://registry.color.org/rgb-registry/profiles/DisplayP3.zip"
+zip_member = "Display P3.icc"
+source = "ICC three-component registry entry Display P3 (Apple Inc.)"
+licence = "none stated: the third-party copyright tag names the owner and no licence text accompanies the file in the source; hash pin only, bytes are never committed"
+licence_url = "https://registry.color.org/rgb-registry/displayp3"
+copyright_tag = "Copyright Apple Inc., 2022"
+created = "2022-01-01"
+icc_version = "4.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "the registry's profile for Display P3; Apple Inc. is the responsible organisation"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.008
+white_de76 = 0.002
+black_y = 0.0
+trc_max_abs_err = 2e-05
+bright_codes = 0.031
+dark_codes = 0.071
+no_bpc_bright_codes = 0.031
+
+[[profile]]
+id = "display-p3-ios-camera"
+file = "iPhone7p.icc"
+row = "display-p3"
+status = "admit"
+length = 548
+sha256 = "7e1c7ec53e8ea35fed3e169dee62115ac045f26c7bc256fab16a5c26c29eacbd"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/mobile/iPhone7p.icc?format=TEXT"
+encoding = "base64"
+source = "skcms profiles/mobile: a profile embedded by an Android or iOS camera application (per the skcms README; Apple Inc. copyright tag)"
+licence = "none stated: the third-party copyright tag names the owner and no licence text accompanies the file in the source; hash pin only, bytes are never committed"
+licence_url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/mobile/README"
+copyright_tag = "Copyright Apple Inc., 2015"
+created = "2015-10-14"
+icc_version = "4.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "Android or iOS camera application (per the skcms README)"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.008
+white_de76 = 0.002
+black_y = 0.0
+trc_max_abs_err = 6e-05
+bright_codes = 0.046
+dark_codes = 0.071
+no_bpc_bright_codes = 0.046
+
+[[profile]]
+id = "display-p3-android-parametric"
+file = "Display_P3_parametric.icc"
+row = "display-p3"
+status = "admit"
+length = 584
+sha256 = "e1e0082a3010efdabde8ceaa791aa8c5bbfd4a237c036aec24b2a2d69981f7bc"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/mobile/Display_P3_parametric.icc?format=TEXT"
+encoding = "base64"
+source = "skcms profiles/mobile: a profile embedded by an Android or iOS camera application (per the skcms README)"
+licence = "BSD-3-Clause (skcms repository licence; the profile carries a Google copyright tag and no per-file grant)"
+licence_url = "https://skia.googlesource.com/skcms/+/refs/heads/main/LICENSE"
+copyright_tag = "Copyright (c) 2017 Google Inc."
+created = "2017-02-08"
+icc_version = "4.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "Android or iOS camera application (per the skcms README)"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.023
+white_de76 = 0.002
+black_y = 0.0
+trc_max_abs_err = 2e-05
+bright_codes = 0.033
+dark_codes = 0.078
+no_bpc_bright_codes = 0.033
+
+[[profile]]
+id = "display-p3-compact-v2-magic"
+file = "DisplayP3-v2-magic.icc"
+row = "display-p3"
+status = "admit"
+length = 736
+sha256 = "fa7905dea9d49e775f4e367966e6fc3411e843b44ea91fd7908104b7943a1446"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/DisplayP3-v2-magic.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.009
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 2e-05
+bright_codes = 0.025
+dark_codes = 0.05
+no_bpc_bright_codes = 0.025
+
+[[profile]]
+id = "display-p3-android-lut"
+file = "Display_P3_LUT.icc"
+row = "display-p3"
+status = "admit"
+length = 2612
+sha256 = "af72701d2636766dcdc42d595bfee1dac948bfb4df112107947f9c51f932cdbf"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/mobile/Display_P3_LUT.icc?format=TEXT"
+encoding = "base64"
+source = "skcms profiles/mobile: a profile embedded by an Android or iOS camera application (per the skcms README)"
+licence = "BSD-3-Clause (skcms repository licence; the profile carries a Google copyright tag and no per-file grant)"
+licence_url = "https://skia.googlesource.com/skcms/+/refs/heads/main/LICENSE"
+copyright_tag = "Copyright (c) 2017 Google Inc."
+created = "2017-02-08"
+icc_version = "4.0.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = "Android or iOS camera application (per the skcms README)"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.023
+white_de76 = 0.002
+black_y = 0.0
+trc_max_abs_err = 2e-05
+bright_codes = 0.043
+dark_codes = 0.078
+no_bpc_bright_codes = 0.043
+
+[[profile]]
+id = "adobe-rgb-compact-v2"
+file = "AdobeCompat-v2.icc"
+row = "adobe-rgb"
+status = "admit"
+length = 374
+sha256 = "60fb2adecacf82132db0b1c09b303316f3bbd9e2823e7ba096d01627d12d57c9"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/AdobeCompat-v2.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "gamma-2.19921875"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.006
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.0
+bright_codes = 0.017
+dark_codes = 1.501
+no_bpc_bright_codes = 0.017
+
+[[profile]]
+id = "adobe-rgb-compact-v4"
+file = "AdobeCompat-v4.icc"
+row = "adobe-rgb"
+status = "admit"
+length = 480
+sha256 = "1e35b53d118eba6835a7bac06137ea87cd5ad6eee97b20a88b29ab6356b00e43"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/AdobeCompat-v4.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2021-04-27"
+icc_version = "4.2.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "gamma-2.19921875"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.006
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.00049
+bright_codes = 0.037
+dark_codes = 1.501
+no_bpc_bright_codes = 0.037
+
+[[profile]]
+id = "adobe-rgb-1998"
+file = "AdobeRGB.icc"
+row = "adobe-rgb"
+status = "admit"
+length = 560
+sha256 = "e5f6ffb83b6d3491301dd750975684cc5cc2a1951c994a14b08cfdaa0d75a041"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/misc/AdobeRGB.icc?format=TEXT"
+encoding = "base64"
+source = "skcms profiles/misc: Adobe RGB (1998), Adobe Systems copyright tag"
+licence = "none stated: the third-party copyright tag names the owner and no licence text accompanies the file in the source; hash pin only, bytes are never committed"
+licence_url = "https://registry.color.org/rgb-registry/adobergb"
+copyright_tag = "Copyright 1999 Adobe Systems Incorporated"
+created = "1999-06-03"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "gamma-2.19921875"
+evidence = "the profile the ICC registry points to for Adobe RGB (1998); no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.006
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.0
+bright_codes = 0.017
+dark_codes = 1.501
+no_bpc_bright_codes = 0.017
+
+[[profile]]
+id = "rec2020-compact-v2-micro"
+file = "Rec2020-v2-micro.icc"
+row = "rec2020"
+status = "admit"
+length = 460
+sha256 = "5fa064e6456b9b719e445f07038442fac6e9c5153e187f36e1ba4bcf23fb975b"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/Rec2020-v2-micro.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "bt709-oetf-inverse"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.011
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.00018
+bright_codes = 0.111
+dark_codes = 0.111
+no_bpc_bright_codes = 0.111
+
+[[profile]]
+id = "rec2020-compact-v4"
+file = "Rec2020-v4.icc"
+row = "rec2020"
+status = "admit"
+length = 480
+sha256 = "135ebd418b668c0ca56a8dea6d262c4deccae8166e0ca8264b7d7f35863ccb4b"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/Rec2020-v4.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "4.2.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "bt709-oetf-inverse"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.011
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.00013
+bright_codes = 0.076
+dark_codes = 0.077
+no_bpc_bright_codes = 0.076
+
+[[profile]]
+id = "rec2020-compact-v2-magic"
+file = "Rec2020-v2-magic.icc"
+row = "rec2020"
+status = "admit"
+length = 790
+sha256 = "aefd0745fc9267d7387e6f10c6e739a354664b179194b02effc880c63f74ec8c"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/Rec2020-v2-magic.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "2.1.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "bt709-oetf-inverse"
+evidence = "library profile; no usage count recorded"
+needs_black_scaling = false
+[profile.lcms2]
+primaries_de76 = 0.011
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.00013
+bright_codes = 0.071
+dark_codes = 0.071
+no_bpc_bright_codes = 0.071
+
+[[profile]]
+id = "rec2020-icc-registry-gamma24"
+file = "ITU-R_BT2020-beta.icc"
+row = "rec2020"
+status = "refuse"
+length = 732
+sha256 = "2da900812a64b3e491a50b6a773899836f5fd8a715db2e8ba06fbab83429e353"
+url = "https://registry.color.org/rgb-registry/profiles/ITU-R_BT2020-beta.icc"
+source = "ICC three-component registry entry BT.2020 (beta)"
+licence = "ICC general profile terms: may be copied, distributed, embedded, made, used and sold without restriction; an altered version must drop the original identification and copyright"
+licence_url = "https://registry.color.org/profile-library/#license"
+copyright_tag = "Copyright (c) 2016 International Color Consortium"
+created = "2016-09-29"
+icc_version = "4.3.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "gamma-2.4"
+evidence = ""
+reason = "its TRC is a pure gamma 2.4 (BT.1886), not the BT.2020 OETF the Rec.2020 row uses (cICP 9,14); matches the row only if the owner adds a gamma-2.4 variant"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 0.014
+white_de76 = 0.008
+black_y = 0.0
+trc_max_abs_err = 2e-05
+bright_codes = 27.221
+dark_codes = 27.144
+no_bpc_bright_codes = 27.221
+
+[[profile]]
+id = "rec2020-compact-g24-v4"
+file = "Rec2020-g24-v4.icc"
+row = "rec2020"
+status = "refuse"
+length = 464
+sha256 = "b03c9218e82ab12fc4fcac7f5a0fb10ff53ebc7ad8387ae68a6d8cf5d4dfbaa3"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/Rec2020-g24-v4.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2021-04-27"
+icc_version = "4.2.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "gamma-2.4"
+evidence = ""
+reason = "TRC is a pure gamma 2.4, not the BT.2020 OETF of the Rec.2020 row"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 0.011
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.0
+bright_codes = 27.104
+dark_codes = 27.104
+no_bpc_bright_codes = 27.104
+
+[[profile]]
+id = "display-p3-compat-v4"
+file = "DisplayP3Compat-v4.icc"
+row = "display-p3"
+status = "refuse"
+length = 480
+sha256 = "231752984cd4a5278e1b8d2390fe496767d4511fc81f54e1a5c69ae9ab4c42b5"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/DisplayP3Compat-v4.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "4.2.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = ""
+reason = "its primaries are deliberately shifted: 1.7 codes of error against Display P3 (budget 1.0); the v2 variants have the same primaries"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 1.982
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.0
+bright_codes = 1.713
+dark_codes = 4.407
+no_bpc_bright_codes = 1.713
+
+[[profile]]
+id = "rec2020-compat-v4"
+file = "Rec2020Compat-v4.icc"
+row = "rec2020"
+status = "refuse"
+length = 480
+sha256 = "a141684281e5c90a3d49e1eb415ae105b1f68144d32828281d77bf782a625600"
+url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/Rec2020Compat-v4.icc"
+source = "Compact-ICC-Profiles"
+licence = "CC0-1.0"
+licence_url = "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/license"
+copyright_tag = "CC0"
+created = "2018-03-20"
+icc_version = "4.2.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "bt709-oetf-inverse"
+evidence = ""
+reason = "its primaries are deliberately shifted: 2.1 codes of error against Rec.2020 (budget 1.0); the v2 variants have the same primaries"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 3.649
+white_de76 = 0.001
+black_y = 0.0
+trc_max_abs_err = 0.00013
+bright_codes = 2.087
+dark_codes = 2.781
+no_bpc_bright_codes = 2.087
+
+[[profile]]
+id = "dci-p3-d65-icc-registry"
+file = "DCI-P3-D65.icc"
+row = "display-p3"
+status = "refuse"
+length = 604
+sha256 = "36ca884b8eb2ec24675b49e83d84d8eca23500c72f5060276353daf321b2dca3"
+url = "https://registry.color.org/rgb-registry/profiles/DCI-P3-D65.icc"
+source = "ICC three-component registry entry DCI-P3"
+licence = "ICC general profile terms: may be copied, distributed, embedded, made, used and sold without restriction; an altered version must drop the original identification and copyright"
+licence_url = "https://registry.color.org/profile-library/#license"
+copyright_tag = "International Color Consortium, 2017"
+created = "2017-06-20"
+icc_version = "4.3.0"
+device_class = "mntr"
+pcs = "XYZ"
+trc = "gamma-2.4"
+evidence = ""
+reason = "P3 primaries with a gamma 2.4 curve: not Display P3 (sRGB curve), 18 codes of error against that row"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 0.008
+white_de76 = 0.002
+black_y = 0.0
+trc_max_abs_err = 0.02961
+bright_codes = 18.027
+dark_codes = 18.02
+no_bpc_bright_codes = 18.027
+
+[[profile]]
+id = "apple-wide-color-sharing"
+file = "Apple_Wide_Color.icc"
+row = "display-p3"
+status = "refuse"
+length = 30240
+sha256 = "9fde92343bfc3f5185dbb9e6169719813d01222aa47bd74ed990748a643e257b"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/misc/Apple_Wide_Color.icc?format=TEXT"
+encoding = "base64"
+source = "skcms profiles/misc: Apple Wide Color Sharing Profile"
+licence = "none stated: the third-party copyright tag names the owner and no licence text accompanies the file in the source; hash pin only, bytes are never committed"
+licence_url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/misc"
+copyright_tag = "Copyright Apple Inc., 2016"
+created = "2016-01-01"
+icc_version = "4.0.0"
+device_class = "scnr"
+pcs = "XYZ"
+trc = "srgb-parametric"
+evidence = ""
+reason = "a 30,240-byte input-class profile with colour tables: 76 codes of error against Display P3, and it would raise the carrier read cap"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 17.4
+white_de76 = 0.009
+black_y = 0.0
+trc_max_abs_err = 5e-05
+bright_codes = 76.197
+dark_codes = 99.621
+no_bpc_bright_codes = 76.197
+
+[[profile]]
+id = "kodak-srgb"
+file = "Kodak_sRGB.icc"
+row = "srgb"
+status = "refuse"
+length = 150368
+sha256 = "1917f7afb2882bfceb77cc45fb7969377ebbb98efd29fe9dd04036186935ea48"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/misc/Kodak_sRGB.icc?format=TEXT"
+encoding = "base64"
+source = "skcms profiles/misc: Kodak sRGB (1996)"
+licence = "none stated: the third-party copyright tag names the owner and no licence text accompanies the file in the source; hash pin only, bytes are never committed"
+licence_url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/misc"
+copyright_tag = "Copyright (c) 1996 Eastman Kodak Company, All Rights Reserved."
+created = "1996-06-23"
+icc_version = "2.0.0"
+device_class = "mntr"
+pcs = "Lab"
+trc = "srgb-parametric"
+evidence = ""
+reason = "a 150,368-byte Lab-PCS profile with colour tables: 103 codes of error against sRGB, and it would raise the carrier read cap"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 15.456
+white_de76 = 0.05
+black_y = 0.0
+trc_max_abs_err = 0.00059
+bright_codes = 102.765
+dark_codes = 123.042
+no_bpc_bright_codes = 102.765
+
+[[profile]]
+id = "srgb-v4-icc-appearance"
+file = "sRGB_ICC_v4_Appearance.icc"
+row = "srgb"
+status = "defer"
+length = 63868
+sha256 = "eb7536f90e734be7fd7a8868967f85391858b290d5c1f80fb48130a187aade5b"
+url = "https://skia.googlesource.com/skcms/+/refs/heads/main/profiles/color.org/sRGB_ICC_v4_Appearance.icc?format=TEXT"
+encoding = "base64"
+source = "ICC sRGB v4 Appearance (copyright tag: Fuji Xerox), via skcms profiles/color.org"
+licence = "none stated: the third-party copyright tag names the owner and no licence text accompanies the file in the source; hash pin only, bytes are never committed"
+licence_url = "https://registry.color.org/rgb-registry/srgbprofiles"
+copyright_tag = "COPYRIGHT(c) 2010-2016 Fuji Xerox Co., Ltd."
+created = "2016-06-08"
+icc_version = "4.3.0"
+device_class = "mntr"
+pcs = "Lab"
+trc = "srgb-parametric"
+evidence = ""
+reason = "passes the colour check (0.34 codes with black-point scaling) but at 63,868 bytes it would raise the carrier read cap from 60,960"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 0.058
+white_de76 = 0.003
+black_y = 0.0025
+trc_max_abs_err = 2e-05
+bright_codes = 0.335
+dark_codes = 0.875
+no_bpc_bright_codes = 3.441
+
+[[profile]]
+id = "srgb-v4-icc-preference-displayclass"
+file = "sRGB_v4_ICC_preference_displayclass.icc"
+row = "srgb"
+status = "defer"
+length = 60988
+sha256 = "f54b145a18e4b12112750e672f1c79cac9347dc8403da3955e7f74a352816a21"
+url = "https://registry.color.org/rgb-registry/profiles/sRGB_v4_ICC_preference_displayclass.icc"
+source = "ICC sRGB profiles page (registry.color.org)"
+licence = "ICC no-change grant: use, copy and distribute for any purpose without fee, given to anyone who acknowledges the file is provided AS IS with no warranty; provided the file is not changed, including the ICC copyright notice tag; the ICC name is not used in advertising or publicity"
+licence_url = "https://registry.color.org/rgb-registry/srgbprofiles"
+copyright_tag = "Copyright 2007 International Color Consortium"
+created = "2009-08-10"
+icc_version = "4.2.0"
+device_class = "mntr"
+pcs = "Lab"
+trc = "srgb-parametric"
+evidence = ""
+reason = "passes the colour check (0.16 codes with black-point scaling) but at 60,988 bytes it would raise the carrier read cap from 60,960 by 28 bytes"
+needs_black_scaling = true
+[profile.lcms2]
+primaries_de76 = 0.019
+white_de76 = 0.004
+black_y = 0.0125
+trc_max_abs_err = 2e-05
+bright_codes = 0.157
+dark_codes = 0.38
+no_bpc_bright_codes = 13.631
+
+
+[[profile]]
+id = "srgb-hp-microsoft-3144"
+file = "sRGB Color Space Profile.icm"
+row = "srgb"
+status = "pending"
+length = 3144
+source = "Hewlett-Packard and Microsoft, 1998 (Windows 'sRGB Color Space Profile.icm'; embedded by most cameras and editors under the description 'sRGB IEC61966-2.1')"
+licence = "none located: the profile carries a Hewlett-Packard copyright tag and no licence text, and free-software projects have asked about its terms (KDE bug 277370)"
+reason = "no licence-clean copy of the 3,144-byte file was found (the ICC registry's no_black_scaling file is 3,052 bytes, a different profile); a hash is a fact, not a copy, so the owner or a Windows machine can supply the file once and this entry is pinned by length and SHA-256 without committing it"
