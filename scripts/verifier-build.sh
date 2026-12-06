@@ -237,6 +237,23 @@ build_once() {
         modules+=("$line")
     done < <(closure_of "$ir")
     [ "${#modules[@]}" -gt 0 ] || die "no closure modules"
+    # The closure the compiler used (the `// Imports:` headers of the emitted C) must be the closure the input stamp
+    # hashes (closure_modules, read from the sources). A module imported in a form the source parser does not read
+    # would otherwise reach the module without changing the stamp, so the two must agree, or the build dies.
+    local declared emitted extra
+    declared="$(closure_modules | sort)" || die "cannot read the verifier's import closure from the sources"
+    emitted="$(printf '%s\n' "${modules[@]}" | sort)"
+    if [ "$declared" != "$emitted" ]; then
+        extra="$(comm -23 <(printf '%s\n' "$emitted") <(printf '%s\n' "$declared") | sed '/^$/d')"
+        for module in $extra; do
+            echo "verifier-build: compiled but not in the input stamp's closure: $module" >&2
+        done
+        extra="$(comm -13 <(printf '%s\n' "$emitted") <(printf '%s\n' "$declared") | sed '/^$/d')"
+        for module in $extra; do
+            echo "verifier-build: in the input stamp's closure but not compiled: $module" >&2
+        done
+        die "the compiled import closure differs from the sources' imports (see above); the input stamp would not cover it"
+    fi
     static_scalar_gate "$ir" "${modules[@]}"
     local -a objs=()
     local module obj
@@ -343,14 +360,94 @@ on_exit() {
     fi
 }
 
-# The SHA-256 of the verifier's inputs (one line). The Makefile's stamp is rewritten from it, so a
-# content change, never a timestamp, decides whether the module is rebuilt.
+# The import header of one Lean file, read token by token. A line is a header line when its first token (after any
+# indentation and a CR) is `import`, `public`, `meta` or `prelude`. On a header line the accepted forms are
+# `[public|meta] import M`, repeated in any layout on the line; `--` ends the line. M must be an OpenCDR module (a
+# verifier input) or a module under Lean, Init or Std (not an input). Anything else on a header line aborts: a
+# file the parser cannot read is refused, never guessed at. Prints the OpenCDR modules, one per line.
+import_modules() {
+    local file="$1" raw line tok state lineno=0
+    local -a toks
+    while IFS= read -r raw || [ -n "$raw" ]; do
+        lineno=$((lineno + 1))
+        line="${raw%$'\r'}"
+        read -r -a toks <<<"$line" || true
+        [ "${#toks[@]}" -gt 0 ] || continue
+        case "${toks[0]}" in import | public | meta | prelude) ;; *) continue ;; esac
+        state=start
+        for tok in "${toks[@]}"; do
+            case "$state:$tok" in
+            *:--*) break ;;
+            start:public | start:meta) state=mod ;;
+            start:import | mod:import | after:import) state=name ;;
+            name:*)
+                if [[ "$tok" =~ ^OpenCDR(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]]; then
+                    printf '%s\n' "$tok"
+                elif [[ ! "$tok" =~ ^(Lean|Init|Std)(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]]; then
+                    die "${file#"$REPO"/}:$lineno: import of '$tok' is neither an OpenCDR module nor Lean, Init or Std"
+                fi
+                state=after
+                ;;
+            *) die "${file#"$REPO"/}:$lineno: unclassified import line (token '$tok'): refusing to guess the closure" ;;
+            esac
+        done
+        case "$state" in
+        after) ;;
+        *) die "${file#"$REPO"/}:$lineno: incomplete import line: refusing to guess the closure" ;;
+        esac
+    done <"$file"
+}
+
+# The modules of the verifier's import closure, sorted by discovery, breadth first from OpenCDRWasm, read from the
+# sources' import headers. A proof-only module (Proofs/Sim, Audit, the cases) is not reachable.
+closure_modules() {
+    local -a queue=(OpenCDRWasm) order=()
+    local i=0 module file next imports
+    while [ "$i" -lt "${#queue[@]}" ]; do
+        module="${queue[$i]}"
+        i=$((i + 1))
+        case " ${order[*]} " in *" $module "*) continue ;; esac
+        order+=("$module")
+        if [ "$module" = OpenCDRWasm ]; then
+            file="$PROOFS/runtime/OpenCDRWasm.lean"
+        else
+            file="$PROOFS/$(echo "$module" | tr . /).lean"
+        fi
+        [ -f "$file" ] || die "no source for $module in the verifier's import closure"
+        imports="$(import_modules "$file")" || die "cannot read the imports of ${file#"$REPO"/}"
+        while IFS= read -r next; do
+            [ -n "$next" ] && queue+=("$next")
+        done <<<"$imports"
+    done
+    printf '%s\n' "${order[@]}"
+}
+
+# The source files of the verifier's import closure, one per line, relative to the repository (the closure of
+# closure_modules). This list is what the input stamp hashes.
+closure_sources() {
+    local module
+    closure_modules | while IFS= read -r module; do
+        if [ "$module" = OpenCDRWasm ]; then
+            echo "proofs/runtime/OpenCDRWasm.lean"
+        else
+            echo "proofs/$(echo "$module" | tr . /).lean"
+        fi
+    done
+}
+
+# The SHA-256 of the verifier's inputs (one line): the closure's sources, runtime/ (the glue and the wasm
+# wrapper), the lakefile, the toolchain and its pin, and the scripts that build and check the module. The
+# Makefile's stamp is rewritten from it, so a content change, never a timestamp, decides whether the module is
+# rebuilt, and a proof-only edit (ir-proofs-t1t2-plan.md, slice A) leaves the stamp unchanged.
 inputs_sha256() {
     (cd "$REPO" && {
-        find proofs -type f -not -path '*/.lake/*' -not -name '*.md'
-        printf '%s\n' scripts/verifier-build.sh scripts/lean-toolchain-pin.sh scripts/wasm_check.py \
-            scripts/verifier-smoke.py scripts/verifier_vectors.py scripts/verifier-vectors.json
-    } | LC_ALL=C sort | xargs sha256sum | manifest_digest)
+        closure_sources
+        find proofs/runtime -type f -not -path '*/.lake/*'
+        printf '%s\n' proofs/lakefile.toml proofs/lake-manifest.json proofs/lean-toolchain \
+            proofs/lean-toolchain.sha256 scripts/verifier-build.sh scripts/lean-toolchain-pin.sh \
+            scripts/wasm_check.py scripts/verifier-smoke.py scripts/verifier_vectors.py \
+            scripts/verifier-vectors.json
+    } | LC_ALL=C sort -u | xargs sha256sum | manifest_digest)
 }
 
 main() {

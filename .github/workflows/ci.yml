@@ -60,12 +60,18 @@ jobs:
           key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
           restore-keys: |
             verifier-tools-${{ runner.os }}-
+      - name: Digest of the verifier's inputs (the module's import closure, scripts/verifier-build.sh)
+        id: verifier-inputs
+        run: |
+          d="$(bash scripts/verifier-build.sh --inputs-sha256)"
+          test -n "$d"
+          echo "digest=$d" >> "$GITHUB_OUTPUT"
       - name: Cache the verifier module (exact key only)
         uses: actions/cache@v4
         with:
           path: |
             dist/verifier
-          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+          key: verifier-output-${{ runner.os }}-${{ steps.verifier-inputs.outputs.digest }}
       - name: Cache the guest test modules (exact key only)
         uses: actions/cache@v4
         with:
@@ -103,12 +109,18 @@ jobs:
           key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
           restore-keys: |
             verifier-tools-${{ runner.os }}-
+      - name: Digest of the verifier's inputs (the module's import closure, scripts/verifier-build.sh)
+        id: verifier-inputs
+        run: |
+          d="$(bash scripts/verifier-build.sh --inputs-sha256)"
+          test -n "$d"
+          echo "digest=$d" >> "$GITHUB_OUTPUT"
       - name: Cache the verifier module (exact key only)
         uses: actions/cache@v4
         with:
           path: |
             dist/verifier
-          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+          key: verifier-output-${{ runner.os }}-${{ steps.verifier-inputs.outputs.digest }}
       - name: Cache the pinned UCD files (tables-check; separate from the verifier caches)
         uses: actions/cache@v4
         with:

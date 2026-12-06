@@ -8,6 +8,13 @@ import OpenCDR.IR.Verifier.TreeBridge
 import OpenCDR.IR.Verifier.TreeBridgeMaybe
 import OpenCDR.IR.Tables.V1Trees
 import OpenCDR.IR.Verifier.HelperBridge
+import OpenCDR.IR.Proofs.Sim.Words
+import OpenCDR.IR.Proofs.Sim.Gcd
+import OpenCDR.IR.Proofs.Sim.Params
+import OpenCDR.IR.Proofs.Sim.StepFrames
+import OpenCDR.IR.Proofs.Sim.ParamsBytes
+import OpenCDR.IR.Proofs.Sim.StepHeaderMachine
+import OpenCDRWasm
 
 /-!
 # The audits refuse what they must (non-vacuity of T3 and of the independence boundary)
@@ -375,5 +382,79 @@ verifier's closure must not import it, and it must not reach the spec. -/
 #assert_standard_axioms OpenCDR.IR.Verifier.dropW_eq
 #assert_standard_axioms OpenCDR.IR.Verifier.byteAt_eq
 #assert_standard_axioms OpenCDR.IR.Verifier.nearestNonT_eq
+
+/-! ## Slice A of the T1/T2 proof (#272): bytes, parameters, the gcd and the single-frame steps
+
+The `Sim` modules are proof-only: the verifier's closure must not reach them, and each main lemma depends only on
+the standard axioms. -/
+
+-- The proof-only modules: none of them may be in the verifier's closure or the shipped module's.
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Proofs.Sim.Words, OpenCDR.IR.Proofs.Sim.Gcd,
+  OpenCDR.IR.Proofs.Sim.Params, OpenCDR.IR.Proofs.Sim.ParamsBytes, OpenCDR.IR.Proofs.Sim.Bridge,
+  OpenCDR.IR.Proofs.Sim.Context, OpenCDR.IR.Proofs.Sim.HeaderSpec, OpenCDR.IR.Proofs.Sim.StepFrames,
+  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine]
+-- The shipped module root (`proofs/runtime/OpenCDRWasm.lean`, the closure the wasm module is built from) imports no
+-- proof-only module either: the same list, checked at the root the build compiles.
+#assert_imports_exclude OpenCDRWasm [OpenCDR.IR.Proofs.Sim.Words, OpenCDR.IR.Proofs.Sim.Gcd,
+  OpenCDR.IR.Proofs.Sim.Params, OpenCDR.IR.Proofs.Sim.ParamsBytes, OpenCDR.IR.Proofs.Sim.Bridge,
+  OpenCDR.IR.Proofs.Sim.Context, OpenCDR.IR.Proofs.Sim.HeaderSpec, OpenCDR.IR.Proofs.Sim.StepFrames,
+  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine]
+/-- error: OpenCDR.IR.Proofs.Sim.StepFrames imports OpenCDR.IR.Proofs.Sim.Words -/
+#guard_msgs in
+#assert_imports_exclude OpenCDR.IR.Proofs.Sim.StepFrames [OpenCDR.IR.Proofs.Sim.Words]
+#assert_standard_axioms OpenCDR.IR.Verifier.ltW_iff
+#assert_standard_axioms OpenCDR.IR.Verifier.leW_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u16At_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.takeExact_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.field_split
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.window_bytes
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.lame
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.calls_bound
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.gcdFuel_spec
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.gcdFuel_fuel64
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.ratOk_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.fib_48_gt
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decodeParams_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decCond_iff_words
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decCond_iff_bytes
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.ok_paramsOf
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.bytes_paramsOf
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.NCf_of_params
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decodeParams_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decodeParams_sound
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.paramsOfV_decVP
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.params_bytes_length
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.colourFits_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.spec_colorFits
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.spec_alphaTwin
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.flags_facts
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.begin_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.start_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.end_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_frame_tag
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_val
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.frame_split
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.verifier_beginFrame
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.pixelBytes_specBpp
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerRec_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.hdr_frame_of
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.hdr_fields
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.loop_guard_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_first_core
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerRecLater_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerFrame_facts
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_later_core
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_window
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_first_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_later_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.control_window_refuses
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.ok_bounds
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.flags_anim_pages
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.paramsOf_bytes
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.paramBounds_of_decode
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.specBpp_le
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_field
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerStep_guard
 
 end OpenCDR.IR.AuditCases

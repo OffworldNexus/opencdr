@@ -67,9 +67,11 @@ rs-lint: ## Clippy with warnings denied
 rs-doc: ## rustdoc with warnings denied
 	$(call rs,RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked)
 
-# The verifier module the host tests load. It is rebuilt only when the content of its inputs changed (the Lean
-# proofs and runtime, the build and check scripts; see the stamp below), so a fresh checkout builds it once and
-# a current tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
+# The verifier module the host tests load. It is rebuilt only when the content of its inputs changed: the verifier's
+# import closure (the OpenCDR modules `OpenCDRWasm` imports, transitively, read from their import headers), runtime/,
+# the lakefile, the toolchain pin and the build and check scripts (see the stamp below). Proof-only modules (Sim,
+# Audit, the cases) are not inputs, so a proof edit leaves the stamp unchanged. A fresh checkout builds the module
+# once and a current tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
 VERIFIER_WASM := dist/verifier/verifier.wasm
 VERIFIER_STAMP := dist/verifier/.inputs.sha256
 

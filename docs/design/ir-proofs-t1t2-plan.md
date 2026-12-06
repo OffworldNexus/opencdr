@@ -14,8 +14,11 @@ Inputs: [ADR-0004](../decisions/ADR-0004-ir-proofs.md) decisions 3–7 and [ir-p
 ```mermaid
 flowchart BT
   OB["existing: WireFields, Canonical (T4), HelperBridge, OrderBridge, TreeBridge(+Maybe)"] --> W & TL & MV
-  W["Sim/Words: Fits, unpack_pack, u16At/u32At, takeExact, frame_reads"] --> SF["Sim/StepFrames: begin/header/start/rows/end iffs, control_window"]
-  PA["Sim/Params: decodeParams ⇔ Params.ok ∧ bytes"] --> SIM
+  W["Sim/Words: u16At/u32At, takeExact, window reads"] --> BR["Sim/Bridge: Option plumbing, word ↔ Nat"] --> SF["Sim/StepFrames: begin/start/end iffs, control_window_refuses"]
+  BR --> CX["Sim/Context: StepCtx, HeaderIn, FrameWords"] --> HS["Sim/HeaderSpec: headerFirstOk, headerLaterOk"] --> SH["Sim/StepHeader: header_first_core"] --> SHM["Sim/StepHeaderMachine: header_*_step"]
+  SF --> SH
+  PA["Sim/Params: decCond_iff_words, raw_words, bytes_split"] --> PB["Sim/ParamsBytes: decodeParams_iff, paramsOf_bytes"] --> CX
+  PB --> SIM
   G["Sim/Gcd: Lamé bound"] --> MV["Sim/MetaValues"] --> SM["Sim/StepMeta: metaStep_iff"]
   TL["Sim/TextLookups"] --> TB["Sim/TextBridge: textOk_eq"] --> SM
   SF & SM --> SIM["Sim/Simulation: segment iffs → doc_iff"] --> C["Certified: certified, tables_wellFormed"] --> GATE["Gate.lean (statements unchanged)"]
@@ -57,15 +60,28 @@ flowchart BT
 
 **The gcd.** We prove the Lamé bound: `b < F(k+1) → gcdFuel (k+1) a b = gcd a b` by Fibonacci induction. Since F₄₈ > 2³², at most 47 calls are needed and `fuel64` leaves 17 spare. T1 needs only `gcdFuel_sound` (a non-zero result is the gcd). T2 uses the bound because a `docOk` rational has `n, d < 2³²` and a gcd of 1.
 
-| New file (`proofs/OpenCDR/IR/Proofs/Sim/` unless noted) | Main lemmas | Lines |
+Built (slices A and B, `proofs/OpenCDR/IR/Proofs/Sim/`; line counts from `wc -l`). The planned name is in brackets where the lemma moved or changed form:
+
+| File | Main lemmas (built) | Lines |
 |---|---|---|
-| `Words` | `Fits`, `unpack_pack`, `u16At_some`, `u32At_some` and `takeExact_eq` (over `byteAt_eq` and `dropW_eq`), `frame_reads`, `window_data` (round trips reuse `WireFields.leNat_le` and `field_le`) | 160 |
-| `Params` | `VParams.toParams`, `decodeParams_sound` (incl. `bytes = b`), `decodeParams_complete`, `Params.bytes_length`, `colourFits_iff`, `isRGB_iff`, `pixelBytes_eq` | 280 |
-| `Gcd` | `gcdFuel_sound`, `gcdFuel_fib`, `gcdFuel_complete` | 100 |
+| `Words` | `u16At_eq`, `u32At_eq` (the reads are the spec's `field`), `takeExact_eq`, `field_split`, `leNat_append`, `le_leNat`, `leNat_lt_pow`, `field_lt`, `window_bytes`, `toNat_succ_small`. [`ltW_iff`, `leW_iff`, `byteAt_drop`, `need_iff`, `testBit_63_eq` moved out: the one home is `OrderBridge`/`HelperBridge`, and `u16At_eq` now rewrites with `byteAt_eq`] | 240 |
+| `Params` | `decCond_iff_words` (over the `ParamWords` structure), `raw_words`, `bytes_split`, `bytes_encode`, `le_field`, `colourFits_iff`, `spec_colorFits`, `spec_alphaTwin`, `and*_iff`, `flag_bits`. [`seg` removed: `List.take_append_drop` at each use] | 372 |
+| `ParamsBytes` | `decCond_iff_bytes`, `ok_paramsOf`, `bytes_paramsOf`, `NCf_of_params`, `decodeParams_iff` [`decodeParams_complete` + `T2`], `decodeParams_sound` [`T1`], `params_bytes_length` [`Params.bytes_length`], `fields_bytes`, `ok_bounds`, `flags_anim_pages`, `paramsOf_bytes` (the round trip `paramsOf p.bytes = p`) | 336 |
+| `Gcd` | `fib_mono`, `calls_bound` (≤ 47 Euclid calls below 2³²), `lame`, `gcdFuel_spec` [`gcdFuel_sound` and `gcdFuel_complete`, both at the bound], `gcdFuel_fuel64`, `ratOk_iff` [`gcdFuel_fib`: the Fibonacci induction is `lame`] | 215 |
+| `Bridge` | `some_bind_eq`, `need_bind_some_iff`, word literals `u64_*_toNat` (one home), `ofNat_eq_iff'`, `leW_ofNat_l/r`, `toNat_ofNat_lt'`, `ofNat_mul_word`, `lt64_of32`, `field4_lt'` | 85 |
+| `Context` | `StepCtx` (`T`, `L`, `p`, bounds), `ParamBounds`, `HeaderIn`, `FrameWords`; `paramBounds_of_decode`: a `decodeParams` value satisfies the header bounds | 62 |
+| `StepFrames` | `begin_step`, `start_step`, `end_step` (each the iff of its frame kind), `control_window_refuses` (a frame longer than the window, or than its window, returns `none`), `frame_split`, `takeExact_frame`, `length_frame`, the frame-read lemmas. [`control_window` is `control_window_refuses`; the `Rows` bands and `serialise_admitted` are slice C] | 391 |
+| `HeaderSpec` | `specBpp`, `pageFieldsOk`, `headerFirstOk` (page count, metadata count ≤ 14, layout or twin, page checks), `headerLaterOk`; `pixelBytes_specBpp`, `specBpp_le` (kernel-checked) | 60 |
+| `StepHeader` | `headerState` (the `Header` row), `hdr_frame_of`, `hdr_fields`, `headerRec_eq`, `loop_guard_iff`, `header_first_core` (the first page's iff on `headerStep`). [`ascending_le_14` is inside `headerFirstOk`] | 378 |
+| `StepHeaderMachine` | `header_later_core` (the later page), `header_window` (tag, length and the step), `header_first_step` and `header_later_step` (the machine iffs: `stepMachine c.L c.p m (UInt64.ofNat f.length) f = some m' ↔ …`) | 279 |
+
+Planned, not built (slice C or D; the statements are unchanged):
+
+| File | Main lemmas (planned) | Lines |
+|---|---|---|
 | `TextLookups`, `TextBridge` | as above; `isolatesBalanced_eq`, `marks_any_iff_head`, `cpsOkFrom_eq` | 110, 320 |
 | `MetaValues`, `StepMeta` | `metaKind_eq`, the date/UTC/rational/GPS/altitude iffs (reusing `Canonical`'s `daysIn_le`, `toInt16/32`, `parseMeta_metaFrame`, `metaOk_entries`); `metaFrameOk_iff`, `metaStep_iff` | 260, 200 |
-| `StepFrames` | `stepHost`, the iffs above, `bandLengths_eq_bandsFrom`, `control_window`, `serialise_admitted`, `ascending_le_14` (reusing `pageFits_of_ok`) | 380 |
-| `Simulation` | `run_pack`, `bands_iff`, `anims_iff`, `metas_iff`, `firstPage_iff`, `laterPages_iff` (reusing T4's `laterFrames` shapes), `doc_iff` | 420 |
+| `Simulation` | `run_pack`, `bands_iff`, `anims_iff`, `metas_iff`, `firstPage_iff`, `laterPages_iff` (reusing T4's `laterFrames` shapes), `doc_iff`; `serialise_admitted` (the `Rows` bands through `FitsBand`) | 420 |
 | `OpenCDR/Certified`, `OpenCDR/Exports` | `Verifier.certified`, `Verifier.tables_wellFormed`; `Verifier.exports_eq` for every `Window`, with the `else none` branch unreachable and `v1_lookups_literal` | 60, 60 |
 
 **The three hardest lemmas.**
@@ -90,7 +106,7 @@ flowchart BT
 
 | # | Title | Owner | Paths | Acceptance | Blocked by |
 |---|---|---|---|---|---|
-| A | proofs: bytes, params, gcd and single-frame lemmas | implementer (the statements of §1) | `proofs/OpenCDR/IR/Proofs/Sim/{Words,Params,Gcd,StepFrames}.lean`, `proofs/OpenCDR.lean`; `scripts/verifier-build.sh` and `.github/workflows/ci.yml` (the verifier stamp and cache key hash the `OpenCDRWasm` closure plus `runtime/`, the lakefile and the toolchain, not all of `proofs/`) | `cd proofs && lake build --wfail`; `#assert_standard_axioms` on each main lemma; `make fast-check` does not rebuild `verifier.wasm` after a proof-only edit | — |
+| A | proofs: bytes, params, gcd and single-frame lemmas; the header iffs (B, built with A) | implementer (the statements of §1) | `proofs/OpenCDR/IR/Proofs/Sim/{Words,Params,ParamsBytes,Gcd,StepFrames,Bridge,Context,HeaderSpec,StepHeader,StepHeaderMachine}.lean`, `proofs/OpenCDR/IR/AuditCases.lean`, `proofs/OpenCDR.lean`, `proofs/README.md`, `Makefile` (the stamp comment), `scripts/verifier-build.sh` (`closure_modules`, the import-header parser and the compiled-closure check) and `.github/workflows/ci.yml` (the digest steps). The verifier stamp hashes the `OpenCDRWasm` closure read from the import headers, plus `runtime/`, the lakefile, the toolchain pin and the build scripts. It does not hash `proofs/**`. | `cd proofs && lake build --wfail`; `#assert_standard_axioms` on each main lemma; `make fast-check` does not rebuild `verifier.wasm` after a proof-only edit | — |
 | B | proofs: text over the trees equals `Text.textOk`, and `metaStep_iff` | implementer; architect if `cpsOkFrom_eq` stalls after one pass | `Sim/{TextLookups,TextBridge,MetaValues,StepMeta}.lean`, `proofs/OpenCDR.lean`. With Q1 (a): `Tables.lean` (`Bounded` inside `WellFormed`), negative `Cases.lean` entries, `proofs/mutants/s25–s27.patch` | as A | A |
 | C | proofs: T1 and T2 for the shipped verifier | architect (layer 3, invariants) | `Sim/Simulation.lean`, `proofs/OpenCDR/{Certified,Exports}.lean`, `proofs/OpenCDR.lean`. `proofs/Gate.lean`: `exports_eq`, the subset audit on `OpenCDR.Wasm.stepExport` and `finishExport` (the docstring's `exported` is renamed), and a final `#eval` that prints the checked names. `proofs/OpenCDR/IR/AuditCases.lean`: `#assert_imports_exclude OpenCDR.Wasm [Spec, Text, Proofs.*, Certified, Exports]`. Also `proofs/lakefile.toml` (`Gate` a default target), `proofs/README.md` | `lake build --wfail` and `lake build --wfail Gate` green; `make fast-check` | A, B, Q1 |
 | D | proofs: the `make proofs` gate, verifier mutants, `proofs-measure` and CI | implementer (the lead may split it at D1 = script, Makefile, statement pin, CI; D2 = mutants, measurement build, nightly) | `scripts/{proofs.sh,proofs-mutants.sh,verifier-smoke.py,verifier-build.sh,wasm_check.py}`, `proofs/runtime/*` (the F5 measurement export, behind a build flag), `proofs/mutants/v01–v15.patch` and `MANIFEST`, `proofs/statements.sha256`, `proofs/OpenCDR/{Audit,IR/AuditCases}.lean` (tactic refusals; the tree literals move to `IR/Tables/V1TreesEq.lean`), `proofs/OpenCDR/IR/VerifierKillCases.lean`, `Makefile`, `.github/workflows/{ci,proofs-nightly}.yml`, `docs/design/ir-proofs.md` §5–§7 (F4 cell), `proofs/README.md`, `docs/knowledge/LESSONS.md` | `make proofs` exits 0 and prints each step; `make proofs-measure` prints every key of §6; `make wiring-report` shows `proofs wired`; `make check` | C |
