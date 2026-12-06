@@ -1,8 +1,8 @@
 # OpenCDR root Makefile: unified quality gates for Rust crates, the Python/Node hosts, the CVE corpus and docs.
 #
 #   make help          # list targets
-#   make fast-check    # per-task gate: guard + Rust fmt/clippy/rustdoc/tests + Python lint + host tests
-#   make check         # epic/release gate: fast-check + deny + cve-check + budgets --check + e2e-hosts + fuzz smoke + docs
+#   make fast-check    # per-task gate: guard + Rust fmt/clippy/rustdoc/tests + Python lint + tool and host tests
+#   make check         # epic/release gate: fast-check + deny + notices + cve-check + budgets --check + e2e-hosts + fuzz smoke + docs
 #   make wiring        # fail while any gate below is still a stub (a milestone cannot ship with one)
 #
 # Gates that need real code (wasm, cve, budgets, e2e-hosts, fuzz) are implemented by `scripts/<name>.sh`.
@@ -18,6 +18,8 @@ PY_HOST := $(wildcard hosts/python/pyproject.toml)
 NODE_HOST := $(wildcard hosts/node/package.json)
 PY_PATHS := tools scripts corpus $(if $(PY_HOST),hosts/python)
 GATES := wasm cve budgets e2e-hosts fuzz
+# The one list of shipped target triples (tools/notices.toml). Recursive: only the targets that use it evaluate it.
+SHIPPED_TRIPLES = $(shell $(UV) run --no-project tools/notices.py triples)
 
 # rs(<command>): run a cargo command only when the workspace has crates.
 define rs
@@ -30,8 +32,8 @@ define gate
 endef
 
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
-        rs-format rs-fmt rs-lint rs-doc rs-test deny coverage mutants \
-        py-format py-lint host-test cve-test \
+        rs-format rs-fmt rs-lint rs-doc rs-test deny notices coverage mutants \
+        py-format py-lint host-test cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz \
         docs-check docs-serve
 
@@ -41,9 +43,9 @@ help: ## Show available Make targets
 setup: ## One-time toolchain setup: the WASM target the guests build for
 	rustup target add wasm32-unknown-unknown
 
-fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint cve-test host-test wiring-report ## Per-task gate (seconds to minutes)
+fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
-check: fast-check deny cve-check budgets-check e2e-hosts fuzz docs-check ## Epic/release gate (run once per epic)
+check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz docs-check ## Epic/release gate (run once per epic)
 
 clean: rs-format py-format ## Format Rust and Python
 
@@ -69,10 +71,15 @@ rs-test: ## Run every Rust test, and fail if any test is #[ignore]d
 	$(call rs,$(CARGO) test --workspace --locked)
 	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
 
-deny: ## cargo-deny: licenses (no GPL/LGPL/AGPL), advisories, sources
+# The deny body. Make expands it only in the has-crates branch below, so `$(SHIPPED_TRIPLES)` (a `uv` call) never runs without crates.
+DENY_RUN = if ! command -v cargo-deny >/dev/null; then echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; fi; t_list='$(SHIPPED_TRIPLES)'; if [ -z "$$t_list" ]; then echo "no shipped triples: 'tools/notices.py triples' printed none (is uv installed?)" >&2; exit 1; fi; $(CARGO) deny check || exit 1; for t in $$t_list; do $(CARGO) deny --target "$$t" check || exit 1; done
+
+deny: ## cargo-deny: licences (no GPL/LGPL/AGPL), advisories, sources; then every shipped target triple
+	@$(if $(CRATES),$(DENY_RUN),echo "[no crates yet] $@: nothing to do")
+
+notices: ## THIRD-PARTY-NOTICES.md for every shipped package into target/notices (policy: deny.toml; data: tools/notices.toml)
 	@if [ -z "$(CRATES)" ]; then echo "[no crates yet] $@: nothing to do"; \
-	elif ! command -v cargo-deny >/dev/null; then echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; \
-	else $(CARGO) deny check; fi
+	else $(UV) run --no-project tools/notices.py generate; fi
 
 coverage: ## Coverage of story tests: make coverage TESTS="-p opencdr-ir --tests" FILES="crates/opencdr-ir/src/verify.rs"
 	@command -v cargo-llvm-cov >/dev/null || { echo "cargo-llvm-cov is not installed: cargo install cargo-llvm-cov --locked" >&2; exit 1; }
@@ -109,6 +116,9 @@ cve-links: ## Check every CVE Source URL over the network (the only network step
 
 cve-test: ## Unit-test the CVE ledger generator (stdlib unittest)
 	uv run --no-project python -m unittest discover -s scripts/tests -t scripts -p 'test_*.py'
+
+tools-test: ## Unit-test the tools/ scripts (notices generator: real cargo, real path crates; stdlib unittest)
+	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'test_*.py'
 
 budgets: ## Measure the resource models and regenerate docs/reference/resources.md (scripts/budgets.sh)
 	$(call gate,budgets)
