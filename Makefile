@@ -38,7 +38,7 @@ endef
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
         rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants \
         py-format py-lint host-test node-addon fixtures cve-test tools-test \
-        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
+        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier c-guest \
         docs-check docs-serve tables-check
 
 help: ## Show available Make targets
@@ -49,7 +49,7 @@ setup: ## One-time toolchain setup: the WASM target the guests build for
 
 fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
-check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz docs-check tables-check ## Epic/release gate (run once per epic)
+check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz c-guest docs-check tables-check ## Epic/release gate (run once per epic)
 
 clean: rs-format py-format ## Format Rust and Python
 
@@ -107,6 +107,20 @@ $(GUESTS_BUILT): $(GUESTS_STAMP)
 guests: $(GUESTS_STAMP) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
 	bash scripts/wasm.sh && touch $(GUESTS_BUILT)
 
+# The C recipe's probe (scripts/c-guest.sh; docs/design/c-guest-build.md): a zero-import C decoder built twice with the pinned
+# wasi-sdk and compared. `make rs-test` builds it when its inputs changed (the host test loads it); `make c-guest` forces it.
+C_GUEST_WASM := dist/c-guest/probe.wasm
+C_GUEST_STAMP := dist/c-guest/.inputs.sha256
+
+$(C_GUEST_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/c-guest.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(C_GUEST_WASM): $(C_GUEST_STAMP)
+	bash scripts/c-guest.sh
+
+c-guest: $(C_GUEST_STAMP) ## Build the C recipe's probe module twice, compare and check it -> dist/c-guest (forced; `make rs-test` builds it when stale)
+	bash scripts/c-guest.sh
+
 # The modules the `opencdr` crate embeds (dist/modules: identify, verifier, png-decode, png-encode, and pins.rs). The
 # crate's `include_bytes!` needs them, so every Rust target that compiles it depends on MODULES_BUILT. The stamp hashes
 # the four embedded modules and the script (scripts/modules-build.sh --inputs-sha256), so the copy runs only when a
@@ -119,7 +133,7 @@ $(MODULES_BUILT): $(MODULES_STAMP) $(VERIFIER_WASM) $(GUESTS_BUILT)
 
 modules: $(MODULES_BUILT) ## Embed the modules the opencdr crate links into dist/modules (every Rust gate does this first)
 
-rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT) $(MODULES_BUILT)) ## Run every Rust test (building the verifier, the guest modules and the embedded modules first when missing or stale), and fail if any test is #[ignore]d
+rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT) $(C_GUEST_WASM) $(MODULES_BUILT)) ## Run every Rust test (building the verifier, the guest modules, the C probe and the embedded modules first when missing or stale), and fail if any test is #[ignore]d
 	$(call rs,$(CARGO) test --workspace --locked)
 	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
 

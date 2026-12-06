@@ -75,3 +75,7 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 - **Unused `#[napi]` functions are dead code in the test build.** A `check_policy` export with no caller failed `clippy -D warnings` under `--all-targets`; the Node host validates at disarm, so the function went.
 - **`unsafe_code` is `deny`, not `forbid`, in the two native crates.** pyo3 and napi macros expand to exported `unsafe` symbols; the crates write none of their own.
 - **The rejection text is shared, so the bindings say CLI flags.** `Rejected::render()` names `--max-dimensions` and `--oversize fit` on every host, which keeps the rejection byte-identical across the CLI and the bindings. The `key` field carries the snake_case setting for each host to map; a binding-spelled change line would need a per-host text table.
+
+## C guest recipe (#124)
+
+- **A C stub must match the SDK's declaration of `stdio` objects.** wasi-sdk 34 declares `extern FILE *const stderr` and `stdout`; a stub written `FILE *stderr = NULL` fails with "redefinition with a different type". Define them with the header's `const`.

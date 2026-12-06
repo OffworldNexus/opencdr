@@ -4,7 +4,7 @@
 # ///
 """Shape check of a wasm module (ADR-0001 decisions 6, 7, 10; ADR-0004 decision 6; #166).
 
-    uv run --no-project scripts/wasm_check.py [--role verifier|identify] MODULE.wasm
+    uv run --no-project scripts/wasm_check.py [--role verifier|identify|c-decoder] MODULE.wasm
     uv run --no-project scripts/wasm_check.py --self-test
 
 Stdlib only. `parse` decodes the sections and walks every function body opcode by opcode, so a bulk
@@ -16,10 +16,14 @@ host's load-check rules for the chosen role:
   identify: exactly one import, `opencdr.read : (i64, i64, i64) -> i64`; exactly the exports `memory`
     and `opencdr_identify : (i64) -> i32`; one non-shared 32-bit memory with max <= 1 MiB; at most one
     table; no start function; at most two mutable i32 globals (the shadow stack); data allowed.
+  c-decoder (the C-backed layout, ADR-0001 decisions 2, 3 and 9): exactly the imports `opencdr.read` and
+    `opencdr.write` with the decoder ABI's signatures, each once; the exports `memory` and `opencdr_decode`
+    with their signature (other exports allowed, as the host allows them); one non-shared 32-bit memory; at
+    most one table; no start function. Bulk memory and a datacount section are allowed: a C build emits them.
 
-Both roles: no bulk-memory or table-bulk instruction, no passive data or element segment, no SIMD,
-atomic or unknown instruction, no datacount section, sections in ascending order, none duplicated,
-none with trailing bytes, no unknown section id.
+verifier, identify and c-decoder: no SIMD, atomic or unknown instruction, sections in ascending order, none
+duplicated, none with trailing bytes, no unknown section id. verifier and identify also refuse bulk-memory
+and table-bulk instructions, passive data or element segments, and a datacount section.
 
 `--self-test` builds hostile and accepted modules in memory and checks each one.
 
@@ -41,7 +45,7 @@ PAGE = 65536
 MAX_MEMORY_BYTES = 1 << 20
 MAX_TABLES = 1  # ADR-0001 decision 10: "at most one table"
 MAX_MUTABLE_I32_GLOBALS = 2  # identify: the shadow-stack pointer and at most one more
-ROLES = ("verifier", "identify")
+ROLES = ("verifier", "identify", "c-decoder")
 I32, I64 = 0x7F, 0x7E
 BLOCKTYPE_BYTES = {0x40, 0x7F, 0x7E, 0x7D, 0x7C, 0x7B, 0x70, 0x6F}
 # 0xFC sub-opcodes that are bulk memory or table bulk (memory.init..table.fill), with their count of
@@ -60,6 +64,20 @@ IDENTIFY_EXPORTS: dict[str, tuple[int, tuple[list[int], list[int]] | None]] = {
     "opencdr_identify": (0, ([I64], [I32])),
 }
 READ_SIGNATURE = ([I64, I64, I64], [I64])
+# The C-backed decoder's ABI (ADR-0001 decision 2): both imports, and the entry point with its six parameters.
+C_DECODER_IMPORTS: dict[tuple[str, str], tuple[list[int], list[int]]] = {
+    ("opencdr", "read"): READ_SIGNATURE,
+    ("opencdr", "write"): ([I64, I64], [I64]),
+}
+C_DECODER_EXPORTS: dict[str, tuple[int, tuple[list[int], list[int]] | None]] = {
+    "memory": (2, None),
+    "opencdr_decode": (0, ([I64, I32, I32, I64, I64, I32], [I32])),
+}
+EXPORTS_BY_ROLE = {
+    "verifier": VERIFIER_EXPORTS,
+    "identify": IDENTIFY_EXPORTS,
+    "c-decoder": C_DECODER_EXPORTS,
+}
 
 
 class Malformed(Exception):
@@ -393,10 +411,12 @@ def func_type(m: Module, index: int) -> tuple[list[int], list[int]] | None:
 
 
 def _export_violations(
-    m: Module, expected: dict[str, tuple[int, tuple[list[int], list[int]] | None]]
+    m: Module,
+    expected: dict[str, tuple[int, tuple[list[int], list[int]] | None]],
+    exact: bool = True,
 ) -> list[str]:
     out: list[str] = []
-    if set(m.exports) != set(expected):
+    if exact and set(m.exports) != set(expected):
         out.append(f"exports {sorted(m.exports)} != {sorted(expected)}")
     for name, (kind, signature) in expected.items():
         if name not in m.exports:
@@ -423,7 +443,7 @@ def _memory_violations(m: Module, role: str) -> list[str]:
             out.append("memory min and max must be equal (a fixed memory)")
         if minimum * PAGE > MAX_MEMORY_BYTES:
             out.append(f"memory of {minimum * PAGE} bytes exceeds 1 MiB")
-    else:
+    elif role == "identify":
         if maximum is None:
             out.append("memory has no maximum")
         elif minimum > maximum:
@@ -449,11 +469,32 @@ def _identify_import_violations(m: Module) -> list[str]:
     return out
 
 
+def _c_decoder_import_violations(m: Module) -> list[str]:
+    """The decoder ABI's imports (ADR-0001 decision 2): each of `opencdr.read` and `opencdr.write` once, with its
+    signature, and nothing else."""
+    out: list[str] = []
+    counts: dict[tuple[str, str], int] = {}
+    for module, name, kind, desc in m.import_list:
+        key = (module, name)
+        if key not in C_DECODER_IMPORTS:
+            out.append(f"import {module}.{name} is outside the decoder ABI")
+        elif kind != 0 or _type(m, desc) != C_DECODER_IMPORTS[key]:
+            out.append(f"import {module}.{name} does not have its signature")
+        counts[key] = counts.get(key, 0) + 1
+    for key in C_DECODER_IMPORTS:
+        if counts.get(key, 0) != 1:
+            out.append(f"import {key[0]}.{key[1]} must appear exactly once")
+    return out
+
+
 def policy_violations(m: Module, role: str = "verifier") -> list[str]:
-    """The load-check rules of `role` (ADR-0001 decision 10) and the constraints both roles share."""
+    """The load-check rules of `role` (ADR-0001 decision 10) and the constraints the roles share."""
     v: list[str] = []
+    bulk_allowed = role == "c-decoder"
     if role == "identify":
         v.extend(_identify_import_violations(m))
+    elif role == "c-decoder":
+        v.extend(_c_decoder_import_violations(m))
     elif m.imports:
         v.append(f"module imports {m.imports} item(s)")
     if m.start:
@@ -462,10 +503,10 @@ def policy_violations(m: Module, role: str = "verifier") -> list[str]:
     if unhandled:
         v.append(f"unhandled section id {', '.join(str(i) for i in unhandled)}")
     v.extend(m.structure)
-    if m.datacount:
+    if m.datacount and not bulk_allowed:
         v.append("datacount section present (bulk-memory marker)")
-    expected = VERIFIER_EXPORTS if role == "verifier" else IDENTIFY_EXPORTS
-    v.extend(_export_violations(m, expected))
+    expected = EXPORTS_BY_ROLE[role]
+    v.extend(_export_violations(m, expected, exact=role != "c-decoder"))
     v.extend(_memory_violations(m, role))
     if m.tables > MAX_TABLES:
         v.append(f"{m.tables} tables, at most {MAX_TABLES} (ADR-0001 decision 10)")
@@ -479,11 +520,11 @@ def policy_violations(m: Module, role: str = "verifier") -> list[str]:
             )
     if m.bodies != len(m.func_types):
         v.append("function and code section counts differ")
-    if m.elem_nonzero:
+    if m.elem_nonzero and not bulk_allowed:
         v.append("element segment with flags other than 0 (passive or declarative)")
-    if m.data_passive:
+    if m.data_passive and not bulk_allowed:
         v.append("passive data segment (bulk-memory marker)")
-    if m.bulk_ops:
+    if m.bulk_ops and not bulk_allowed:
         v.append(f"{m.bulk_ops} bulk instruction(s) (first sub-opcode {m.bulk_first})")
     if m.simd_or_atomics:
         v.append("SIMD or atomic instruction")
@@ -493,12 +534,14 @@ def policy_violations(m: Module, role: str = "verifier") -> list[str]:
 
 
 def key_values(m: Module, role: str, violations: list[str]) -> list[str]:
+    names = ",".join(f"{mod}.{name}" for mod, name, _kind, _desc in m.import_list)
     lines = [
         f"role={role}",
         f"bytes={m.size}",
         f"sha256={m.sha256}",
         f"functions={len(m.func_types)}",
         f"imports={m.imports}",
+        f"import_names={names or 'none'}",
         f"tables={m.tables}",
         f"exports={','.join(sorted(m.exports)) or 'none'}",
         f"custom_sections={','.join(m.custom) or 'none'}",
@@ -722,6 +765,32 @@ def identify_hostile_cases() -> dict[str, bytes]:
     }
 
 
+def c_decoder_self_test() -> int:
+    """Each c-decoder fixture (scripts/wasm_check_cdecoder.py) is accepted, or refused with the text of the rule it
+    names. A refusal for another reason fails, so no fixture passes by breaking an unrelated rule."""
+    # The fixtures are a sibling module; they import this one's encoder helpers, so the import waits for the call.
+    from wasm_check_cdecoder import cases as c_decoder_cases
+
+    failures = 0
+    for name, data, expected in c_decoder_cases():
+        try:
+            violations = policy_violations(parse(data), "c-decoder")
+        except (Malformed, IndexError) as err:
+            violations = [f"malformed: {err}"]
+        if expected is None:
+            good, want = not violations, "no violation"
+        else:
+            good = any(expected in line for line in violations)
+            want = f"a violation naming {expected!r}"
+        if good:
+            verb = "accepted" if expected is None else "refused"
+            print(f"self-test: ok c-decoder {verb}: {name}")
+        else:
+            print(f"self-test: FAIL c-decoder {name}: want {want}, got {violations}")
+            failures += 1
+    return 1 if failures else 0
+
+
 def self_test() -> int:
     failures = 0
     cases: list[tuple[str, str, bytes, bool]] = [
@@ -748,6 +817,7 @@ def self_test() -> int:
             else:
                 verb = "accepted" if accepted else "refused"
                 print(f"self-test: ok {role} {verb}: {name}")
+    failures += c_decoder_self_test()
     return 1 if failures else 0
 
 

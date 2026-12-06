@@ -57,7 +57,8 @@ jobs:
           path: |
             ~/.elan
             ~/.cache/opencdr/verifier
-          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
+            ~/.cache/opencdr/wasi-sdk
+          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh') }}
           restore-keys: |
             verifier-tools-${{ runner.os }}-
       - name: Cache the verifier module (exact key only)
@@ -65,19 +66,25 @@ jobs:
         with:
           path: |
             dist/verifier
-          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'scripts/wasm_check.py', 'scripts/wasm_check_cdecoder.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
       - name: Cache the guest test modules (exact key only)
         uses: actions/cache@v4
         with:
           path: |
             dist/guests
           key: guests-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/wasm.sh') }}
+      - name: Cache the C guest probe (dist/c-guest; exact key only)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/c-guest
+          key: c-guest-output-${{ runner.os }}-${{ hashFiles('scripts/c-guest.sh', 'scripts/c-guest/**', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'scripts/wasm_check.py', 'scripts/wasm_check_cdecoder.py') }}
       - name: Cache the embedded modules (dist/modules; exact key only, the same content key as the guests and verifier)
         uses: actions/cache@v4
         with:
           path: |
             dist/modules
-          key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/wasm.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'proofs/**', 'proofs/runtime/**') }}
+          key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/wasm.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'proofs/**', 'proofs/runtime/**') }}
       - run: make fast-check
 
   check:
@@ -106,7 +113,8 @@ jobs:
           path: |
             ~/.elan
             ~/.cache/opencdr/verifier
-          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
+            ~/.cache/opencdr/wasi-sdk
+          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh') }}
           restore-keys: |
             verifier-tools-${{ runner.os }}-
       - name: Cache the verifier module (exact key only)
@@ -114,16 +122,22 @@ jobs:
         with:
           path: |
             dist/verifier
-          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'scripts/wasm_check.py', 'scripts/wasm_check_cdecoder.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
       - name: Cache the pinned UCD files (tables-check; separate from the verifier caches)
         uses: actions/cache@v4
         with:
           path: ~/.cache/opencdr/ucd
           key: ucd-18.0.0-${{ hashFiles('tools/gen_ucd_tables.py', 'tools/ucd_tables/**') }}
+      - name: Cache the C guest probe (dist/c-guest; exact key only)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/c-guest
+          key: c-guest-output-${{ runner.os }}-${{ hashFiles('scripts/c-guest.sh', 'scripts/c-guest/**', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'scripts/wasm_check.py', 'scripts/wasm_check_cdecoder.py') }}
       - name: Cache the embedded modules (dist/modules; exact key only, the same content key as fast-check)
         uses: actions/cache@v4
         with:
           path: |
             dist/modules
-          key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/wasm.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'proofs/**', 'proofs/runtime/**') }}
+          key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/wasm.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'proofs/**', 'proofs/runtime/**') }}
       - run: make check
