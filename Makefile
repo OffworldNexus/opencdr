@@ -35,7 +35,7 @@ endef
         rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light deny notices coverage mutants \
         py-format py-lint host-test cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
-        docs-check docs-serve
+        docs-check docs-serve tables-check
 
 help: ## Show available Make targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -67,14 +67,23 @@ rs-lint: ## Clippy with warnings denied
 rs-doc: ## rustdoc with warnings denied
 	$(call rs,RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked)
 
-# The verifier module the host tests load. A real file target: it is rebuilt only when one of its inputs is newer
-# (the Lean proofs and runtime, the build and check scripts), so a fresh checkout builds it once and a current
-# tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
+# The verifier module the host tests load. It is rebuilt only when the content of its inputs changed (the Lean
+# proofs and runtime, the build and check scripts; see the stamp below), so a fresh checkout builds it once and
+# a current tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
 VERIFIER_WASM := dist/verifier/verifier.placeholder.wasm
-VERIFIER_INPUTS = $(shell find proofs -type f -not -path '*/.lake/*' -not -name '*.md' 2>/dev/null) \
-	scripts/verifier-build.sh scripts/wasm_check.py scripts/verifier-smoke.py
+VERIFIER_STAMP := dist/verifier/.inputs.sha256
 
-$(VERIFIER_WASM): $(VERIFIER_INPUTS)
+# Staleness is decided by content, never by timestamps (a restored cache or a fresh checkout has arbitrary
+# mtimes). The stamp holds the SHA-256 of the verifier's inputs (scripts/verifier-build.sh --inputs-sha256).
+# The FORCE rule recomputes it on every run and rewrites the file only when the hash changed, so the stamp's
+# mtime moves only with the content; the module depends on the stamp alone. `+` runs the rule under `make -n`
+# too, so a dry run sees the same staleness as a real run.
+FORCE:
+
+$(VERIFIER_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/verifier-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(VERIFIER_WASM): $(VERIFIER_STAMP)
 	bash scripts/verifier-build.sh
 
 rs-test: $(if $(CRATES),$(VERIFIER_WASM)) ## Run every Rust test (building the verifier module first when missing or stale), and fail if any test is #[ignore]d
@@ -134,6 +143,10 @@ cve-test: ## Unit-test the CVE ledger generator (stdlib unittest)
 tools-test: ## Unit-test the tools/ scripts (notices generator: real cargo, real path crates; stdlib unittest)
 	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'test_*.py'
 
+tables-check: ## Unicode tables: regenerate from the pinned UCD 18.0.0 and diff, then the exhaustive cross-checks (ADR-0004; needs the UCD cache or network)
+	$(UV) run --no-project tools/gen_ucd_tables.py --check
+	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'tables_exhaustive.py'
+
 budgets: ## Measure the resource models and regenerate docs/reference/resources.md (scripts/budgets.sh)
 	$(call gate,budgets)
 
@@ -146,7 +159,7 @@ e2e-hosts: ## Rust, Python and Node give byte-identical output (scripts/e2e-host
 fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)
 	$(call gate,fuzz)
 
-verifier: ## Verifier wasm, forced: two clean builds, smoke test, shape check -> dist/verifier/verifier.placeholder.wasm (`make rs-test` builds it only when stale)
+verifier: $(VERIFIER_STAMP) ## Verifier wasm, forced: two clean builds, smoke test, shape check -> dist/verifier/verifier.placeholder.wasm (`make rs-test` builds it only when stale)
 	bash scripts/verifier-build.sh
 
 wiring-report: # Non-failing status of the stub gates (part of fast-check)

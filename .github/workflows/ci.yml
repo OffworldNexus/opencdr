@@ -10,8 +10,9 @@ name: CI
 # The host tests load the verifier module (`dist/verifier/verifier.placeholder.wasm`), which `make rs-test`
 # builds with Lean (elan) and the pinned wasi-sdk when it is missing. Two caches keep that build out of
 # the common run: `verifier-tools` (elan and the wasi-sdk archive; restored by the toolchain pins with a
-# prefix fallback) and `verifier-output` (the module itself; exact key only, because a restored module
-# gets a fresh timestamp and a prefix match would let make keep a module built from older sources).
+# prefix fallback) and `verifier-output` (the module and its input stamp `dist/verifier/.inputs.sha256`; exact
+# key only). Make decides staleness from the stamp's content, never from timestamps, and the build starts from a
+# copy of proofs/ without `.lake`, so a restored pair is trusted only for the exact inputs its key names.
 
 on:
   push:
@@ -64,7 +65,6 @@ jobs:
         with:
           path: |
             dist/verifier
-            proofs/.lake
           key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
       - run: make fast-check
 
@@ -102,6 +102,5 @@ jobs:
         with:
           path: |
             dist/verifier
-            proofs/.lake
           key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
       - run: make check

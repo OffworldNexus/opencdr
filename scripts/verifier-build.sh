@@ -120,8 +120,9 @@ build_once() {
     local sdk_dir="$work/sdk"
     mkdir -p "$work"
     unpack_sdk "$sdk_dir"
-    cp -R "$PROOFS/." "$work/"
-    rm -rf "$work/.lake"
+    # A copy of the sources only, without any `.lake`: no Lean output of an earlier run (a restored
+    # cache, an incremental build) can reach this build, so the same inputs always give the same module.
+    (cd "$PROOFS" && tar --exclude=.lake -cf - .) | (cd "$work" && tar -xf -)
     (cd "$work" && lake build OpenCDRWasm >"$work/lake.log" 2>&1) ||
         die "lake build OpenCDRWasm failed: see $work/lake.log"
     local lean_inc
@@ -173,12 +174,24 @@ build_once() {
     if grep -q '\.a(' "$work/link.map"; then
         die "the link map lists an archive member (a library was linked)"
     fi
-    local listed want
-    listed="$(grep -oE '[^/ ()]+\.o' "$work/link.map" | sort -u || true)"
+    # A map object line is `<path>/<name>.o:(<section>)`. Anchor it on the `/` before and the `:(`
+    # after: an unanchored `[^/ ()]+\.o` also matches a directory whose random mktemp suffix starts
+    # with `o` (`build.oXXXXXX`), which made CI see a phantom object `build.o`.
+    local listed want unexpected missing obj
+    listed="$(grep -oE '/[^/ ()]+\.o:\(' "$work/link.map" | sed -e 's|^/||' -e 's|:($||' | sort -u || true)"
     want="$(for obj in "${objs[@]}"; do basename "$obj"; done | sort -u)"
     if [ "$listed" != "$want" ]; then
-        diff <(echo "$want") <(echo "$listed") >&2 || true
-        die "the link map lists objects other than the runtime, the glue and the verifier's closure"
+        unexpected="$(comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$listed") | sed '/^$/d')"
+        missing="$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$listed") | sed '/^$/d')"
+        echo "verifier-build: the link map lists objects other than the runtime, the glue and the verifier's closure" >&2
+        for obj in $unexpected; do
+            echo "verifier-build: unexpected object: $obj; its map lines:" >&2
+            grep -F -- "/$obj:(" "$work/link.map" | head -n 3 >&2 || echo "  (no map line names it)" >&2
+        done
+        for obj in $missing; do
+            echo "verifier-build: expected object not linked: $obj" >&2
+        done
+        die "link map check failed (see the lines above)"
     fi
     uv run --no-project "$REPO/scripts/wasm_check.py" "$work/$NAME" >"$work/check.txt" ||
         { cat "$work/check.txt" >&2; die "module shape check failed"; }
@@ -221,8 +234,31 @@ ensure_lean() {
     export PATH
 }
 
+# A failed build leaves no module and no stamp in dist/verifier: the next make rebuilds both, and a
+# cache saved from this run can never hold a module next to a stamp it was not built from.
+on_exit() {
+    local status=$?
+    if [ "$status" -ne 0 ]; then
+        rm -f "$OUT"/verifier*.wasm "$OUT/.inputs.sha256"
+    fi
+}
+
+# The SHA-256 of the verifier's inputs (one line). The Makefile's stamp is rewritten from it, so a
+# content change, never a timestamp, decides whether the module is rebuilt.
+inputs_sha256() {
+    (cd "$REPO" && {
+        find proofs -type f -not -path '*/.lake/*' -not -name '*.md'
+        printf '%s\n' scripts/verifier-build.sh scripts/wasm_check.py scripts/verifier-smoke.py
+    } | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
+}
+
 main() {
+    if [ "${1:-}" = "--inputs-sha256" ]; then
+        inputs_sha256
+        return 0
+    fi
     mkdir -p "$CACHE"
+    trap on_exit EXIT
     ensure_lean
     command -v lake >/dev/null || die "lake not found: install elan (https://github.com/leanprover/elan)"
     command -v uv >/dev/null || die "uv not found"
