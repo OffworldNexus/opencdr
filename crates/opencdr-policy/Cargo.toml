@@ -1,0 +1,19 @@
+[package]
+name = "opencdr-policy"
+description = "OpenCDR policy: alternatives, kinds, limits, the format table, status and rejection codes, fit, orientation and the resource model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+
+[dev-dependencies]
+opencdr-metadata = { path = "../opencdr-metadata" }

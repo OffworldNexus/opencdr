@@ -1,0 +1,27 @@
+# cargo-fuzz harnesses (`make fuzz`, scripts/fuzz.sh). This is its own workspace: the main workspace builds only
+# `crates/*`, and cargo-fuzz needs a nightly toolchain and `libfuzzer-sys`, which the stable `make fast-check` never
+# loads. Run a target with `cargo +nightly fuzz run encode_png` from the repository root.
+[package]
+name = "opencdr-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+opencdr-guest-png = { path = "../crates/opencdr-guest-png" }
+opencdr-ir = { path = "../crates/opencdr-ir" }
+# The valid-IR generator and the independent PNG reader (its one pin lives there).
+opencdr-testkit = { path = "../crates/opencdr-testkit" }
+
+[[bin]]
+name = "encode_png"
+path = "fuzz_targets/encode_png.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

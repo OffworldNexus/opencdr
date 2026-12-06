@@ -46,6 +46,9 @@ allow = ["MPL-2.0"]
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Workspace path dependencies carry no version (`path = "../opencdr-ir"`); every crate is `publish = false`,
+# so they never reach a registry. Registry wildcards stay denied.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

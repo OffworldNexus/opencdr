@@ -6,7 +6,7 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean --kind image --max-dimensions 2000x2000 --name photo \
+    $ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2000x2000 --output-format png --name photo \
         --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
     note[matched]: alternative 1 (photo)
     $ echo $?
@@ -22,7 +22,7 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
     ```python
     from pathlib import Path
     from opencdr import Policy, disarm
-    photo = Policy(name="photo", kind="image", max_dimensions=(2000, 2000))
+    photo = Policy(name="photo", kind="image", max_dimensions=(2000, 2000), output_format="png")
     scan = Policy(name="scan", kind="pages", output_format="tiff", max_output_bytes="4MiB")
     result = disarm(Path("upload.bin").read_bytes(), [photo, scan])
     print(result.matched.name if result.status == "disarmed" else [(r.position, r.name, r.code) for r in result.reasons])
@@ -37,7 +37,7 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
     ```js
     import { disarm } from "opencdr";
     import { readFile } from "node:fs/promises";
-    const alternatives = [{ name: "photo", kind: "image", maxDimensions: [2000, 2000] }, { name: "scan", kind: "pages", outputFormat: "tiff", maxOutputBytes: "4MiB" }];
+    const alternatives = [{ name: "photo", kind: "image", maxDimensions: [2000, 2000], outputFormat: "png" }, { name: "scan", kind: "pages", outputFormat: "tiff", maxOutputBytes: "4MiB" }];
     const result = await disarm(await readFile("upload.bin"), alternatives);
     if (result.status === "disarmed") console.log(result.matched.name);
     ```
@@ -51,10 +51,10 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
     use opencdr::{disarm, Format, Kind, Policy};
-    let photo = Policy::builder().name("photo").kind(Kind::Image).max_dimensions(2000, 2000).build()?;
+    let photo = Policy::builder().name("photo").kind(Kind::Image).max_dimensions(2000, 2000).output_format(Format::Png).build()?;
     let scan = Policy::builder().name("scan").kind(Kind::Pages).output_format(Format::Tiff).max_output_bytes(4 << 20).build()?;
     let d = disarm(&std::fs::read("upload.bin")?, &[photo, scan])?;
-    println!("matched {}", d.matched.name);
+    println!("matched {}", d.matched.name());
     ```
 
 !!! warning "Nothing is released yet"
@@ -77,7 +77,7 @@ Each key has the same name on the CLI, in `policy.toml`, as a Python keyword (`s
 | `color_space` | `--color-space display-p3` | `srgb` | `srgb`, `display-p3` (enabled in 0.1.x); reserved: `adobe-rgb`, `rec2020`, `rec2100-pq`, `rec2100-hlg`, `linear-srgb`, `linear-rec2020` (usage error until enabled) | `output-not-available`; PQ or HLG input is `unsupported-color` whatever the target |
 | `tone_mapping` | `--tone-mapping none` | `none` in 0.1.x (`bt2408` is the default once HDR is enabled) | `none` only in 0.1.x; `bt2408`, `reinhard` and `clip` are reserved in 0.1.x, and the error names `none` as the enabled value | usage error, exit 2, for `bt2408`, `reinhard` or `clip` (`valid: [none]`); no `tone_mapping_applied` is reported in 0.1.x |
 | `background` | `--background #ffffff` | `#ffffff` | `#RRGGBB`, or `reject` | `alpha-not-allowed` under `reject` |
-| `metadata` | `--metadata keep` | `none` | `none`, `keep`, `external` (CLI: `external` with `--metadata-out <file>`) | none |
+| `metadata` | `--metadata keep` | `none` | `none`, `keep`; `external` is refused in this release (`output-not-available`, `key: metadata`) | none |
 | `metadata_groups` | `--metadata-groups camera,gps` | empty | comma list, each group once: `camera` (make, model), `lens` (model), `author` (artist, copyright, description), `capture-time` (time, UTC offset), `exposure` (exposure time, f-number, ISO, focal length), `gps` (position, altitude); `keep` writes only the named groups | usage error (`key: metadata_groups`): `keep` or `external` without groups, groups with `metadata = "none"`, an empty or repeated group |
 | `output_format` | `--output-format png` | by kind: `image` webp, `pages` tiff, `animation` webp | `webp` (lossy; animated for `animation`), `png`, `jpeg` (baseline, still only, 8-bit `gray` or `rgb`, no alpha, no animation, no pages), `tiff` (multi-page, in-house writer); each offered only once its encoder passes its trust gate. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available` | `output-not-available` (`key: output_format`, `allowed` empty until a gate passes; also when the output cannot hold the `kind`) |
 | `lossless`, `quality` | `--lossless`, `--quality 85` | `false`, `70` (`75` for JPEG) | `lossless` selects lossless WebP (`image-webp`), offered only once that encoder passes its trust gate, else `output-not-available`; `quality` 1 to 100 applies to lossy WebP (offered only once `webp-lossy` passes its gate, `output-not-available` until then) and JPEG (IJG scale); scales are encoder-specific, so `Disarmed.encoder` names the encoder and its version | usage error: `quality` with `png`, `tiff` or `lossless` (the TIFF `kind = "pages"` implies included); `lossless` with any output but `webp` |

@@ -14,6 +14,10 @@ UVX ?= uvx --offline
 CARGO ?= cargo
 
 CRATES := $(wildcard crates/*/Cargo.toml)
+# The embedded modules of the `opencdr` crate (scripts/modules-build.sh). Defined here, before the Rust targets that
+# depend on them: make expands a rule's prerequisites when it reads the rule.
+MODULES_STAMP := dist/modules/.inputs.sha256
+MODULES_BUILT := dist/modules/.built
 PY_HOST := $(wildcard hosts/python/pyproject.toml)
 NODE_HOST := $(wildcard hosts/node/package.json)
 PY_PATHS := tools scripts corpus $(if $(PY_HOST),hosts/python)
@@ -32,10 +36,10 @@ define gate
 endef
 
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
-        rs-format rs-fmt rs-lint rs-doc rs-test deny notices coverage mutants \
+        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants \
         py-format py-lint host-test cve-test tools-test \
-        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz \
-        docs-check docs-serve
+        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
+        docs-check docs-serve tables-check
 
 help: ## Show available Make targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -45,7 +49,7 @@ setup: ## One-time toolchain setup: the WASM target the guests build for
 
 fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
-check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz docs-check ## Epic/release gate (run once per epic)
+check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz docs-check tables-check ## Epic/release gate (run once per epic)
 
 clean: rs-format py-format ## Format Rust and Python
 
@@ -61,15 +65,66 @@ rs-format: ## Format the Rust workspace
 rs-fmt: ## Check Rust formatting
 	$(call rs,$(CARGO) fmt --all -- --check)
 
-rs-lint: ## Clippy with warnings denied
+rs-lint: $(if $(CRATES),$(MODULES_BUILT)) ## Clippy with warnings denied
 	$(call rs,$(CARGO) clippy --workspace --all-targets --locked -- -D warnings)
 
-rs-doc: ## rustdoc with warnings denied
+rs-doc: $(if $(CRATES),$(MODULES_BUILT)) ## rustdoc with warnings denied
 	$(call rs,RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked)
 
-rs-test: ## Run every Rust test, and fail if any test is #[ignore]d
+# The verifier module the host tests load. It is rebuilt only when the content of its inputs changed (the Lean
+# proofs and runtime, the build and check scripts; see the stamp below), so a fresh checkout builds it once and
+# a current tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
+VERIFIER_WASM := dist/verifier/verifier.wasm
+VERIFIER_STAMP := dist/verifier/.inputs.sha256
+
+# Staleness is decided by content, never by timestamps (a restored cache or a fresh checkout has arbitrary
+# mtimes). The stamp holds the SHA-256 of the verifier's inputs (scripts/verifier-build.sh --inputs-sha256).
+# The FORCE rule recomputes it on every run and rewrites the file only when the hash changed, so the stamp's
+# mtime moves only with the content; the module depends on the stamp alone. `+` runs the rule under `make -n`
+# too, so a dry run sees the same staleness as a real run.
+FORCE:
+
+$(VERIFIER_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/verifier-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(VERIFIER_WASM): $(VERIFIER_STAMP)
+	bash scripts/verifier-build.sh
+
+# The guest test modules (dist/guests: the PNG encoder and decoder, identify, the hostile decoder). They are built
+# once per run, never by a test: the flags have one home (opencdr-testkit's artefacts), and the stamp hashes every
+# Rust source and manifest outside the host crate plus Cargo.lock (scripts/guests-build.sh --inputs-sha256), so a
+# change to any input rebuilds them and an unchanged tree skips the build. `make guests` forces the build.
+GUESTS_STAMP := dist/guests/.inputs.sha256
+GUESTS_BUILT := dist/guests/.built
+
+$(GUESTS_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/guests-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(GUESTS_BUILT): $(GUESTS_STAMP)
+	bash scripts/guests-build.sh && touch $@
+
+guests: $(GUESTS_STAMP) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
+	bash scripts/guests-build.sh && touch $(GUESTS_BUILT)
+
+# The modules the `opencdr` crate embeds (dist/modules: identify, verifier, png-decode, png-encode, and pins.rs). The
+# crate's `include_bytes!` needs them, so every Rust target that compiles it depends on MODULES_BUILT. The stamp hashes
+# the four embedded modules and the script (scripts/modules-build.sh --inputs-sha256), so the copy runs only when a
+# module's content changed. It depends on the verifier and the guests, which the stamp hashes, so they build first.
+$(MODULES_STAMP): FORCE $(VERIFIER_WASM) $(GUESTS_BUILT)
+	+@mkdir -p $(dir $@) && bash scripts/modules-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(MODULES_BUILT): $(MODULES_STAMP) $(VERIFIER_WASM) $(GUESTS_BUILT)
+	bash scripts/modules-build.sh && touch $@
+
+modules: $(MODULES_BUILT) ## Embed the modules the opencdr crate links into dist/modules (every Rust gate does this first)
+
+rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT) $(MODULES_BUILT)) ## Run every Rust test (building the verifier, the guest modules and the embedded modules first when missing or stale), and fail if any test is #[ignore]d
 	$(call rs,$(CARGO) test --workspace --locked)
 	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
+
+rs-test-light: $(if $(CRATES),$(GUESTS_BUILT)) ## Quick local loop: every crate's tests except opencdr-host and opencdr (the guest modules, not the verifier); not part of fast-check
+	$(call rs,$(CARGO) test --workspace --exclude opencdr-host --exclude opencdr --exclude opencdr-cli --locked)
+	@echo "rs-test-light: opencdr-host, opencdr and opencdr-cli were NOT run (they load $(VERIFIER_WASM) or the embedded modules); make rs-test runs the full suite"
 
 # The deny body. Make expands it only in the has-crates branch below, so `$(SHIPPED_TRIPLES)` (a `uv` call) never runs without crates.
 DENY_RUN = if ! command -v cargo-deny >/dev/null; then echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; fi; t_list='$(SHIPPED_TRIPLES)'; if [ -z "$$t_list" ]; then echo "no shipped triples: 'tools/notices.py triples' printed none (is uv installed?)" >&2; exit 1; fi; $(CARGO) deny check || exit 1; for t in $$t_list; do $(CARGO) deny --target "$$t" check || exit 1; done
@@ -120,6 +175,10 @@ cve-test: ## Unit-test the CVE ledger generator (stdlib unittest)
 tools-test: ## Unit-test the tools/ scripts (notices generator: real cargo, real path crates; stdlib unittest)
 	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'test_*.py'
 
+tables-check: ## Unicode tables: regenerate from the pinned UCD 18.0.0 and diff, then the exhaustive cross-checks (ADR-0004; needs the UCD cache or network)
+	$(UV) run --no-project tools/gen_ucd_tables.py --check
+	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'tables_exhaustive.py'
+
 budgets: ## Measure the resource models and regenerate docs/reference/resources.md (scripts/budgets.sh)
 	$(call gate,budgets)
 
@@ -131,6 +190,9 @@ e2e-hosts: ## Rust, Python and Node give byte-identical output (scripts/e2e-host
 
 fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)
 	$(call gate,fuzz)
+
+verifier: $(VERIFIER_STAMP) ## Verifier wasm, forced: two clean builds, smoke test (incl. the F3 fuel families), shape check -> dist/verifier/verifier.wasm (`make rs-test` builds it only when stale)
+	bash scripts/verifier-build.sh
 
 wiring-report: # Non-failing status of the stub gates (part of fast-check)
 	@for g in $(GATES); do if [ -f scripts/$$g.sh ]; then s=wired; else s="NOT WIRED"; fi; printf '  gate %-10s %s\n' $$g "$$s"; done

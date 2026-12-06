@@ -1,0 +1,136 @@
+//! The output capability table (ADR-0002 decision 6, design §1): which output can hold which kind,
+//! depth and channels. A request an output cannot hold is `output-not-available`, decided from the
+//! policy alone, before any decoder runs.
+
+use opencdr_ir::ColorSpace;
+
+use crate::code::Code;
+use crate::formats::Format;
+use crate::key;
+use crate::kind::Kind;
+use crate::policy::Policy;
+use crate::rejected::Rejected;
+use crate::value::{BitDepth, Channels, MetadataMode};
+
+impl Format {
+    /// Whether this build writes the format as an output: PNG only. WebP, JPEG and TIFF each stay off
+    /// until their encoder passes its trust gate (ADR-0002 decision 7), so a request for them is
+    /// `output-not-available`, and `allowed` names PNG.
+    #[must_use]
+    pub const fn enabled(self) -> bool {
+        matches!(self, Self::Png)
+    }
+
+    /// The default output of a kind: WebP for an image and an animation, TIFF for pages.
+    #[must_use]
+    pub const fn default_for(kind: Kind) -> Self {
+        match kind {
+            Kind::Image | Kind::Animation => Self::Webp,
+            Kind::Pages => Self::Tiff,
+        }
+    }
+
+    /// Whether the output can hold `kind`: WebP and PNG hold one still or an animation, TIFF holds
+    /// still pages.
+    #[must_use]
+    pub const fn holds_kind(self, kind: Kind) -> bool {
+        !matches!(
+            (self, kind),
+            (Self::Webp | Self::Png | Self::Jpeg, Kind::Pages)
+                | (Self::Tiff | Self::Jpeg, Kind::Animation)
+        )
+    }
+
+    /// Whether the output can hold `depth`: WebP holds 8 bits only.
+    #[must_use]
+    pub const fn holds_depth(self, depth: BitDepth) -> bool {
+        !matches!((self, depth), (Self::Webp, BitDepth::Sixteen))
+    }
+
+    /// Whether the output can hold `channels`: WebP holds RGB and RGBA, and `auto` resolves to one
+    /// of them.
+    #[must_use]
+    pub const fn holds_channels(self, channels: Channels) -> bool {
+        !matches!(
+            (self, channels),
+            (Self::Webp, Channels::Gray | Channels::GrayAlpha)
+        )
+    }
+
+    /// Whether the output can carry `colour`. PNG holds sRGB only: a Display P3 PNG needs a `cICP` chunk and a
+    /// generated `iCCP` (ADR-0002 decision 6), which the colour work (#189) adds. Until then the request is refused
+    /// here, from the policy, so no decoder runs for it.
+    #[must_use]
+    pub const fn holds_colour(self, colour: ColorSpace) -> bool {
+        !matches!((self, colour), (Self::Png, ColorSpace::DisplayP3))
+    }
+
+    /// Whether the output holds this channel layout at this depth.
+    #[must_use]
+    pub const fn holds(self, channels: Channels, depth: BitDepth) -> bool {
+        self.holds_depth(depth) && self.holds_channels(channels)
+    }
+}
+
+/// The enabled outputs that satisfy `holds`, in documentation order.
+fn enabled_that(holds: impl Fn(Format) -> bool) -> Vec<Format> {
+    Format::OUTPUTS
+        .into_iter()
+        .filter(|output| output.enabled() && holds(*output))
+        .collect()
+}
+
+/// The policy-only refusal of an alternative whose output cannot hold its request, checked in this
+/// order: the kind (`output_format`), the enabled state (`output_format`), the depth
+/// (`bit_depth`), the colour space (`color_space`), the channels (`channels`). `None` when the
+/// output holds the request. The `allowed` list names only enabled outputs; a colour refusal names
+/// its change in `change:` (`--color-space srgb`).
+#[must_use]
+pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
+    let output = policy.output_format();
+    let kind = policy.kind();
+    let channels = policy.channels();
+    let depth = policy.bit_depth();
+    let colour = policy.color_space();
+    let not_available = |key: &'static str, allowed: Vec<Format>| {
+        Rejected::new(Code::OutputNotAvailable)
+            .with_key(key)
+            .with_allowed(allowed)
+            .with_output(output)
+    };
+    if !output.holds_kind(kind) {
+        return Some(
+            not_available(
+                key::OUTPUT_FORMAT,
+                enabled_that(|other| other.holds_kind(kind)),
+            )
+            .with_kind(kind),
+        );
+    }
+    if !output.holds_depth(depth) {
+        let allowed = enabled_that(|other| other.holds(channels, depth));
+        return Some(not_available(key::BIT_DEPTH, allowed).with_value(depth.name()));
+    }
+    if !output.holds_colour(colour) {
+        return Some(not_available(key::COLOR_SPACE, Vec::new()).with_value("display-p3"));
+    }
+    if !output.holds_channels(channels) {
+        let allowed = enabled_that(|other| other.holds(channels, depth));
+        return Some(not_available(key::CHANNELS, allowed).with_value(channels.name()));
+    }
+    // The release gate comes after the capability table: a request the output cannot hold names that reason, and an
+    // output that holds it but is not released names the released outputs that do.
+    if !output.enabled() {
+        let allowed = enabled_that(|other| other.holds_kind(kind) && other.holds(channels, depth));
+        return Some(not_available(key::OUTPUT_FORMAT, allowed).with_kind(kind));
+    }
+    if policy.metadata() == MetadataMode::External {
+        // No sidecar is written in this release: the fields are refused, never dropped without a word.
+        return Some(
+            Rejected::new(Code::OutputNotAvailable)
+                .with_key(key::METADATA)
+                .with_value("external"),
+        );
+    }
+    None
+}

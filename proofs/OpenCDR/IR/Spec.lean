@@ -117,7 +117,7 @@ def Profile.colorFits (P : Profile) (cs code : Nat) : Bool :=
   | some minDepth, some l => minDepth.bytes ≤ l.depth.bytes
   | _, _ => false
 
-/-! ## Verifier parameters (the 24-byte `VerifierParams`, typed) -/
+/-! ## Verifier parameters (the 32-byte `VerifierParams`, typed; #181) -/
 
 inductive MetaMode where
   | none | keep | external
@@ -141,6 +141,9 @@ structure Params where
   alphaTwin : Bool
   /-- Per page: `width × height ≤ maxPixels` (no total over frames or pages, #125/#128). -/
   maxPixels : Nat
+  /-- `meta_fields` (#181): bit `id − 1` set means `Meta` field `id` may appear. Named apart from the
+  `metaFields` table. -/
+  metaMask : Nat
   deriving DecidableEq, Repr
 
 def Params.ok (P : Profile) (p : Params) : Bool :=
@@ -151,6 +154,8 @@ def Params.ok (P : Profile) (p : Params) : Bool :=
     && (!p.alphaTwin || P.hasAlphaTwin p.layout)
     -- the codes must fit their wire fields (`layout` in flags bits 8-15, `color_space` a u16)
     && p.layout < 256 && p.colorSpace < 2 ^ 16
+    -- the mask has the 14 field bits only, and is zero exactly when the metadata mode is `none`
+    && p.metaMask < 2 ^ 14 && ((p.metaMode == .none) == (p.metaMask == 0))
 
 /-- `flags u16`: bit 0 animation, bits 1-2 metadata mode, bit 3 pages permitted, bit 4 alpha twin
 accepted, bits 5-7 zero, bits 8-15 the layout code (ADR-0002 decision 8). -/
@@ -158,10 +163,15 @@ def Params.flags (p : Params) : Nat :=
   (if p.animation then 1 else 0) + 2 * p.metaMode.code + 8 * (if p.pages then 1 else 0)
     + 16 * (if p.alphaTwin then 1 else 0) + 256 * p.layout
 
-/-- The 24 bytes the host writes into the verifier's window. -/
+/-- The 32 bytes the host writes into the verifier's window: the 24 of ADR-0001 decision 6, then
+`meta_fields u16` at offset 24 and six zero bytes (#181). -/
 def Params.bytes (p : Params) : List UInt8 :=
   u16 IR_VERSION ++ u16 KIND_IMAGE ++ u32 p.maxWidth ++ u32 p.maxHeight ++ u16 p.colorSpace
-    ++ u16 p.flags ++ u64 p.maxPixels
+    ++ u16 p.flags ++ u64 p.maxPixels ++ u16 p.metaMask ++ u16 0 ++ u32 0
+
+/-- `fieldKept p id`: `Meta` field `id` may appear under the mask (bit `id − 1`, #181). -/
+def fieldKept (p : Params) (id : Nat) : Bool :=
+  1 ≤ id && (p.metaMask >>> (id - 1)) % 2 == 1
 
 /-! ## The document value -/
 
@@ -282,7 +292,7 @@ def strictlyAscending : List Nat → Bool
 
 def metaOk (P : Profile) (p : Params) (metadata : List MetaEntry) : Bool :=
   (p.metaMode != .none || metadata.isEmpty) && strictlyAscending (metadata.map (·.field))
-    && metadata.all (metaEntryOk P.text)
+    && metadata.all (metaEntryOk P.text) && metadata.all (fun e => fieldKept p e.field)
 
 def animFrameOk (still : Bool) (width height : Nat) (l : Layout) (f : AnimFrame) : Bool :=
   (if still then f.delayMs == 0 else f.delayMs ≤ MAX_DELAY_MS)

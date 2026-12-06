@@ -22,10 +22,10 @@ open Text
 
 /-! ## Verifier obligations -/
 
-/-- **T1 soundness.** If the host accepts a document under some 24 parameter bytes, those bytes are
+/-- **T1 soundness.** If the host accepts a document under some 32 parameter bytes, those bytes are
 valid parameters `p` and the frames are `SafeIR` under `p`. -/
 def Sound (P : Profile) (V : VerifierAbi) : Prop :=
-  ∀ (paramBytes : List UInt8) (frames : List Frame), paramBytes.length = 24 →
+  ∀ (paramBytes : List UInt8) (frames : List Frame), paramBytes.length = PARAMS_BYTES →
     Accepts V (RawParams.ofBytes paramBytes) frames →
       ∃ p, p.bytes = paramBytes ∧ SafeIR P p frames
 
