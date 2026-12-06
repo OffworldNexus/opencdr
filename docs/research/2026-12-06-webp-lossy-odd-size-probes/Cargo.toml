@@ -1,0 +1,19 @@
+# Probe crate for docs/research/2026-12-06-webp-lossy-odd-size.md (not an OpenCDR crate).
+# No Cargo.lock is committed (same as the neighbouring probe directories). Every crate is
+# pinned exactly, so a fresh resolution gets the same versions.
+[package]
+name = "webp-lossy-odd-size-probes"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+webp-lossy = { version = "=0.2.0", default-features = false } # the encoder under test; no simd, no vp8l
+image-webp = "=0.2.5"       # decoder oracle, and its lossy encoder as the defective control in tests/odd_edge.rs
+byteorder-lite = "=0.1.0"   # image-webp's dependency, pinned here
+quick-error = "=2.0.1"      # image-webp's dependency, pinned here
+
+[profile.release]
+overflow-checks = true # a wrap in this probe panics instead of writing a wrong size
