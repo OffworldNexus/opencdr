@@ -154,6 +154,8 @@ Decoder courtesy, not wall property: the samples are opaque to the verifier (ADR
 
 ## 4. ICC and carriers: decision, reads, risk
 
+> Superseded for ICC acceptance by ADR-0002 decision 3 as amended by #189 and #228: an off-list profile is `unsupported-color`, the allow-list is the pinned list of [2026-12-06-icc-allow-list.md](2026-12-06-icc-allow-list.md) (a length in the list, hashed once), and 60,960 B is the read cap, not the only length.
+
 ### 4.1 Decision for M1
 - **No ICC parser in M1.** PNG chunk parsing remains (#25). Other carriers are read as bounded fields only.
 - **Canonical sRGB profile:** `sRGB_v4_ICC_preference.icc`, **60,960 B**, sha256 `83174717332326ddc198d9df188a4daec27b8979ba152cebbfc470c793d0bb11` (V: file in `tests/inputs/wild/icc/`, byte-identical to Pillow's copy; color.org ICC no-change grant, V in test-inputs). It is the only canonical profile in M1. `sRGB_IEC61966-2-1_black_scaled.icc` (3,048 B) is a different file and is not canonical.

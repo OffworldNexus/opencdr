@@ -103,7 +103,7 @@ Licence terms are quoted from the ICC registry pages and the repositories named 
 ## Hand-off to #140
 
 - **The carrier rule must change.** It accepts one canonical length today (60,960 bytes: ADR-0002 decision 3, and Q14 option (a) in `images-ir.md`). It must accept "a length in the list, hashed once": the `admit` entries have 18 distinct lengths across 23 entries (computed from `profiles.toml`), and the read cap stays at 60,960 because no `admit` entry is longer.
-- **ADR-0002 still says "exactly these four profiles"** (decision 3). This note does not amend it: a list of 23 profiles needs an ADR change before #140 reads it.
+- **ADR-0002 decision 3 is amended by #228** to this list (it said "exactly these four profiles"); this note itself amends nothing.
 - **The toml is proposed.** The curated list is Q14, a conductor decision; the owner may override it. Until that decision lands, #140 treats `admit` as a proposal.
 - **The pending HP entry** (`srgb-hp-microsoft-3144`) cannot be admitted until it has the recorded lcms2 numbers and a second reader who runs `icc_pin.py check` on the file.
 - **Follow-up (not in this change):** identify manifests assert `rejected` only; a typed expected code (for example `unsupported-format`) needs a schema key in `cve.toml`.
