@@ -34,7 +34,7 @@ flowchart LR
 
 | Milestone | Scope |
 |---|---|
-| M1 — 0.1.x | Images (PNG, JPEG, GIF, WebP, BMP, baseline TIFF) disarmed to lossy WebP by default: constraints with fit by default, multi-page and animated input accepted or refused, never cut, ordered alternatives, HEIC, HEIF and AVIF refused by name, EXIF orientation always applied, metadata none by default (kept in the file or returned externally), resource model (measurement pending) |
+| M1 — 0.1.x | Images (PNG, JPEG, GIF, WebP, BMP, baseline TIFF) rebuilt as a new file in the output format your policy names or the kind's default, each output offered once its encoder passes its gate: constraints with fit by default, multi-page and animated input accepted or refused, never cut, ordered alternatives, HEIC, HEIF and AVIF refused by name, EXIF orientation always applied, metadata none by default (kept in the file or returned externally), resource model (measurement pending) |
 | M2 — 0.2.x | PDF, **without rasterization**: page content executed into a safe vector/text/image subset |
 | M3 — 0.3.x | Audio, video and the rest |
 
