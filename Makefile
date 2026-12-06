@@ -32,7 +32,7 @@ define gate
 endef
 
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
-        rs-format rs-fmt rs-lint rs-doc rs-test deny notices coverage mutants \
+        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light deny notices coverage mutants \
         py-format py-lint host-test cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
         docs-check docs-serve
@@ -67,9 +67,23 @@ rs-lint: ## Clippy with warnings denied
 rs-doc: ## rustdoc with warnings denied
 	$(call rs,RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked)
 
-rs-test: ## Run every Rust test, and fail if any test is #[ignore]d
+# The verifier module the host tests load. A real file target: it is rebuilt only when one of its inputs is newer
+# (the Lean proofs and runtime, the build and check scripts), so a fresh checkout builds it once and a current
+# tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
+VERIFIER_WASM := dist/verifier/verifier.placeholder.wasm
+VERIFIER_INPUTS = $(shell find proofs -type f -not -path '*/.lake/*' -not -name '*.md' 2>/dev/null) \
+	scripts/verifier-build.sh scripts/wasm_check.py scripts/verifier-smoke.py
+
+$(VERIFIER_WASM): $(VERIFIER_INPUTS)
+	bash scripts/verifier-build.sh
+
+rs-test: $(if $(CRATES),$(VERIFIER_WASM)) ## Run every Rust test (building the verifier module first when missing or stale), and fail if any test is #[ignore]d
 	$(call rs,$(CARGO) test --workspace --locked)
 	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
+
+rs-test-light: ## Quick local loop: every crate's tests except opencdr-host (no verifier module needed); not part of fast-check
+	$(call rs,$(CARGO) test --workspace --exclude opencdr-host --locked)
+	@echo "rs-test-light: opencdr-host was NOT run (its tests load $(VERIFIER_WASM)); make rs-test runs the full suite"
 
 # The deny body. Make expands it only in the has-crates branch below, so `$(SHIPPED_TRIPLES)` (a `uv` call) never runs without crates.
 DENY_RUN = if ! command -v cargo-deny >/dev/null; then echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; fi; t_list='$(SHIPPED_TRIPLES)'; if [ -z "$$t_list" ]; then echo "no shipped triples: 'tools/notices.py triples' printed none (is uv installed?)" >&2; exit 1; fi; $(CARGO) deny check || exit 1; for t in $$t_list; do $(CARGO) deny --target "$$t" check || exit 1; done
@@ -132,7 +146,7 @@ e2e-hosts: ## Rust, Python and Node give byte-identical output (scripts/e2e-host
 fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)
 	$(call gate,fuzz)
 
-verifier: ## Verifier wasm: two clean builds, smoke test, shape check; dist/verifier/verifier.placeholder.wasm (not in fast-check or check)
+verifier: ## Verifier wasm, forced: two clean builds, smoke test, shape check -> dist/verifier/verifier.placeholder.wasm (`make rs-test` builds it only when stale)
 	bash scripts/verifier-build.sh
 
 wiring-report: # Non-failing status of the stub gates (part of fast-check)

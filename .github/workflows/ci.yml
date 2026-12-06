@@ -6,6 +6,12 @@ name: CI
 #
 # Gates that are not wired yet print `NOT WIRED` and pass; `make wiring` is the release-time check that
 # none is left. Runners are pinned, never `*-latest`.
+#
+# The host tests load the verifier module (`dist/verifier/verifier.placeholder.wasm`), which `make rs-test`
+# builds with Lean (elan) and the pinned wasi-sdk when it is missing. Two caches keep that build out of
+# the common run: `verifier-tools` (elan and the wasi-sdk archive; restored by the toolchain pins with a
+# prefix fallback) and `verifier-output` (the module itself; exact key only, because a restored module
+# gets a fresh timestamp and a prefix match would let make keep a module built from older sources).
 
 on:
   push:
@@ -30,6 +36,7 @@ jobs:
   fast-check:
     name: 'fast-check: guard, fmt, clippy, rustdoc, tests, lint, hosts'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,11 +50,28 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Cache the verifier toolchains (elan, wasi-sdk)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ~/.cache/opencdr
+          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
+          restore-keys: |
+            verifier-tools-${{ runner.os }}-
+      - name: Cache the verifier module (exact key only)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/verifier
+            proofs/.lake
+          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
       - run: make fast-check
 
   check:
     name: 'check: deny, CVE corpus, budgets, host conformance, fuzz smoke, docs'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,4 +88,20 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Cache the verifier toolchains (elan, wasi-sdk)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ~/.cache/opencdr
+          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
+          restore-keys: |
+            verifier-tools-${{ runner.os }}-
+      - name: Cache the verifier module (exact key only)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/verifier
+            proofs/.lake
+          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
       - run: make check

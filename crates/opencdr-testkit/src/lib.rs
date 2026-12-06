@@ -30,6 +30,12 @@ pub fn default_wasm_target_dir() -> PathBuf {
 
 /// Builds the identify module for wasm32 into `target_dir` and returns the path of the `.wasm` file.
 ///
+/// The build is a nested `cargo` run, so it is safe inside a `cargo test` only with its own target directory:
+/// the outer run holds the lock of its own target directory, and a nested build into that same directory would
+/// wait on it forever. Pass [`default_wasm_target_dir`] (or any directory that is not the outer target). The
+/// nested run drops the inherited `CARGO_ENCODED_RUSTFLAGS`, which cargo ranks above `RUSTFLAGS`, so the module
+/// always gets [`WASM_FLAGS`] on a CI runner too.
+///
 /// # Errors
 ///
 /// A message naming how to set up the target when the build fails, and the build's own stderr.
@@ -48,6 +54,7 @@ pub fn build_identify_wasm(target_dir: &Path) -> Result<PathBuf, String> {
             "--target-dir",
         ])
         .arg(target_dir)
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
         .env("RUSTFLAGS", WASM_FLAGS)
         .output()
         .map_err(|err| format!("cannot start cargo: {err}"))?;
@@ -73,7 +80,8 @@ pub fn identify_wasm_bytes(target_dir: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))
 }
 
-/// The path of the verifier placeholder module that `make verifier` builds.
+/// The path of the verifier placeholder module that `make verifier` builds. `make rs-test` (and so
+/// `make fast-check`) builds it when it is missing or stale; the tests never build it themselves.
 ///
 /// # Errors
 ///
@@ -87,7 +95,7 @@ pub fn verifier_placeholder_path() -> Result<PathBuf, String> {
         Ok(path)
     } else {
         Err(format!(
-            "cannot find {}; build it with `make verifier`",
+            "cannot find {}; build it with `make verifier` (or run `make rs-test`, which builds it when missing)",
             path.display()
         ))
     }

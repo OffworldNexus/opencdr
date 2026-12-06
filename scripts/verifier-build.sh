@@ -188,10 +188,44 @@ build_once() {
     printf '%s\n' "${modules[@]}" >"$work/closure.txt"
 }
 
+# elan (the Lean toolchain manager) is installed only when `lake` is on neither PATH nor ~/.elan/bin, which is
+# a fresh CI runner. The release archive is pinned by SHA-256 like the wasi-sdk, and installed without touching
+# shell profiles; elan then fetches the toolchain named by proofs/lean-toolchain on first use. A machine with
+# elan already is never changed. Other platforms keep the install-elan-yourself message.
+ELAN_VERSION="v4.5.0"
+ELAN_ARCHIVE="elan-x86_64-unknown-linux-gnu.tar.gz"
+ELAN_SHA256="797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4"
+
+ensure_lean() {
+    command -v lake >/dev/null && return 0
+    [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ] || return 0
+    local archive="$CACHE/elan/$ELAN_ARCHIVE" partial unpack
+    echo "verifier-build: lake not found; installing elan $ELAN_VERSION into \$HOME/.elan" >&2
+    if [ ! -f "$archive" ]; then
+        mkdir -p "$CACHE/elan"
+        partial="$(mktemp -d "$CACHE/elan/fetch.XXXXXX")"
+        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            -o "$partial/archive.tar.gz" \
+            "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/$ELAN_ARCHIVE" ||
+            die "could not fetch elan $ELAN_VERSION"
+        mv "$partial/archive.tar.gz" "$archive"
+        rmdir "$partial"
+    fi
+    echo "$ELAN_SHA256  $archive" | sha256sum -c --status - ||
+        die "elan archive $archive does not match the pinned SHA-256 (delete it and retry)"
+    unpack="$(mktemp -d "$CACHE/elan/unpack.XXXXXX")"
+    tar -xzf "$archive" -C "$unpack" --no-same-owner || die "could not unpack $archive"
+    "$unpack/elan-init" -y --no-modify-path --default-toolchain none || die "elan-init failed"
+    rm -rf "$unpack"
+    PATH="$HOME/.elan/bin:$PATH"
+    export PATH
+}
+
 main() {
+    mkdir -p "$CACHE"
+    ensure_lean
     command -v lake >/dev/null || die "lake not found: install elan (https://github.com/leanprover/elan)"
     command -v uv >/dev/null || die "uv not found"
-    mkdir -p "$CACHE"
     read_tables_kind
     if [ "$NAME" = verifier.wasm ] && [ "$TABLES" != generated ]; then
         die "refusing to create verifier.wasm: the tables are not generated"
