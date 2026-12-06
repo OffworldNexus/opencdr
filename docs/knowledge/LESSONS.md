@@ -28,3 +28,10 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 - **Long `cargo install` jobs started as `( … ) &` died silently** in two sessions at the same crate, with no `EXIT` line. Start them with `setsid -f bash -c '…; echo EXIT $? >> log'` and wait for `EXIT`.
 - **Pillow is not an exactness oracle for 16-bit RGB or RGBA TIFF** (it reads 8-bit values) and cannot open 16-bit gray-alpha. Verify those layouts with tifffile and libtiff (ImageMagick's `RGBA:` raw export; ImageMagick has no raw map for gray-alpha).
 - **`cargo geiger --forbid-only` judges the whole package.** A binary in the same package as a `#![forbid(unsafe_code)]` library makes the package report `?`. Put the library in its own crate for the gate, and read each `?` row before trusting a green count.
+
+## Encoder trust gate ADR (#209)
+
+- **The encoder guest's sink is append-only.** Its `write` import has no seek, so a container writer that patches offsets afterwards (the TIFF prototype's IFD chain, a RIFF size) runs only against a seekable test sink. In the guest, write each TIFF page's IFD before its strips and hold only that page's compressed strips. A RIFF writer holds its output until `End`.
+- **Picking a fast compressor in `png` does not remove `flate2`.** `png` 0.18.1's header writer compresses `iCCP` (`encoder.rs:674–696`) and compressed text (`text_metadata.rs:318–360`) with `flate2` whatever compression is set, and it picks the stream compressor at run time. Only an encoder that does not link `png`'s `Encoder` is free of `flate2` by construction; #209 therefore writes PNG in-house over `miniz_oxide`.
+- **Pillow is not a 16-bit PNG oracle beyond gray.** Like 16-bit TIFF, Pillow reduces 16-bit gray-alpha, RGB and RGBA PNG to 8 bits. Check those layouts with a reader that keeps 16 bits.
+- **Check a gate note's output allow-list against the ADR's output decisions.** The #123 and #147 allow-lists left out the generated colour description and the `keep` EXIF that ADR-0002 decisions 5 and 6 require, which would have failed every Display P3 or `keep` output.
