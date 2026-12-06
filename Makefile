@@ -32,7 +32,7 @@ define gate
 endef
 
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
-        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light deny notices coverage mutants \
+        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests deny notices coverage mutants \
         py-format py-lint host-test cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
         docs-check docs-serve tables-check
@@ -86,11 +86,27 @@ $(VERIFIER_STAMP): FORCE
 $(VERIFIER_WASM): $(VERIFIER_STAMP)
 	bash scripts/verifier-build.sh
 
-rs-test: $(if $(CRATES),$(VERIFIER_WASM)) ## Run every Rust test (building the verifier module first when missing or stale), and fail if any test is #[ignore]d
+# The guest test modules (dist/guests: the PNG encoder and decoder, identify, the hostile decoder). They are built
+# once per run, never by a test: the flags have one home (opencdr-testkit's artefacts), and the stamp hashes every
+# Rust source and manifest outside the host crate plus Cargo.lock (scripts/guests-build.sh --inputs-sha256), so a
+# change to any input rebuilds them and an unchanged tree skips the build. `make guests` forces the build.
+GUESTS_STAMP := dist/guests/.inputs.sha256
+GUESTS_BUILT := dist/guests/.built
+
+$(GUESTS_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/guests-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(GUESTS_BUILT): $(GUESTS_STAMP)
+	bash scripts/guests-build.sh && touch $@
+
+guests: $(GUESTS_STAMP) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
+	bash scripts/guests-build.sh && touch $(GUESTS_BUILT)
+
+rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT)) ## Run every Rust test (building the verifier and the guest modules first when missing or stale), and fail if any test is #[ignore]d
 	$(call rs,$(CARGO) test --workspace --locked)
 	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
 
-rs-test-light: ## Quick local loop: every crate's tests except opencdr-host (no verifier module needed); not part of fast-check
+rs-test-light: $(if $(CRATES),$(GUESTS_BUILT)) ## Quick local loop: every crate's tests except opencdr-host (the guest modules, not the verifier); not part of fast-check
 	$(call rs,$(CARGO) test --workspace --exclude opencdr-host --locked)
 	@echo "rs-test-light: opencdr-host was NOT run (its tests load $(VERIFIER_WASM)); make rs-test runs the full suite"
 

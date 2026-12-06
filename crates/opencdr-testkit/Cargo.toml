@@ -1,6 +1,6 @@
 [package]
 name = "opencdr-testkit"
-description = "OpenCDR test artifacts: the identify module built for wasm32 and the verifier module path (dev and testkit use only)"
+description = "OpenCDR test support (dev and build only, never shipped): the guest test modules built into dist/guests, the verifier module path, the valid-IR generator, the PNG oracle and the PNG and EXIF writers"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,8 @@ publish = false
 [lints]
 workspace = true
 
-# No dependency on the host, the policy or any guest crate: the artifacts are built from the guests' sources by
-# nested cargo runs, so any crate of the workspace may link this one as a dev-dependency without a cycle.
+# No dependency on the host, the policy or any guest crate: the testkit builds the guests from their sources (its
+# `build-guests` binary, run by `make rs-test`), so a crate may link it as a dev-dependency without a cycle.
 [dependencies]
 opencdr-ir = { path = "../opencdr-ir" }
 # The one pin of the independent PNG reader (ADR-0002 decision 7). The image tests and fuzz targets decode every

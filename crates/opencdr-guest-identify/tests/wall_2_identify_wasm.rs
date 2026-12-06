@@ -7,22 +7,18 @@
 //!
 //! Setup, once: `rustup target add wasm32-unknown-unknown`, and `uv` on `PATH`.
 
-use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
-
 #[test]
 fn wall_2_identify_module_is_capability_free() -> Result<(), String> {
-    let root = workspace_root();
-    let target_dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("identify-wasm");
-    let module = opencdr_testkit::build_identify_wasm(&target_dir)?;
+    let root = opencdr_testkit::workspace_root();
+    let module = opencdr_testkit::guest_path(opencdr_testkit::Guest::Identify);
+    // The module is read from dist/guests, which `make rs-test` builds: a missing file names that command.
+    opencdr_testkit::guest_bytes(opencdr_testkit::Guest::Identify)?;
 
     let output = Command::new("uv")
         .args(["run", "--no-project"])

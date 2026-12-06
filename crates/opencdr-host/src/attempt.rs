@@ -104,7 +104,10 @@ impl Host {
     /// Runs one attempt. Its VMs, buffers and deadline are all its own, so nothing of it outlives the call.
     pub(crate) fn run_attempt(&self, plan: Plan<'_>) -> AttemptOutcome {
         let mut fact = None;
-        match self.attempt(&plan, &mut fact) {
+        let result = self.attempt(&plan, &mut fact);
+        #[cfg(any(test, feature = "testkit"))]
+        self.counters.record_run(plan.link.diagnostics());
+        match result {
             Ok(done) => AttemptOutcome::Disarmed(done),
             Err(failure) => AttemptOutcome::Rejected(Stopped { failure, fact }),
         }
@@ -133,7 +136,11 @@ impl Host {
             options: plan.attempt.encoder().to_u64().cast_signed(),
         };
         let decoder_vm = self.vm(decoder, plan.link, plan.input, budgets, deadline);
-        let encoder_vm = self.vm(&encoder.module, plan.link, plan.input, budgets, deadline);
+        // The encoder's VM counts its own starts: the decoder count is the decoders' alone.
+        let encoder_vm = Vm {
+            started: &self.counters.encoders_started,
+            ..self.vm(&encoder.module, plan.link, plan.input, budgets, deadline)
+        };
         let ctx = Ctx {
             deadline,
             budgets,

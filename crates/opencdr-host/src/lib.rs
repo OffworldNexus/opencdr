@@ -55,6 +55,8 @@ pub use config::{
 };
 pub use disarm::{AsAlternatives, Disarmed, PageInfo};
 pub use error::{HostError, ShapeFault};
+#[cfg(any(test, feature = "testkit"))]
+pub use host::RunDiagnostics;
 pub use host::{Host, LoadReport};
 pub use identify::IdentifyOutcome;
 /// The verifier's own step interface: a diagnostic and test surface, not part of the shipped API.

@@ -21,12 +21,12 @@ fn fixture_identity() -> EncoderInfo {
     }
 }
 
-/// The identity a module is pinned under: the encoder's own (`opencdr_guest_png::PIN`), or the fixture's.
+/// The identity a module is pinned under: the encoder's own (`opencdr_guest_png::ENCODER_PIN`), or the fixture's.
 fn identity(module: &ModuleSource) -> EncoderInfo {
     match module {
         ModuleSource::Encoder(..) => EncoderInfo {
-            name: opencdr_guest_png::PIN.0.to_owned(),
-            version: opencdr_guest_png::PIN.1.to_owned(),
+            name: opencdr_guest_png::ENCODER_PIN.0.to_owned(),
+            version: opencdr_guest_png::ENCODER_PIN.1.to_owned(),
         },
         _ => fixture_identity(),
     }
@@ -34,12 +34,7 @@ fn identity(module: &ModuleSource) -> EncoderInfo {
 
 #[test]
 fn img_1_the_real_png_encoder_module_runs_through_the_host() -> TestResult {
-    // The encoder module, built for wasm32 into the shared out-of-tree target (the nested build's rules).
-    let encoder = opencdr_testkit::guest_wasm_bytes(
-        "opencdr-guest-png",
-        opencdr_testkit::PNG_ENCODER_FLAGS,
-        &opencdr_testkit::default_wasm_target_dir(),
-    )?;
+    let encoder = opencdr_testkit::guest_bytes(opencdr_testkit::Guest::PngEncoder)?;
 
     // A 2 x 2 grey page, as the IR the decoder replays.
     let document = Document {
@@ -83,7 +78,7 @@ fn img_1_the_real_png_encoder_module_runs_through_the_host() -> TestResult {
         .disarm(&png_head(), &policy)
         .map_err(|rejected| format!("the run was rejected: {rejected:?}"))?;
 
-    if disarmed.encoder.name != opencdr_guest_png::PIN.0 {
+    if disarmed.encoder.name != opencdr_guest_png::ENCODER_PIN.0 {
         return Err(format!("the encoder is named {:?}", disarmed.encoder.name));
     }
     let decoded = opencdr_testkit::oracle::decode(&disarmed.bytes)?;

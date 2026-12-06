@@ -21,9 +21,8 @@ pub(super) fn contains(ranges: &[(u32, u32)], cp: u32) -> bool {
         .is_ok()
 }
 
-/// The value of the sorted, non-overlapping range that holds `cp`, if one does. The generated value
-/// tables are read through this in the cross-checks only, until the Rust reference reads them (#133).
-#[cfg(test)]
+/// The value of the sorted, non-overlapping range that holds `cp`, if one does. The generated value tables are read
+/// through this by the cross-checks and by the honest decoder's combining class ([`super::text::combining_class`]).
 #[must_use]
 pub(super) fn value_of<T: Copy>(ranges: &[(u32, u32, T)], cp: u32) -> Option<T> {
     let at = ranges

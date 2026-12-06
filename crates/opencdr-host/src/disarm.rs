@@ -129,6 +129,8 @@ impl Host {
         alternatives: impl AsAlternatives,
     ) -> Result<Disarmed, Box<Rejected>> {
         let list = alternatives.as_alternatives();
+        #[cfg(any(test, feature = "testkit"))]
+        self.counters.reset_run();
         // The one copy of the document of this call, shared by every alternative's attempt.
         let shared: Arc<[u8]> = Arc::from(input);
         let mut walk = Walk::default();

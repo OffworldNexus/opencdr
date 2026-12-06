@@ -608,8 +608,11 @@ dependencies = [
  "opencdr-core",
  "opencdr-guest",
  "opencdr-ir",
+ "opencdr-metadata",
+ "opencdr-pixels",
  "opencdr-testkit",
  "opencdr-zlib",
+ "png",
 ]
 
 [[package]]
@@ -619,13 +622,24 @@ dependencies = [
  "opencdr-core",
  "opencdr-guest-png",
  "opencdr-host",
+ "opencdr-hostile",
  "opencdr-ir",
+ "opencdr-metadata",
  "opencdr-policy",
  "opencdr-testkit",
  "sha2",
  "wasmparser 0.263.0",
  "wasmtime",
  "wat",
+]
+
+[[package]]
+name = "opencdr-hostile"
+version = "0.0.0"
+dependencies = [
+ "opencdr-core",
+ "opencdr-guest",
+ "opencdr-ir",
 ]
 
 [[package]]
@@ -638,6 +652,10 @@ version = "0.0.0"
 dependencies = [
  "opencdr-ir",
 ]
+
+[[package]]
+name = "opencdr-pixels"
+version = "0.0.0"
 
 [[package]]
 name = "opencdr-policy"

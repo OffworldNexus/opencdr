@@ -6,7 +6,12 @@
 const POLYNOMIAL: u32 = 0xEDB8_8320;
 
 /// The 256-entry table, built by a `const` loop over the index.
-#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "a const table build: the index is the loop counter, bounded to 256 by the loop, and the arithmetic is \
+              the CRC step on constant values that cannot overflow"
+)]
 const TABLE: [u32; 256] = {
     let mut table = [0_u32; 256];
     let mut n = 0_u32;

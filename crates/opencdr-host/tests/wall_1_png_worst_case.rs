@@ -195,8 +195,8 @@ fn run_directly(encoder: &[u8], stream: Vec<u8>) -> Result<(i32, u64, Vec<u8>), 
 fn identity(module: &ModuleSource) -> EncoderInfo {
     match module {
         ModuleSource::Encoder(..) => EncoderInfo {
-            name: opencdr_guest_png::PIN.0.to_owned(),
-            version: opencdr_guest_png::PIN.1.to_owned(),
+            name: opencdr_guest_png::ENCODER_PIN.0.to_owned(),
+            version: opencdr_guest_png::ENCODER_PIN.1.to_owned(),
         },
         _ => EncoderInfo {
             name: "test-module".to_owned(),
@@ -209,11 +209,7 @@ fn identity(module: &ModuleSource) -> EncoderInfo {
 fn wall_1_the_worst_page_disarms_and_the_real_encoder_stays_under_four_mib() -> TestResult {
     let stream = worst_stream()?;
     let frames = common::frames_of(&stream)?;
-    let encoder = opencdr_testkit::guest_wasm_bytes(
-        "opencdr-guest-png",
-        opencdr_testkit::PNG_ENCODER_FLAGS,
-        &opencdr_testkit::default_wasm_target_dir(),
-    )?;
+    let encoder = opencdr_testkit::guest_bytes(opencdr_testkit::Guest::PngEncoder)?;
 
     // The host run: every module is the real one, pinned by its bytes.
     let modules = vec![

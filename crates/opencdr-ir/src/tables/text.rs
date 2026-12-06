@@ -51,6 +51,13 @@ pub fn class(cp: u32) -> TextClass {
     }
 }
 
+/// The canonical combining class of `cp` (`Tables.v1`'s `CCC`): `0` for a starter, which every code point the
+/// table does not list is. An honest decoder keeps only starters, so no canonical reordering is ever needed.
+#[must_use]
+pub fn combining_class(cp: u32) -> u8 {
+    lookup::value_of(v1::CCC, cp).unwrap_or(0)
+}
+
 /// `hardDeny` of `Text.lean`: the list, surrogates, noncharacters and anything above U+10FFFF.
 fn hard_denied(cp: u32) -> bool {
     cp >= 0x0011_0000

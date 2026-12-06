@@ -42,6 +42,45 @@ pub(crate) struct Counters {
     pub(crate) identify_runs: AtomicU64,
     /// Decoder VMs started, across every document.
     pub(crate) decoders_started: AtomicU64,
+    /// Encoder VMs started, across every document (WALL-1: a refused document may never start one).
+    pub(crate) encoders_started: AtomicU64,
+    /// The diagnostics of the last attempt of the current call (testkit builds only).
+    #[cfg(any(test, feature = "testkit"))]
+    pub(crate) last_run: std::sync::Mutex<RunDiagnostics>,
+}
+
+/// What one `Host::disarm` call did with its encoder: the testkit's proof that hostile frames never reach it (WALL-1).
+/// Reset at the start of each call and recorded after each attempt, so it describes the last attempt the call made.
+/// Only test and testkit builds carry it; no shipped build exposes it.
+#[cfg(any(test, feature = "testkit"))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunDiagnostics {
+    /// Encoder reads that copied bytes: zero when the encoder never read the stream.
+    pub encoder_reads: u64,
+    /// The furthest stream byte the encoder read.
+    pub encoder_high_water: u64,
+    /// The end of the verified prefix: the last frame the verifier accepted (the whole stream when the verifier
+    /// accepted it all).
+    pub verified_end: u64,
+}
+
+#[cfg(any(test, feature = "testkit"))]
+impl Counters {
+    /// Clears the diagnostics at the start of a call.
+    pub(crate) fn reset_run(&self) {
+        *self
+            .last_run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = RunDiagnostics::default();
+    }
+
+    /// Records the diagnostics of one attempt.
+    pub(crate) fn record_run(&self, diagnostics: RunDiagnostics) {
+        *self
+            .last_run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = diagnostics;
+    }
 }
 
 /// The native host core: one engine, the compiled and checked modules, and the epoch ticker. It is
@@ -59,6 +98,18 @@ pub struct Host {
 }
 
 impl Host {
+    /// The diagnostics of the last attempt of the last `disarm` call (test and testkit builds only). The encoder's read
+    /// high-water mark is the proof of WALL-1: a hostile frame the verifier refused is never read by the encoder.
+    #[cfg(any(test, feature = "testkit"))]
+    #[must_use]
+    pub fn last_run(&self) -> RunDiagnostics {
+        *self
+            .counters
+            .last_run
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Builds the host from its configuration: pins, shapes and compilation of every module, in the
     /// order of the list. The identify and verifier modules are mandatory and singletons.
     ///
@@ -153,6 +204,16 @@ impl Host {
     pub fn decoder_instances(&self) -> u64 {
         self.counters
             .decoders_started
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The encoder VMs this host has started, across every document. A diagnostic: a document the verifier or the
+    /// decoder refused before any frame was accepted must leave this count unchanged (WALL-1).
+    #[cfg(any(test, feature = "testkit"))]
+    #[must_use]
+    pub fn encoders_started(&self) -> u64 {
+        self.counters
+            .encoders_started
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 

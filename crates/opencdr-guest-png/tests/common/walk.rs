@@ -57,7 +57,9 @@ pub fn png_chunks(bytes: &[u8]) -> Result<Vec<Chunk>, String> {
     Ok(chunks)
 }
 
-/// The CRC-32 of a chunk's type and body, computed independently of the encoder: bit by bit, no table.
+/// The CRC-32 of a chunk's type and body. It is a second implementation on purpose, independent of the encoder's
+/// table-driven `encode/crc.rs` (and of the testkit's): the oracle must not share the encoder's code, or a CRC bug
+/// would hide in both. It is bit by bit, with no table.
 #[must_use]
 pub fn opencdr_crc(ty: &[u8], data: &[u8]) -> u32 {
     let mut crc = u32::MAX;

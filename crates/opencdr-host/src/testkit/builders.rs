@@ -13,13 +13,13 @@ use super::guests::{decoder_writing, echo_encoder};
 /// The result of a test: an error names what to do, so a failure is never a silent skip.
 pub type TestResult = Result<(), String>;
 
-/// The identify module's bytes, built for wasm32 through `opencdr-testkit`.
+/// The identify module's bytes, from `dist/guests` (built by `make rs-test`).
 ///
 /// # Errors
 ///
-/// As `opencdr_testkit::identify_wasm_bytes`.
+/// As `opencdr_testkit::guest_bytes`.
 pub fn identify_bytes() -> Result<Vec<u8>, String> {
-    opencdr_testkit::identify_wasm_bytes(&opencdr_testkit::default_wasm_target_dir())
+    opencdr_testkit::guest_bytes(opencdr_testkit::Guest::Identify)
 }
 
 /// The verifier module's bytes (`dist/verifier/verifier.wasm`), from `make verifier`.

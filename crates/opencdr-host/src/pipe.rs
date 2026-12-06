@@ -143,7 +143,7 @@ fn encoder_read(
     };
     loop {
         let (step, _high) = answer_read(&link, &mut caller, memory, (offset, ptr, len))?;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testkit"))]
         if let Some(high) = _high {
             link.note_read(high);
         }

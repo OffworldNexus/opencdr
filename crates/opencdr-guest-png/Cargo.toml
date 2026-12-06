@@ -1,6 +1,6 @@
 [package]
 name = "opencdr-guest-png"
-description = "OpenCDR PNG and APNG encoder guest: an in-house writer over opencdr-zlib, fed only verified IR (ADR-0002 decisions 6 and 7)"
+description = "OpenCDR PNG and APNG guest: an in-house encoder over opencdr-zlib (ADR-0002 decisions 6 and 7) and a PNG decoder over the png crate (ADR-0002 decisions 3 and 4)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,17 +14,33 @@ crate-type = ["cdylib", "rlib"]
 [lints]
 workspace = true
 
-[dependencies]
-opencdr-core = { path = "../opencdr-core" }
-opencdr-ir = { path = "../opencdr-ir" }
-opencdr-zlib = { path = "../opencdr-zlib" }
-
-# The guest SDK supplies the `read` and `write` imports to the wasm entry only; native builds never link it.
+# The guest SDK supplies the `read` and `write` imports to the wasm entry, which both roles export: wasm32 only.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 opencdr-guest = { path = "../opencdr-guest" }
 
+# One crate, two roles (ADR-0002 decision 7). The encoder is the default, so the workspace's own builds and tests get
+# it. The decoder reads PNG with `png`, which the encoder artefact must never link: build each module with exactly one
+# role (`--no-default-features --features encoder` or `--features decoder`), and check the encoder with
+# `cargo tree -p opencdr-guest-png --no-default-features --features encoder -e normal`, which shows no `png`.
+[features]
+default = ["encoder", "decoder"]
+encoder = ["dep:opencdr-zlib"]
+decoder = ["dep:png", "dep:opencdr-pixels", "dep:opencdr-guest", "dep:opencdr-metadata"]
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+# The decoder's frame writer runs natively under test too, so the decoder role links the SDK on every target.
+opencdr-guest = { path = "../opencdr-guest", optional = true }
+# The shared pixel arithmetic (depth, luma, composite, resampler). Decoder only.
+opencdr-pixels = { path = "../opencdr-pixels", optional = true }
+# The EXIF reader of the allow-listed fields and orientation (IMG-3, IMG-4). Decoder only.
+opencdr-metadata = { path = "../opencdr-metadata", optional = true }
+opencdr-zlib = { path = "../opencdr-zlib", optional = true }
+# The decoder's PNG reader, pinned like the test oracle's (ADR-0002 decision 7). Decoder only.
+png = { version = "=0.18.1", optional = true }
+
 [dev-dependencies]
 # Dev only: the valid-IR generator and the independent PNG reader (`oracle`, which keeps 16-bit samples exact). The
-# reader's pin lives in the testkit. Never a dependency of the shipped module: `cargo tree -p opencdr-guest-png -e
-# normal` shows no `png` and no `flate2`.
+# reader's pin lives in the testkit. Never a dependency of the shipped module.
 opencdr-testkit = { path = "../opencdr-testkit" }

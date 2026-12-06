@@ -133,6 +133,7 @@ pub(crate) fn run_encoder(vm: &Vm<'_>, call: EncodeCall) {
     if vm.link.await_turn(Turn::Encoder) {
         return;
     }
+    vm.started.fetch_add(1, Ordering::Relaxed);
     let empty: Arc<[u8]> = Arc::from(Vec::new());
     let guest = Guest::new(
         empty,

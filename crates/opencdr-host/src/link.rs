@@ -73,6 +73,18 @@ pub(crate) struct Window<'a> {
     pub(crate) bytes: &'a [u8],
 }
 
+/// What one attempt's encoder read, and where the verified prefix ends (testkit builds only).
+#[cfg(any(test, feature = "testkit"))]
+#[derive(Debug, Default)]
+struct Diag {
+    /// Encoder reads that copied bytes.
+    encoder_reads: u64,
+    /// The furthest stream byte the encoder read.
+    encoder_high: u64,
+    /// The end of the last frame the verifier accepted.
+    accepted_end: u64,
+}
+
 /// The state every party reads and writes under the lock.
 struct State {
     turn: Turn,
@@ -84,9 +96,9 @@ struct State {
     frame_start: u64,
     frame_end: u64,
     ended: bool,
-    /// The furthest stream byte the encoder has read: a test-only diagnostic.
-    #[cfg(test)]
-    encoder_high: u64,
+    /// What the encoder read and the verified prefix: the testkit's diagnostics of one attempt.
+    #[cfg(any(test, feature = "testkit"))]
+    diag: Diag,
     decoder_end: Option<VmEnd>,
     encoder_end: Option<VmEnd>,
     output: Vec<u8>,
@@ -118,8 +130,8 @@ impl Link {
                 frame_start: 0,
                 frame_end: 0,
                 ended: false,
-                #[cfg(test)]
-                encoder_high: 0,
+                #[cfg(any(test, feature = "testkit"))]
+                diag: Diag::default(),
                 decoder_end: None,
                 encoder_end: None,
                 output: Vec::new(),
@@ -232,11 +244,12 @@ impl Link {
         })
     }
 
-    /// Encoder side: records that the encoder has read the stream up to `end` (test builds only).
-    #[cfg(test)]
+    /// Encoder side: records one read that copied bytes, which ended at `end` (testkit builds only).
+    #[cfg(any(test, feature = "testkit"))]
     pub(crate) fn note_read(&self, end: u64) {
         let mut state = self.lock();
-        state.encoder_high = state.encoder_high.max(end);
+        state.diag.encoder_reads = state.diag.encoder_reads.saturating_add(1);
+        state.diag.encoder_high = state.diag.encoder_high.max(end);
     }
 
     /// Host side: gives the turn to `vm` and waits until it gives the turn back, bounded by `deadline`.
@@ -289,6 +302,10 @@ impl Link {
         state.frame = frame;
         state.ended |= is_end;
         state.accepted = true;
+        #[cfg(any(test, feature = "testkit"))]
+        {
+            state.diag.accepted_end = state.frame_end;
+        }
     }
 
     /// Host side: closes the link. Every VM waiting for the turn wakes and stops, and every later import refuses
@@ -317,7 +334,18 @@ impl Link {
     /// The furthest byte of the IR stream the encoder has read (test builds only).
     #[cfg(test)]
     pub(crate) fn encoder_high_water(&self) -> u64 {
-        self.lock().encoder_high
+        self.lock().diag.encoder_high
+    }
+
+    /// What the attempt's encoder read and where its verified prefix ends (test and testkit builds only).
+    #[cfg(any(test, feature = "testkit"))]
+    pub(crate) fn diagnostics(&self) -> crate::RunDiagnostics {
+        let state = self.lock();
+        crate::RunDiagnostics {
+            encoder_reads: state.diag.encoder_reads,
+            encoder_high_water: state.diag.encoder_high,
+            verified_end: state.diag.accepted_end,
+        }
     }
 }
 

@@ -1,11 +1,18 @@
-//! Test artifacts shared by the OpenCDR crates: the guest modules built for wasm32 the way the gates build them (one
-//! generic builder, [`build_guest_wasm`], with the flags each module needs), the verifier module that `make verifier`
-//! produces, the valid-IR generator ([`ir_gen`]) and the independent PNG reader ([`oracle`], which owns the one pin of
-//! `png`). Every failure names what to do; nothing is skipped silently. The crate has no dependency on the host or
-//! the policy, and no guest crate depends on it.
+//! Test artefacts shared by the OpenCDR crates: the guest modules the tests load from `dist/guests` (built once by
+//! `make rs-test` through [`build_all`], from the one list of flags in this crate), the verifier module that `make verifier`
+//! produces, the valid-IR generator ([`ir_gen`]), the independent PNG reader ([`oracle`], which owns the one pin of `png`),
+//! the PNG and EXIF writers the fixtures use ([`pngs`], [`exif`]). Every failure names what to do; nothing is skipped
+//! silently. The crate has no dependency on the host or the policy, and no guest crate depends on it.
 
+pub mod artefacts;
+pub mod exif;
 pub mod ir_gen;
 pub mod oracle;
+pub mod pngs;
+
+pub use artefacts::{
+    GUESTS_DIR, Guest, build_all, guest_bytes, guest_path, guests_dir, workspace_root,
+};
 
 /// The independent PNG reader the tests and the fuzz targets decode with. Re-exported so a caller names one pin.
 pub use png;
@@ -30,88 +37,17 @@ pub const WASM_FLAGS: &str = "-C target-cpu=mvp -C link-arg=-zstack-size=16384 \
 pub const PNG_ENCODER_FLAGS: &str =
     "-C link-arg=-zstack-size=262144 -C link-arg=--max-memory=16777216";
 
-/// The workspace root, from this crate's manifest directory.
-#[must_use]
-pub fn workspace_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
+/// The link flags of the PNG decoder module and of the hostile test decoder: the same shadow stack, and a 1 GiB declared
+/// memory maximum. The host's limiter caps every run lower (`max_memory`), so the maximum only bounds what the module may
+/// ask for.
+pub const PNG_DECODER_FLAGS: &str =
+    "-C link-arg=-zstack-size=262144 -C link-arg=--max-memory=1073741824";
 
-/// A target directory for the nested wasm build that a test can use when it has no `CARGO_TARGET_TMPDIR`.
-#[must_use]
-pub fn default_wasm_target_dir() -> PathBuf {
-    workspace_root().join("target").join("opencdr-testkit-wasm")
-}
+/// The feature set of the PNG encoder module: the default role, with no PNG reader linked (ADR-0002 decision 7).
+pub const PNG_ENCODER_FEATURES: &str = "encoder";
 
-/// Builds guest `package` for wasm32 with `flags` into `target_dir` and returns the path of its `.wasm` file. The
-/// file name is the package name with `-` replaced by `_`, as cargo writes a cdylib.
-///
-/// The build is a nested `cargo` run, so it is safe inside a `cargo test` only with its own target directory: the
-/// outer run holds the lock of its own target directory, and a nested build into that same directory would wait on
-/// it forever. Pass [`default_wasm_target_dir`] (or any directory that is not the outer target). The nested run
-/// drops the inherited `CARGO_ENCODED_RUSTFLAGS`, which cargo ranks above `RUSTFLAGS`, so the module always gets
-/// `flags` on a CI runner too.
-///
-/// # Errors
-///
-/// A message naming how to set up the target when the build fails, and the build's own stderr.
-pub fn build_guest_wasm(package: &str, flags: &str, target_dir: &Path) -> Result<PathBuf, String> {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let output = Command::new(cargo)
-        .current_dir(workspace_root())
-        .args([
-            "build",
-            "--release",
-            "--locked",
-            "--target",
-            WASM_TARGET,
-            "-p",
-            package,
-            "--target-dir",
-        ])
-        .arg(target_dir)
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env("RUSTFLAGS", flags)
-        .output()
-        .map_err(|err| format!("cannot start cargo: {err}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "the module {package} did not build; set up the target with `{SETUP}`\n{}",
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    Ok(target_dir
-        .join(WASM_TARGET)
-        .join("release")
-        .join(format!("{}.wasm", package.replace('-', "_"))))
-}
-
-/// The bytes of guest `package`, built by [`build_guest_wasm`] into `target_dir` first.
-///
-/// # Errors
-///
-/// As [`build_guest_wasm`], or when the built file cannot be read.
-pub fn guest_wasm_bytes(package: &str, flags: &str, target_dir: &Path) -> Result<Vec<u8>, String> {
-    let path = build_guest_wasm(package, flags, target_dir)?;
-    std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))
-}
-
-/// Builds the identify module for wasm32 into `target_dir` and returns the path of the `.wasm` file.
-///
-/// # Errors
-///
-/// As [`build_guest_wasm`], for `opencdr-guest-identify` with [`WASM_FLAGS`].
-pub fn build_identify_wasm(target_dir: &Path) -> Result<PathBuf, String> {
-    build_guest_wasm("opencdr-guest-identify", WASM_FLAGS, target_dir)
-}
-
-/// The identify module's bytes, built into `target_dir` first.
-///
-/// # Errors
-///
-/// As [`build_identify_wasm`], or when the built file cannot be read.
-pub fn identify_wasm_bytes(target_dir: &Path) -> Result<Vec<u8>, String> {
-    guest_wasm_bytes("opencdr-guest-identify", WASM_FLAGS, target_dir)
-}
+/// The feature set of the PNG decoder module: the decoder role, with the `png` reader.
+pub const PNG_DECODER_FEATURES: &str = "decoder";
 
 /// The path of the verifier module (`dist/verifier/verifier.wasm`, built from the generated `Tables.v1`) that
 /// `make verifier` builds. `make rs-test` (and so `make fast-check`) builds it when it is missing or stale; the
@@ -143,4 +79,73 @@ pub fn verifier_module_path() -> Result<PathBuf, String> {
 pub fn verifier_module_bytes() -> Result<Vec<u8>, String> {
     let path = verifier_module_path()?;
     std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))
+}
+
+/// Runs a read-only cargo query from the workspace root (for example `tree`, which builds nothing) and returns its
+/// standard output. The one place a test invokes cargo; no test builds a module this way.
+///
+/// # Errors
+///
+/// The query's standard error when cargo fails, or a message when cargo cannot start.
+pub fn cargo(args: &[&str]) -> Result<String, String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let output = Command::new(cargo)
+        .current_dir(workspace_root())
+        .args(args)
+        .output()
+        .map_err(|err| format!("cannot start cargo: {err}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Builds guest `package` for wasm32 with `flags` and `features` into `target_dir` and returns the path of its `.wasm`
+/// file. Only [`build_all`] calls this, the build tool's job: a test never builds a guest, it reads one from
+/// `dist/guests`. The nested run drops the inherited `CARGO_ENCODED_RUSTFLAGS`, so the module always gets `flags`.
+///
+/// # Errors
+///
+/// A message naming how to set up the target when the build fails, and the build's own stderr.
+pub(crate) fn build_guest_wasm(
+    package: &str,
+    flags: &str,
+    features: &str,
+    target_dir: &Path,
+) -> Result<PathBuf, String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut command = Command::new(cargo);
+    command.current_dir(workspace_root()).args([
+        "build",
+        "--release",
+        "--locked",
+        "--target",
+        WASM_TARGET,
+        "-p",
+        package,
+    ]);
+    if !features.is_empty() {
+        command.args(["--no-default-features", "--features", features]);
+    }
+    let output = command
+        .arg("--target-dir")
+        .arg(target_dir)
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
+        .env("RUSTFLAGS", flags)
+        .output()
+        .map_err(|err| format!("cannot start cargo: {err}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "the module {package} did not build; set up the target with `{SETUP}`\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(target_dir
+        .join(WASM_TARGET)
+        .join("release")
+        .join(format!("{}.wasm", package.replace('-', "_"))))
 }

@@ -66,6 +66,12 @@ jobs:
           path: |
             dist/verifier
           key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+      - name: Cache the guest test modules (exact key only)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/guests
+          key: guests-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/guests-build.sh') }}
       - run: make fast-check
 
   check:
