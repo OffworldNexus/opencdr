@@ -91,20 +91,21 @@ $(VERIFIER_WASM): $(VERIFIER_STAMP)
 	bash scripts/verifier-build.sh
 
 # The guest test modules (dist/guests: the PNG encoder and decoder, identify, the hostile decoder). They are built
-# once per run, never by a test: the flags have one home (opencdr-testkit's artefacts), and the stamp hashes every
-# Rust source and manifest outside the host crate plus Cargo.lock (scripts/guests-build.sh --inputs-sha256), so a
-# change to any input rebuilds them and an unchanged tree skips the build. `make guests` forces the build.
+# once per run, never by a test: scripts/wasm.sh owns every build flag (its one table), and the stamp hashes every
+# Rust source and manifest outside the host crate, Cargo.lock and the script (scripts/wasm.sh --inputs-sha256), so a
+# change to any input rebuilds them and an unchanged tree skips the build. `make guests` forces the build; `make wasm`
+# forces it too and also checks identify.wasm.
 GUESTS_STAMP := dist/guests/.inputs.sha256
 GUESTS_BUILT := dist/guests/.built
 
 $(GUESTS_STAMP): FORCE
-	+@mkdir -p $(dir $@) && bash scripts/guests-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+	+@mkdir -p $(dir $@) && bash scripts/wasm.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
 
 $(GUESTS_BUILT): $(GUESTS_STAMP)
-	bash scripts/guests-build.sh && touch $@
+	bash scripts/wasm.sh && touch $@
 
 guests: $(GUESTS_STAMP) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
-	bash scripts/guests-build.sh && touch $(GUESTS_BUILT)
+	bash scripts/wasm.sh && touch $(GUESTS_BUILT)
 
 # The modules the `opencdr` crate embeds (dist/modules: identify, verifier, png-decode, png-encode, and pins.rs). The
 # crate's `include_bytes!` needs them, so every Rust target that compiles it depends on MODULES_BUILT. The stamp hashes
@@ -164,8 +165,9 @@ host-test: $(if $(CRATES),$(MODULES_BUILT)) $(if $(NODE_HOST),node-addon) $(if $
 	$(if $(PY_HOST),MATURIN_PEP517_ARGS="--profile dev" $(UV) run --project hosts/python --reinstall-package opencdr pytest hosts/python/tests,@echo "[no python host yet] $@")
 	$(if $(NODE_HOST),cd hosts/node && node --test test/*.test.js,@echo "[no node host yet] $@")
 
-wasm: ## Build the guest WASM modules (scripts/wasm.sh)
+wasm: $(GUESTS_STAMP) ## Build every guest WASM module into dist/guests, then check identify.wasm (scripts/wasm.sh; forced)
 	$(call gate,wasm)
+	@if [ -f scripts/wasm.sh ]; then touch $(GUESTS_BUILT); fi
 
 # cve runs inputs-check first: a corpus run over zero entries or over pointer files must never pass.
 cve: inputs-check ## Validate the CVE corpus, print the ledger, regenerate docs/testing/CVE-COVERAGE.md (ARGS=--release|--check)
