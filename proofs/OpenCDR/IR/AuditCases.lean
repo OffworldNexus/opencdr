@@ -7,6 +7,7 @@ import OpenCDR.IR.Tables.V1
 import OpenCDR.IR.Verifier.TreeBridge
 import OpenCDR.IR.Verifier.TreeBridgeMaybe
 import OpenCDR.IR.Tables.V1Trees
+import OpenCDR.IR.Verifier.HelperBridge
 
 /-!
 # The audits refuse what they must (non-vacuity of T3 and of the independence boundary)
@@ -362,5 +363,17 @@ theorem v1_lookups_literal :
 #assert_standard_axioms v1_composing_literal
 #assert_standard_axioms v1_lookups_literal
 #assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+
+/-! ### The helper bridges (#185)
+
+`HelperBridge.lean` states that the verifier's Init-free helpers equal their stdlib meanings. It is proof-only: the
+verifier's closure must not import it, and it must not reach the spec. -/
+
+#assert_imports_exclude OpenCDR.IR.Verifier.HelperBridge [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Verifier.HelperBridge]
+#assert_standard_axioms OpenCDR.IR.Verifier.sameBytes_iff
+#assert_standard_axioms OpenCDR.IR.Verifier.dropW_eq
+#assert_standard_axioms OpenCDR.IR.Verifier.byteAt_eq
+#assert_standard_axioms OpenCDR.IR.Verifier.nearestNonT_eq
 
 end OpenCDR.IR.AuditCases

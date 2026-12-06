@@ -16,6 +16,9 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROOFS="$REPO/proofs"
+# The toolchain is the one proofs/lean-toolchain names, whatever the environment or an elan directory override says:
+# every lean and lake of this script resolves through it (#185).
+export ELAN_TOOLCHAIN="$(tr -d '[:space:]' <"$PROOFS/lean-toolchain")"
 OUT="$REPO/dist/verifier"
 
 # Pins. The SDK digest is the GitHub release asset digest of wasi-sdk-34 (x86_64 Linux tarball),
@@ -44,6 +47,9 @@ die() {
     echo "verifier-build: $*" >&2
     exit 1
 }
+
+# The Lean toolchain pin: manifest, digest, the build-time check (#185).
+source "$REPO/scripts/lean-toolchain-pin.sh"
 
 fetch_archive() {
     ARCHIVE="$CACHE/dl/$SDK_NAME.tar.gz"
@@ -215,6 +221,7 @@ build_once() {
     # A copy of the sources only, without any `.lake`: no Lean output of an earlier run (a restored
     # cache, an incremental build) can reach this build, so the same inputs always give the same module.
     (cd "$PROOFS" && tar --exclude=.lake -cf - .) | (cd "$work" && tar -xf -)
+    check_toolchain_pin "$work"
     (cd "$work" && lake build OpenCDRWasm >"$work/lake.log" 2>&1) ||
         die "lake build OpenCDRWasm failed: see $work/lake.log"
     local lean_inc
@@ -341,14 +348,18 @@ on_exit() {
 inputs_sha256() {
     (cd "$REPO" && {
         find proofs -type f -not -path '*/.lake/*' -not -name '*.md'
-        printf '%s\n' scripts/verifier-build.sh scripts/wasm_check.py scripts/verifier-smoke.py \
-            scripts/verifier_vectors.py scripts/verifier-vectors.json
-    } | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
+        printf '%s\n' scripts/verifier-build.sh scripts/lean-toolchain-pin.sh scripts/wasm_check.py \
+            scripts/verifier-smoke.py scripts/verifier_vectors.py scripts/verifier-vectors.json
+    } | LC_ALL=C sort | xargs sha256sum | manifest_digest)
 }
 
 main() {
     if [ "${1:-}" = "--inputs-sha256" ]; then
         inputs_sha256
+        return 0
+    fi
+    if [ "${1:-}" = "--toolchain-digest" ]; then
+        toolchain_pin_lines "$PROOFS"
         return 0
     fi
     mkdir -p "$CACHE"

@@ -55,7 +55,7 @@ Safety therefore never depends on the measurement. An unmeasured worst case can 
 
 - **The spec and its inputs:** the spec's fidelity to intent; `Tables.v1`'s fidelity to the UCD; `Bidi.xRun` as a model of UAX #9.
 - **The host and readers:** the host core's match with `Abi.lean` (window size set per call, lockstep single buffer); the encoder's reader matching `parse`.
-- **The toolchain:** Lean's compiler with its `@[extern]`, `@[implemented_by]` and `@[csimp]` substitutions; the compiler's static constructor emission for scalar fields on wasm32, checked by the build scan (`scripts/verifier-build.sh`); the IR → C emitter; `lean.h`; the shim headers; clang, wasm-ld and flags.
+- **The toolchain:** Lean's compiler with its `@[extern]`, `@[implemented_by]` and `@[csimp]` substitutions; the compiler's static constructor emission for scalar fields on wasm32, checked by the build scan (`scripts/verifier-build.sh`); the IR → C emitter; `lean.h`; the shim headers; clang, wasm-ld and flags. The toolchain is pinned by digest in `proofs/lean-toolchain.sha256`: every file under `bin/lean`, `bin/lake`, `include/lean` and `lib/lean` (symlinks by target), checked by the build in its own work directory before it builds. The pin is trust on first use (the digest of the local x86_64-Linux install, not an upstream checksum), and a built module reused by `make rs-test` is not re-checked (#185).
 - **Our C and the engine:** `runtime.c` and `glue.c`; wasmtime and its fuel.
 
 Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The independent oracle is the kernel cases plus the Rust reference verifier in `opencdr-ir`, written from the spec by a different author and differential-tested.
