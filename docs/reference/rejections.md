@@ -2,9 +2,6 @@
 
 Every outcome that is not `Disarmed`: its code, its key, its exit status and the change that fixes it. A usage error stops before any input is read; a rejection is a verdict about the input or a limit.
 
-!!! warning "Nothing is released yet"
-    Codes, exit statuses and keys are the design target until the first release settles them.
-
 === "CLI"
 
     ```console
@@ -57,6 +54,9 @@ Every outcome that is not `Disarmed`: its code, its key, its exit status and the
     }
     ```
 
+!!! warning "Nothing is released yet"
+    Codes, exit statuses and keys are the design target until the first release settles them.
+
 ```mermaid
 flowchart LR
   req["disarm request"] --> use["usage error: exit 2<br/>no input read"]
@@ -71,17 +71,26 @@ flowchart LR
 | Exit | Meaning |
 |---|---|
 | 0 | `Disarmed`: the fresh file was written |
-| 2 | Usage error: a bad key or value, a missing `kind`, duplicate names, `quality` or `lossless` set with an output they do not apply to (`png`, `tiff`, or the TIFF `kind = "pages"` implies), or `--or` with `--policy`; names the valid choices and stops before any input is read |
+| 2 | Usage error: a bad key or value, a missing `kind`, duplicate names, `quality` set explicitly with `png`, `tiff` or `lossless` (the TIFF `kind = "pages"` implies included), `lossless` with any output but `webp`, `max_output_bytes` above 4 GiB with a TIFF output, `keep` or `external` metadata without `metadata_groups` (or groups with `none`), an empty or repeated group, or `--or` with `--policy`; names the valid choices and stops before any input is read |
 | 3 | `Rejected`: every code below except `internal-error` |
 | 4 | `internal-error` |
 
+```console
+$ opencdr disarm upload.bin -o clean.png --kind image --quality 85 --output-format png
+error[usage]: quality applies to lossy WebP and JPEG, not png
+  key: quality  valid: webp (lossy), jpeg
+  change: remove --quality, or choose --output-format webp or jpeg
+$ echo $?
+2
+```
+
 ## Shape
 
-A `Rejected` carries `code`; `key`, the setting that changes it (`none` as a key means no setting changes the outcome); `limit`, its value (or none); `allowed`, for `output-not-available`, the targets that can hold the request; `input_format`, set after identification (for example `heic`); and `reasons`, only for `no-alternative-accepted`: one `position`, `name`, `code`, `key`, `limit`, `allowed` and `change` per alternative. It never repeats input bytes.
+A `Rejected` carries `code`; `key`, the setting that changes it (`none` as a key means no setting changes the outcome); `limit`, its value (or none); `allowed`, for `output-not-available`, the values that would succeed (`output_format` targets, or `tone_mapping` mappings for `key: tone_mapping`); `input_format`, set after identification (for example `heic`); and `reasons`, only for `no-alternative-accepted`: one `position`, `name`, `code`, `key`, `limit`, `allowed` and `change` per alternative. It never repeats input bytes.
 
 ## Codes
 
-Until TIFF output ships, `kind = "pages"` is `output-not-available` with `allowed` empty.
+Until the in-house TIFF writer passes its trust gate, `kind = "pages"` is `output-not-available` with `allowed` empty.
 
 | Code | Key | Means | Change |
 |---|---|---|---|
@@ -89,15 +98,19 @@ Until TIFF output ships, `kind = "pages"` is `output-not-available` with `allowe
 | `format-not-allowed` | `input_formats` | the format is not in the alternative's `input_formats` | add it to `input_formats` (`--input-formats`) |
 | `unknown-format` | none | identification matched no format it knows | an input from the supported list |
 | `unsupported-format` | none (`input_format` names it) | recognised, but OpenCDR has no decoder: HEIC, HEIF, AVIF | none in OpenCDR: the sender must send JPEG or PNG |
+| `unsupported-format` | none (`input_format: raw`) | camera RAW found by the TIFF decoder's RAW markers (DNG, NEF, ARW…, `input_format: raw`); vendor-magic RAW (CR2, CRW, CR3, ORF, RW2, RAF, MRW, X3F) is named by its own format | a JPEG or PNG export of the photo; RAW is not accepted in any format |
 | `unsupported-input` | none | a supported format using a feature outside the safe subset (for example JPEG inside TIFF) | the supported list for that format |
+| `unsupported-color` | none | the input declares a colour description OpenCDR does not convert: an ICC profile off the allow-list, a `cICP` tuple outside the accept table, other `gAMA` or `cHRM`, a BMP calibrated or linked profile; fixed text, never profile bytes or names | re-export as sRGB or Display P3 |
 | `malformed-input` | none | a recognised format with broken structure | none: the file is broken |
-| `pages-not-allowed` | `kind` | several pages, and the kind is not `pages` | `kind = "pages"` with a multi-page output |
+| `memory-type-refused` | none | a guest module declares a memory the host refuses (shared, 64-bit or module-defined): an internal build fault, not caused by the input | none; report the OpenCDR version |
+| `pages-not-allowed` | `kind` | several pages, and the kind is not `pages` | `kind = "pages"` with a multi-page output (TIFF, once its writer passes its gate) |
 | `animation-not-allowed` | `kind` | animated input, and the kind is not `animation` | `kind = "animation"` |
-| `dimensions-exceeded`, `pixels-exceeded` | `max_dimensions`, `max_pixels` | a page over its cap under `oversize = reject` | `--oversize fit` or a larger cap |
+| `dimensions-exceeded`, `pixels-exceeded` | `max_dimensions`, `max_pixels` | a page over its box under `oversize = reject`; `limit` is the side that applied | `--oversize fit` or a larger `--max-dimensions` (`--max-pixels` for `pixels-exceeded`); above a target's side limit, `--oversize fit` or another `--output-format` |
 | `alpha-not-allowed` | `background` | the source has alpha, `channels` has none, and `background = reject` | `--background #RRGGBB` or `--channels rgba` |
-| `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` | that cap | a byte cap | a larger value of that key |
+| `input-bytes-exceeded`, `ir-bytes-exceeded` | that cap | a byte cap | a larger value of that key |
+| `output-bytes-exceeded` | `max_output_bytes` | the output is over its cap; at a TIFF target's classic ceiling (4,293,918,720 bytes) the reason says so, and `limit` is that value | a larger `max_output_bytes`; a TIFF output takes at most 4 GiB − 1 MiB, so at the ceiling, another `output_format` |
 | `memory-exceeded`, `fuel-exceeded`, `time-exceeded` | `max_memory`, `max_fuel`, `max_time` | a per-VM memory or CPU cap, or the per-attempt time | a larger value of that key |
-| `output-not-available` | `output_format`, or the setting named | the target cannot hold the request | the key, or one of the `allowed` values; empty: none in this release |
+| `output-not-available` | `output_format`, or the setting named | the target cannot hold the request; `allowed` lists the values that would succeed, empty until a trust gate passes | the key, or one of the `allowed` values; with `allowed` empty: none in this release |
 | `no-alternative-accepted` | none | every alternative of a list refused | one `change` line per alternative, under its `reasons` entry |
 | `invalid-ir` | none | the verifier refused the decoder's output | report the input's format and size |
 | `internal-error` (exit 4) | none | a fault in the encoder or host core | report the input's format and size |
