@@ -56,7 +56,7 @@ jobs:
         with:
           path: |
             ~/.elan
-            ~/.cache/opencdr
+            ~/.cache/opencdr/verifier
           key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
           restore-keys: |
             verifier-tools-${{ runner.os }}-
@@ -93,7 +93,7 @@ jobs:
         with:
           path: |
             ~/.elan
-            ~/.cache/opencdr
+            ~/.cache/opencdr/verifier
           key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
           restore-keys: |
             verifier-tools-${{ runner.os }}-
@@ -103,4 +103,9 @@ jobs:
           path: |
             dist/verifier
           key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+      - name: Cache the pinned UCD files (tables-check; separate from the verifier caches)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/opencdr/ucd
+          key: ucd-18.0.0-${{ hashFiles('tools/gen_ucd_tables.py', 'tools/ucd_tables/**') }}
       - run: make check

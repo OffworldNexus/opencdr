@@ -1,0 +1,137 @@
+//! The text classes of the metadata text predicate (ADR-0002 decision 5, ADR-0004 decision 9): the one
+//! public owner of the code-point classification that the position rules start from.
+//!
+//! The order is the spec's (`Text.lean`, `okAt` and `hardDeny`): the context set is dispatched first,
+//! the hard-deny list and the surrogate, noncharacter and range rules come next, and the tables decide
+//! the rest.
+
+use super::{lookup, v1};
+
+/// What the spec says about one code point, before the position rules apply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextClass {
+    /// Allowed by `Tables.v1`: an assigned code point with `NFC_Quick_Check = Yes`, outside the denied sets.
+    Allowed,
+    /// Admitted or refused by its position (ZWJ, ZWNJ, bidi marks, isolates, PDI, variation selectors).
+    Context,
+    /// Refused whatever the tables say: the hard-deny list, surrogates, noncharacters and anything above U+10FFFF.
+    HardDenied,
+    /// Not allowed by the tables: unassigned, or a mark whose `NFC_Quick_Check` is `Maybe` (issue #178).
+    Disallowed,
+}
+
+/// The context set of `okAt` (`Text.lean`): ZWNJ, ZWJ, LRM, RLM, ALM, LRI, RLI, FSI, PDI, VS15 and VS16.
+const CONTEXT: [u32; 11] = [
+    0x200C, 0x200D, 0x200E, 0x200F, 0x061C, 0x2066, 0x2067, 0x2068, 0x2069, 0xFE0E, 0xFE0F,
+];
+
+/// `hardDenyRanges` of `Text.lean`, copied once. The tests check it, with the context set, against the
+/// generated invisible set (`v1::INVISIBLE`), and `proofs/OpenCDR/IR/AuditCases.lean` checks it in Lean.
+#[rustfmt::skip]
+const HARD_DENY: &[(u32, u32)] = &[
+    (0x0000, 0x001F), (0x007F, 0x009F), (0x00AD, 0x00AD), (0x034F, 0x034F), (0x0600, 0x0605),
+    (0x061C, 0x061C), (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2),
+    (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x2028, 0x202E),
+    (0x2060, 0x206F), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFFB), (0x110BD, 0x110BD), (0x110CD, 0x110CD), (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF),
+];
+
+/// Classifies `cp`: the context set, then the hard deny, then the tables.
+#[must_use]
+pub fn class(cp: u32) -> TextClass {
+    if CONTEXT.contains(&cp) {
+        TextClass::Context
+    } else if hard_denied(cp) {
+        TextClass::HardDenied
+    } else if lookup::contains(v1::ALLOWED, cp) {
+        TextClass::Allowed
+    } else {
+        TextClass::Disallowed
+    }
+}
+
+/// `hardDeny` of `Text.lean`: the list, surrogates, noncharacters and anything above U+10FFFF.
+fn hard_denied(cp: u32) -> bool {
+    cp >= 0x0011_0000
+        || (0xD800..=0xDFFF).contains(&cp)
+        || is_noncharacter(cp)
+        || lookup::contains(HARD_DENY, cp)
+}
+
+/// `Noncharacter_Code_Point`: U+FDD0..U+FDEF and the last two code points of every plane.
+fn is_noncharacter(cp: u32) -> bool {
+    (0xFDD0..=0xFDEF).contains(&cp) || (cp & 0xFFFE) == 0xFFFE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn img_4_plain_letters_are_allowed() {
+        assert_eq!(class(0x0041), TextClass::Allowed);
+        assert_eq!(class(0x0020), TextClass::Allowed);
+    }
+
+    #[test]
+    fn img_4_position_dependent_controls_are_context() {
+        for cp in CONTEXT {
+            assert_eq!(class(cp), TextClass::Context, "U+{cp:04X}");
+        }
+    }
+
+    #[test]
+    fn img_4_controls_format_characters_and_bidi_overrides_are_hard_denied() {
+        for cp in [
+            0x0000, 0x0085, 0x00AD, 0x202A, 0x202E, 0x2028, 0x2060, 0x3164, 0xFEFF, 0xE0001,
+        ] {
+            assert_eq!(class(cp), TextClass::HardDenied, "U+{cp:04X}");
+        }
+    }
+
+    #[test]
+    fn wall_1_surrogates_noncharacters_and_out_of_range_values_are_hard_denied() {
+        for cp in [
+            0xD800,
+            0xDFFF,
+            0xFDD0,
+            0xFFFE,
+            0xFFFF,
+            0x0010_FFFE,
+            0x0010_FFFF,
+            0x0011_0000,
+        ] {
+            assert_eq!(class(cp), TextClass::HardDenied, "U+{cp:04X}");
+        }
+    }
+
+    #[test]
+    fn img_4_a_maybe_mark_is_disallowed_until_the_pair_table_lands() {
+        // `0300..0304 ; NFC_QC ; M`: refused until the pair table admits such marks (issue #178).
+        assert_eq!(class(0x0301), TextClass::Disallowed);
+        assert_eq!(class(0x0378), TextClass::Disallowed);
+    }
+
+    #[test]
+    fn img_4_hard_deny_list_is_sorted_so_the_search_is_valid() {
+        for pair in HARD_DENY.windows(2) {
+            let [(_, first_hi), (second_lo, _)] = pair else {
+                panic!("windows(2) yields pairs");
+            };
+            assert!(
+                first_hi < second_lo,
+                "hard-deny ranges overlap or are out of order"
+            );
+        }
+    }
+
+    #[test]
+    fn img_4_hard_deny_list_and_context_set_cover_exactly_the_generated_invisible_set() {
+        for cp in 0..0x0011_0000_u32 {
+            let spec = lookup::contains(HARD_DENY, cp) || CONTEXT.contains(&cp);
+            let generated = lookup::contains(v1::INVISIBLE, cp);
+            assert_eq!(spec, generated, "U+{cp:04X}: spec {spec}, UCD {generated}");
+        }
+    }
+}

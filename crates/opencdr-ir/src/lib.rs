@@ -43,6 +43,7 @@ mod meta;
 mod meta_fields;
 mod options;
 mod params;
+pub mod tables;
 mod wire;
 
 pub use constants::{

@@ -2,6 +2,8 @@ import OpenCDR.IR.Abi
 import OpenCDR.Audit
 
 import OpenCDR.Verifier
+import OpenCDR.IR.Text
+import OpenCDR.IR.Tables.V1
 
 /-!
 # The audits refuse what they must (non-vacuity of T3 and of the independence boundary)
@@ -20,7 +22,8 @@ open OpenCDR.IR
 /-! ## The shipped verifier (ADR-0004 decisions 2-4) -/
 
 -- It imports neither the spec nor the spec's text module: the independence is checked, not claimed.
-#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Spec, OpenCDR.IR.Text]
+-- The verifier reaches neither the spec nor the generated tables: `build` takes the table as a parameter.
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
 
 /-! The primitives its compiled code may call, each a `lean.h` operation on words or on the window's
 array representation. None turns a word into a `Nat` (the `forbidden` list refuses those roads):
@@ -105,5 +108,27 @@ def readsParams : VerifierAbi :=
 /-- error: native_decide is refused in proofs/ (ADR-0004) -/
 #guard_msgs in
 example : (10 : Nat) < 20 := by native_decide
+
+/-! ## The hard-deny list and the context set cover exactly the generated invisible set (IMG-4)
+
+`hardDenyRanges` is the spec's fixed list; `invisibleRanges` is the UCD set of Cc, Cf, Zl, Zp and
+Default_Ignorable_Code_Point (generated, checked exhaustively by `make tables-check`). Every set here is
+piecewise constant, changing only at a range start or just after a range end, so agreement at each
+breakpoint is agreement at every code point. -/
+
+/-- The context set of `okAt` (`Text.lean`): ZWNJ, ZWJ, LRM, RLM, ALM, LRI, RLI, FSI, PDI, VS15, VS16. -/
+def contextCps : List Nat :=
+  [0x200C, 0x200D, 0x200E, 0x200F, 0x061C, 0x2066, 0x2067, 0x2068, 0x2069, 0xFE0E, 0xFE0F]
+
+def hardOrContext (c : Nat) : Bool :=
+  OpenCDR.IR.Text.inRanges OpenCDR.IR.Text.hardDenyRanges c || contextCps.contains c
+
+def coverBreakpoints : List Nat :=
+  0 :: ((OpenCDR.IR.Text.hardDenyRanges ++ OpenCDR.IR.Text.invisibleRanges).flatMap
+    fun r => [r.1, r.2 + 1]) ++ contextCps.flatMap fun c => [c, c + 1]
+
+example : coverBreakpoints.all (fun c =>
+    hardOrContext c == OpenCDR.IR.Text.inRanges OpenCDR.IR.Text.invisibleRanges c) = true := by
+  decide +kernel
 
 end OpenCDR.IR.AuditCases

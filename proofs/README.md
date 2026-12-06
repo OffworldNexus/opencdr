@@ -20,6 +20,7 @@ The Lean specification of what the shipped IR verifier accepts, the theorems it 
 flowchart LR
   wire["IR/Wire.lean"] --> abi["IR/Abi.lean"] --> thm["IR/Theorems.lean"]
   tables["IR/Tables.lean"] --> text["IR/Text.lean"] --> spec["IR/Spec.lean"] --> thm
+  tables --> v1["IR/Tables/V1.lean<br/>Tables.v1, generated"] --> auditcases["IR/AuditCases.lean"]
   wire --> spec
   text --> bidi["IR/Proofs/Bidi.lean"] --> thm
   thm --> cases["IR/Cases.lean"]
@@ -44,6 +45,7 @@ The verifier has no edge to `Spec.lean` or `Text.lean`: it imports `Wire`, `Tabl
 |---|---|
 | `OpenCDR/IR/Wire.lean` | constants, tags, little-endian fields: no acceptance rule |
 | `OpenCDR/IR/Tables.lean` | the shape of the generated Unicode tables and their well-formedness |
+| `OpenCDR/IR/Tables/V1.lean` | `Tables.v1`, generated from UCD 18.0.0 by `tools/gen_ucd_tables.py` (`make tables-check` proves it current): `allowed`, `ccc`, `joining` and `emojiVsBases` (the 183 emoji base ranges cover the 371 bases), well-formedness proved by `decide +kernel`, and `invisibleRanges`, the generated invisible set; imports `Tables` only |
 | `OpenCDR/IR/Text.lean` | UTF-8 decoder from Unicode Table 3-7; the code-point rules stated position by position; `hardDeny`; a model of UAX #9 rules X1–X8 |
 | `OpenCDR/IR/Spec.lean` | `Profile` slots (layouts = channels × depth, colour-space rows with a minimum depth, the page slot, tables); `Params` with the pages and alpha-twin flags; `Doc`, `docOk`, `serialise` (28-byte header); **`SafeIR`**; `parse` and `safeIRb` for kernel evaluation |
 | `OpenCDR/IR/Abi.lean` | the host model: `State` (64 bytes), `RawParams` (`PARAMS_BYTES` = 32 bytes, four `u64` words; the fourth holds `meta_fields`), `Window` (≤ 4096 bytes), `VerifierAbi`, `run`, `Accepts`; imports `Wire` only |

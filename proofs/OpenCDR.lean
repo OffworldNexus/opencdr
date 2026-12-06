@@ -1,5 +1,6 @@
 import OpenCDR.IR.Wire
 import OpenCDR.IR.Tables
+import OpenCDR.IR.Tables.V1
 import OpenCDR.IR.Text
 import OpenCDR.IR.Spec
 import OpenCDR.IR.Abi

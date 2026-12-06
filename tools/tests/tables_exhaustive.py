@@ -1,0 +1,146 @@
+"""Exhaustive cross-checks of the generated Unicode tables (ADR-0004 decision 9, ir-proofs.md §4, IMG-4).
+
+Run by `make tables-check`, not by `make tools-test` (it needs the pinned UCD files in the cache). Every code
+point from U+0000 to U+10FFFF is compared with an independent reading of the same files (`ucd_reference.py`).
+The spec's hard-deny list is checked against the generated invisible set in Lean (`AuditCases.lean`) and in
+Rust (`tables::text`), not here: reading those sources from Python would be a source scrape.
+"""
+
+from __future__ import annotations
+
+import itertools
+import unicodedata
+import unittest
+from collections.abc import Iterable
+
+import gen_ucd_tables as generator
+
+from . import ucd_reference
+
+CODE_POINTS = generator.CODE_POINTS
+UCD_BASES_OF_EMOJI_VARIATION = (
+    371  # ir-proofs.md §3: the bases of emoji-variation-sequences.txt
+)
+NONCHARACTERS = 66  # FDD0..FDEF (32), and xFFFE and xFFFF in each of the 17 planes (34)
+
+
+def _expand(ranges: Iterable[tuple[int, int, int]]) -> bytes:
+    """One byte per code point: the value of the range that holds it, else 0."""
+    out = bytearray(CODE_POINTS)
+    for lo, hi, value in ranges:
+        out[lo : hi + 1] = bytes([value]) * (hi + 1 - lo)
+    return bytes(out)
+
+
+def _first_difference(actual: bytes, expected: bytes, what: str) -> str:
+    index = next(
+        (
+            i
+            for i, pair in enumerate(zip(actual, expected, strict=True))
+            if pair[0] != pair[1]
+        ),
+        -1,
+    )
+    if index < 0:
+        return ""
+    return (
+        f"{what}: first difference at U+{index:04X} "
+        f"(generated {actual[index]}, UCD reading {expected[index]})"
+    )
+
+
+class ExhaustiveUcdTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        files = generator.load_files(generator.cache_dir())
+        cls.tables = generator.build_tables(files)
+        cls.reference = ucd_reference.build(files)
+        cls.allowed = _expand((lo, hi, 1) for lo, hi in cls.tables.allowed)
+        cls.ccc = _expand(cls.tables.ccc)
+        cls.joining = _expand(
+            (lo, hi, generator.JOINING_CODES[kind])
+            for lo, hi, kind in cls.tables.joining
+        )
+        cls.emoji = _expand((lo, hi, 1) for lo, hi in cls.tables.emoji_vs_bases)
+        cls.invisible = _expand((lo, hi, 1) for lo, hi in cls.tables.invisible)
+
+    def assertSameAt(self, actual: bytes, expected: bytes, what: str) -> None:
+        difference = _first_difference(actual, expected, what)
+        self.assertEqual(difference, "", difference)
+
+    def test_img_4_allowed_matches_the_ucd_at_every_code_point(self) -> None:
+        self.assertSameAt(self.allowed, self.reference.allowed, "allowed")
+
+    def test_img_4_canonical_combining_classes_match_the_ucd_at_every_code_point(
+        self,
+    ) -> None:
+        self.assertSameAt(self.ccc, self.reference.ccc, "ccc")
+
+    def test_img_4_joining_types_match_the_ucd_at_every_code_point(self) -> None:
+        self.assertSameAt(self.joining, self.reference.joining, "joining")
+
+    def test_img_4_emoji_variation_bases_are_the_ucd_bases(self) -> None:
+        self.assertSameAt(self.emoji, self.reference.emoji_bases, "emojiVsBases")
+        self.assertEqual(
+            self.reference.emoji_bases.count(1), UCD_BASES_OF_EMOJI_VARIATION
+        )
+
+    def test_img_4_invisible_set_matches_the_ucd_at_every_code_point(self) -> None:
+        self.assertSameAt(self.invisible, self.reference.invisible, "invisible")
+
+    def test_img_4_tables_are_sorted_disjoint_and_inside_unicode(self) -> None:
+        tables = {
+            "allowed": [(lo, hi) for lo, hi in self.tables.allowed],
+            "ccc": [(lo, hi) for lo, hi, _ in self.tables.ccc],
+            "joining": [(lo, hi) for lo, hi, _ in self.tables.joining],
+            "emojiVsBases": list(self.tables.emoji_vs_bases),
+            "invisible": list(self.tables.invisible),
+        }
+        for name, ranges in tables.items():
+            with self.subTest(table=name):
+                for lo, hi in ranges:
+                    self.assertLessEqual(lo, hi)
+                    self.assertLess(hi, CODE_POINTS)
+                for (_, before), (after, _) in itertools.pairwise(ranges):
+                    self.assertLess(before, after)
+
+    def test_img_4_noncharacters_are_the_66_unicode_noncharacters(self) -> None:
+        expected = bytearray(CODE_POINTS)
+        for cp in range(0xFDD0, 0xFDF0):
+            expected[cp] = 1
+        for plane in range(0x11):
+            expected[plane * 0x10000 + 0xFFFE] = 1
+            expected[plane * 0x10000 + 0xFFFF] = 1
+        self.assertEqual(self.reference.noncharacter.count(1), NONCHARACTERS)
+        self.assertSameAt(
+            self.reference.noncharacter, bytes(expected), "Noncharacter_Code_Point"
+        )
+
+    def test_img_4_surrogates_and_noncharacters_are_never_allowed(self) -> None:
+        self.assertEqual(self.allowed[0xD800:0xE000], bytes(0xE000 - 0xD800))
+        for point in range(CODE_POINTS):
+            if self.reference.noncharacter[point]:
+                self.assertEqual(
+                    self.allowed[point], 0, f"U+{point:04X} is a noncharacter"
+                )
+
+    def test_img_4_allowed_code_points_are_nfc_stable_in_the_running_unicode_version(
+        self,
+    ) -> None:
+        # `unicodedata` is this interpreter's Unicode version (`unicodedata.unidata_version`, 15 or 16
+        # on the supported Pythons); the check covers only the code points it assigns. A code point it
+        # does not assign is skipped, not failed.
+        for point in range(CODE_POINTS):
+            if not self.allowed[point]:
+                continue
+            char = chr(point)
+            if unicodedata.category(char) == "Cn":
+                continue
+            self.assertTrue(
+                unicodedata.is_normalized("NFC", char),
+                f"U+{point:04X} is allowed but not NFC-stable ({unicodedata.unidata_version})",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
