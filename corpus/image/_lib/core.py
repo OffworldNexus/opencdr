@@ -232,6 +232,19 @@ SPEC = {
     "webp": "https://developers.google.com/speed/webp/docs/riff_container",
     "bmp": "https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-storage",
     "tiff": "https://download.osgeo.org/libtiff/doc/TIFF6.pdf",
+    # Formats that are only identified and refused (the `identify` family); vendor RAW has no public
+    # specification, so the source is the reverse-engineered tag documentation that names the header.
+    "jp2": "https://www.itu.int/rec/T-REC-T.800",
+    "j2k": "https://www.itu.int/rec/T-REC-T.800",
+    "cr2": "https://exiftool.org/TagNames/Canon.html",
+    "cr3": "https://github.com/lclevy/canon_cr3",
+    "crw": "https://exiftool.org/canon_raw.html",
+    "orf": "https://exiftool.org/TagNames/Olympus.html",
+    "rw2": "https://exiftool.org/TagNames/PanasonicRaw.html",
+    "raf": "https://exiftool.org/TagNames/FujiFilm.html",
+    "mrw": "https://exiftool.org/TagNames/MinoltaRaw.html",
+    "x3f": "https://exiftool.org/TagNames/Sigma.html",
+    "svg": "https://www.w3.org/TR/SVG11/",
 }
 EXT = {
     "png": "png",
@@ -241,6 +254,17 @@ EXT = {
     "webp": "webp",
     "bmp": "bmp",
     "tiff": "tif",
+    "jp2": "jp2",
+    "j2k": "j2k",
+    "cr2": "cr2",
+    "cr3": "cr3",
+    "crw": "crw",
+    "orf": "orf",
+    "rw2": "rw2",
+    "raf": "raf",
+    "mrw": "mrw",
+    "x3f": "x3f",
+    "svg": "svg",
 }
 
 
