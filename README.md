@@ -6,6 +6,8 @@ $ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x204
 $ opencdr budget image 4000x3000        # the memory and fuel this image size needs
 ```
 
+Lossy WebP, the output `-o clean.webp` names, is offered only once its encoder passes the `webp-lossy` trust gate; until then the command is refused with `output-not-available` (`key: output_format`), and the [policy](docs/policy.md) lists each output as it is offered.
+
 Python, Node and Rust: the [quickstart](docs/quickstart.md) shows the same disarm call in each.
 
 > [!NOTE]

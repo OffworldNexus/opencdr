@@ -1,0 +1,26 @@
+# node v26.14.0, V8 14.6.202.34-node.58
+m32.wasm	RUNS	instantiated; exports: write,read,grow,grow_write,reenter
+m64.wasm	SCAN-REFUSED	env.memory is memory64 (flags 0x5)
+shared.wasm	SCAN-REFUSED	env.memory is shared (flags 0x3)
+defined.wasm	SCAN-REFUSED	module defines 1 memory: the host owns the memory
+defplain.wasm	SCAN-REFUSED	module defines 1 memory: the host owns the memory
+m32big.wasm	SCAN-REFUSED	env.memory limits 65536..65536 differ from the host's 4..64
+m32small.wasm	SCAN-REFUSED	env.memory limits 4..16 differ from the host's 4..64
+malformed:truncated-20	SCAN-REFUSED	section 1 runs past the end of the file	engine-alone: WebAssembly.Module(): section (code 1, "Type") extends past end of the module (length 19, remaining bytes 10) @+8
+malformed:truncated-half	SCAN-REFUSED	section 7 runs past the end of the file	engine-alone: WebAssembly.Module(): section (code 7, "Export") extends past end of the module (length 46, remaining bytes 28) @+104
+malformed:bad-leb-import-size	SCAN-REFUSED	bad LEB128: more than 5 bytes	engine-alone: WebAssembly.Module(): length overflow while decoding section length @+13
+malformed:custom-section	RUNS	instantiated; exports: write,read,grow,grow_write,reenter	engine-alone: compiles; instantiates
+malformed:unknown-section-13	SCAN-REFUSED	unknown section id 13	engine-alone: WebAssembly.Module(): The Tag section must appear before the Global section @+270
+malformed:duplicate-import-section	SCAN-REFUSED	section id 2 appears twice	engine-alone: WebAssembly.Module(): unexpected section <Import> @+270
+malformed:unexpected-import	SCAN-REFUSED	import #0 is outside the expected set	engine-alone: WebAssembly.Module(): no signature at index 0 (0 types) @+16
+malformed:bom-import-module	SCAN-REFUSED	import #0 is outside the expected set	engine-alone: compiles; instantiation fails: WebAssembly.Instance(): Import #0 "﻿env": module is not an object or function
+malformed:data-count-1-no-data	ENGINE-REFUSED(compile)	WebAssembly.Module(): data segments count 0 mismatch (1 expected) @+271	engine-alone: WebAssembly.Module(): data segments count 0 mismatch (1 expected) @+271
+malformed:data-count-0-with-data	ENGINE-REFUSED(compile)	WebAssembly.Module(): data segments count 1 mismatch (0 expected) @+274	engine-alone: WebAssembly.Module(): data segments count 1 mismatch (0 expected) @+274
+malformed:data-count-huge-no-data	ENGINE-REFUSED(compile)	WebAssembly.Module(): data segments count of 4294967295 exceeds internal limit of 100000 @+154	engine-alone: WebAssembly.Module(): data segments count of 4294967295 exceeds internal limit of 100000 @+154
+malformed:data-count-bad-leb	ENGINE-REFUSED(compile)	WebAssembly.Module(): length overflow while decoding data segments count @+158	engine-alone: WebAssembly.Module(): length overflow while decoding data segments count @+158
+malformed:data-count-after-code	ENGINE-REFUSED(compile)	WebAssembly.Module(): The DataCount section must appear before the Code section @+270	engine-alone: WebAssembly.Module(): The DataCount section must appear before the Code section @+270
+malformed:data-count-twice	SCAN-REFUSED	section id 12 appears twice	engine-alone: WebAssembly.Module(): Multiple DataCount sections not allowed @+157
+malformed:data-count-matches-passive-data	RUNS	instantiated; exports: write,read,grow,grow_write,reenter	engine-alone: compiles; instantiates
+malformed:active-data-in-bounds	RUNS	instantiated; exports: write,read,grow,grow_write,reenter	engine-alone: compiles; instantiates
+malformed:active-data-past-host-memory	ENGINE-REFUSED(link)	WebAssembly.Instance(): data segment 0 is out of bounds (offset 262144, length 4, memory size 262144)	engine-alone: compiles; instantiation fails: WebAssembly.Instance(): data segment 0 is out of bounds (offset 262144, length 4, memory size 262144)
+malformed:tag-section-valid-position	SCAN-REFUSED	unknown section id 13	engine-alone: compiles; instantiates

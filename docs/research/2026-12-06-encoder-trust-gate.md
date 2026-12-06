@@ -75,7 +75,7 @@ The matrix is a fixed set of inputs, not fuzzing. "No aborts" means no panic and
 
 **f. wasm32.** `cargo build --release --target wasm32-unknown-unknown -p guest` builds. The artefact (all four encoders plus harness) is 613 KB and has 0 imports; its `target_features` lists no `simd128`, `atomics` or threads. webp-lossy's share is not separated.
 
-**g. Verdict: go-with-conditions.** Conditions: C1, C2, C3, C4, C5, C6, C7, C8, C9, C10, C11, C12, C13, C16, C17. Quality is why it is the candidate ([image-codecs](image-codecs.md) §7.5: 32.0 dB at 0.5 bpp against 27.5 for `image-webp` lossy, three photographs). PSNR on this matrix's synthetic patterns (12.6–23.3 dB) is not a quality measure; the decode check covers dimensions and pixels (16383×1 decodes at 16383×1).
+**g. Verdict: go-with-conditions.** Conditions: C1, C2, C3, C4, C5, C6, C7, C8, C9, C10, C11, C12, C13, C16, C17. Quality is why it is the candidate ([image-codecs](image-codecs.md) §7.5: 32.0 dB at 0.5 bpp against 27.5 for `image-webp` lossy, three photographs). PSNR on this matrix's synthetic patterns (12.6–23.3 dB) is not a quality measure. The matrix's decode check covers **dimensions** (16383×1 decodes at 16383×1) and **not pixels at odd sizes**: a height of 1, 3×5 and 17×9 are odd, and an aggregate check cannot see one wrong row or column. Odd-size edge pixels of `webp-lossy` were measured afterwards (#219, [webp-lossy-odd-size](2026-12-06-webp-lossy-odd-size.md)): correct at 17×17, 16×17, 1×2 and every other one of the 70 files (14 sizes × 5 combinations), on two decoders.
 
 ## image-webp 0.2.5
 
@@ -86,7 +86,7 @@ The matrix is a fixed set of inputs, not fuzzing. "No aborts" means no panic and
 **c. Panics. Host guards are required before any call.**
 - **Buffer length is asserted.** `src/lossy/encoder.rs:631` and `src/lossless/encoder/mod.rs:167` panic on any length other than width × height × bytes-per-pixel. Lossless: 22 aborts; lossy: 18. These assertions stay in release builds, as measured.
 - **Quality above 100 panics**: `src/lossy/encoder.rs:755`. `EncoderParams::lossy_quality` is `u8`, so 101–255 abort (4 aborts).
-- **Dimension refusals.** RGB and RGBA lossless frames above 16384 are refused at `src/lossless/encoder/mod.rs:172–173` (`InvalidDimensions`), which accounts for the 72 lossless refusals. The alpha path refuses above 16384 at `src/encoder.rs:71` (lossy RGBA, 6 refusals at 1×65535). The lossy RGB path has no WebP-size check: `encode_frame_lossy` converts width and height to `u16` (`src/lossy/encoder.rs:1284–1289`), and the VP8 frame header stores the width modulo 2¹⁴. Measured with libwebp via Pillow:
+- **Dimension refusals.** RGB and RGBA lossless frames above 16384 are refused at `src/lossless/encoder/mod.rs:172–173` (`InvalidDimensions`), which accounts for the 72 lossless refusals. The alpha path refuses above 16384 at `src/encoder.rs:71` (lossy RGBA, 6 refusals at 1×65535), **so it accepts exactly 16384** (#220, run `d1r_rgba 16384`): RGBA 16384×1 returns `Ok` (702 bytes), the VP8 width field is 0, and the file does not decode (`read_image`: `InconsistentImageSizes`); 16385 returns `InvalidDimensions`. The RGBA bound is therefore 16383, as for RGB. The lossy RGB path has no WebP-size check: `encode_frame_lossy` converts width and height to `u16` (`src/lossy/encoder.rs:1284–1289`), and the VP8 frame header stores the width modulo 2¹⁴. Measured with libwebp via Pillow:
 
   | Input (RGB8, lossy q75) | VP8 width field | Pillow decode |
   |---|---|---|
@@ -96,7 +96,7 @@ The matrix is a fixed set of inputs, not fuzzing. "No aborts" means no panic and
   | 1×65535 | 16383 (height) | decoded 1×16383 |
 
   The encoder returns `Ok` each time: silent wrong output.
-- **Overflow at 65535 wide.** `src/lossy/encoder.rs:827` computes `usize::from(self.macroblock_width * 16)` in `u16`. With overflow checks on it panics (24 aborts, both channel counts, all patterns). Without overflow checks it wraps; a no-overflow-check build was not run.
+- **Overflow at 65535 wide (D4, run).** `src/lossy/encoder.rs:827` computes `usize::from(self.macroblock_width * 16)` in `u16`. With overflow checks on it panics (24 aborts in the matrix, both channel counts, all patterns). The no-overflow-check build **was run** (#220; probe `d1_width`, results in `2026-12-06-image-webp-lossy-upstream-probes/results.txt`, note [image-webp-lossy-upstream](2026-12-06-image-webp-lossy-upstream.md) §D4): with overflow checks on, width 65520 returns `Ok` (VP8 width field 16368) and 65521 and 65535 panic at `:827:33` (`attempt to multiply with overflow`), so the boundary is **65521**; in Cargo's default release profile (overflow checks off) no width panics: 65521 returns `Ok` with field 16369, 65535 returns `Ok` with field 16383, and both decode as that width. D4 is therefore a panic only with overflow checks, and in the default release profile it is the silent D1 truncation again. The host guard (w, h ≤ 16383, C3) stops both.
 - **Allocation before validation.** At declared 65535×65535 with a zero-length buffer the lossy path requests 1 GiB and aborts under the 6 GiB cap (2 aborts). At 16384² with a zero buffer it reaches the assertion after allocating.
 - `todo!()` at `src/lossy/encoder.rs:235, 240, 276` run only when `segments_enabled`, which is only set to `false` (`:118`, `:761`; no `= true`). Unreachable from the public API by reading.
 - `src/lossy/arithmetic_encoder.rs:101` (`unwrap`) and `:130` (`panic!`) were not reached in 66 lossy runs; reachability not proved. Lossless Huffman `unwrap`s (`src/lossless/encoder/huffman.rs:124–136`) are guarded by the early return for at most one used symbol (`:95–98`).
@@ -210,10 +210,11 @@ A TIFF encoder using the flate2 path inherits the three write-path sites in `fla
 - **C3. Host preconditions**, enforced before every encoder call (violations are typed rejections, never traps):
   - WebP lossy (webp-lossy, or the image-webp fallback): 1 ≤ w, h ≤ 16383; 3 or 4 channels; 8-bit; quality finite in [0, 100].
   - image-webp lossless: 1 ≤ w, h ≤ 16384; buffer length exactly w × h × C; 8-bit.
-  - image-webp lossy (if ever used): as WebP lossy, quality in [0, 100] (not [0, 255]), and w, h ≤ 16383 for RGBA as well.
+  - image-webp lossy (if ever used): as WebP lossy, quality in [0, 100] (not [0, 255]), and w, h ≤ 16383 for RGBA as well (the encoder's own RGBA check accepts 16384, and that output does not decode with image-webp's decoder; libwebp not run).
+  - **Odd dimensions (#219).** `webp-lossy` and lossless `image-webp`: an odd width or height is **admitted**, with no padding or rounding; the C4 edge-pixel test is the evidence (native x86_64, quality 75, method 4, smooth generated patterns; not a proof), run on every pinned version (C7). `image-webp` lossy (if ever used): an odd width or height is **refused** with a typed rejection, because its last odd row and column decode as green (upstream note, D5) and a pad would change the output size. Measured in [webp-lossy-odd-size](2026-12-06-webp-lossy-odd-size.md).
   - jpeg: 1 ≤ w, h ≤ 65535; buffer length exactly w × h × C; baseline only (C14); quality 1–100.
   - png and APNG: buffer length exactly; stream writer only (C15); `num_frames` equal to the frames written; writer dropped after any error.
-- **C4. Independent decode in tests** (never on corpus files): decode every shipped output with Pillow (libwebp, libjpeg-turbo, libpng). Exact pixels for lossless and PNG at 8 and 16 bits (the 16-bit check is what caught the byte-order defect); lossy: exact dimensions and a PSNR floor (regression only); animation: frame count, durations, pixels.
+- **C4. Independent decode in tests** (never on corpus files): decode every shipped output with Pillow (libwebp, libjpeg-turbo, libpng). Exact pixels for lossless and PNG at 8 and 16 bits (the 16-bit check is what caught the byte-order defect); lossy: exact dimensions and a PSNR floor (regression only), **plus an edge-pixel test at odd and even sizes on each axis** (the last column, last row and corner against the source; a PSNR floor cannot see one wrong row; committed as the probe crate `2026-12-06-webp-lossy-odd-size-probes`, 4 tests passing; sizes include 17×17, 16×17 and 1×2); animation: frame count, durations, pixels.
 - **C5. IR-shaped fuzz target per encoder** (`fuzz/encode_<name>`): inputs from the verifier's accepted shapes (layouts, bands, dimensions within C3; quality from the policy grammar). Run under `make fuzz`; not run here.
 - **C6. Upstream fuzz suites.** `png`, `image-webp`, `jpeg-encoder` and `webp-lossy` repositories contain `fuzz/`. Run their pinned targets before shipping and record the result.
 - **C7. Maintainer risk.** `webp-lossy` has one owner and was published 3–4 days ago: vendor and mirror it; re-run this gate on every version change. Single owners also apply to `image-webp`, `jpeg-encoder` and `simd-adler32`.
@@ -249,7 +250,8 @@ Identifiers as cited in ADR-0002 (not re-verified 2026-12-06). Corpus layout: `c
 |---|---|---|---|
 | CVE-2023-1999 (libwebp lossless encoder use-after-free, cited in ADR-0002 §7) | `webp/cve-2023-1999-lossless-geometry/`: IR-shaped document whose page geometry drives the lossless encoder to the width and band edges | Rejected or Disarmed (the lossless encoder never sees a bad geometry) | missing |
 | image-webp VP8 width truncation (16385×1; 20000×1) | `webp/width-above-16383-truncation/`: 16385×1 page, WebP target | Rejected (`max_dimensions` for WebP is 16383) | missing |
-| image-webp 65535-wide overflow (`src/lossy/encoder.rs:827`) | `webp/width-65535-overflow/`: 65535×1 page, WebP target | Rejected | missing |
+| image-webp 65535-wide overflow (`src/lossy/encoder.rs:827`) | `webp/width-65535-overflow/`: 65535×1 page, WebP target | Rejected (panic only with overflow checks, boundary 65521; silent width truncation otherwise, so the host guard is what rejects it) | missing |
+| odd width or height at the lossy WebP encoder (image-webp D5; not a CVE) | proposal in [webp-lossy-odd-size](2026-12-06-webp-lossy-odd-size.md) §Corpus: `class-webp-odd-dimension-edge`, a 17×17 positive-path entry (`disarmed`); edge pixels are proved by the encoder test, since the corpus oracle has no pixel check | Disarmed (not Rejected, no crash) | planned (proposal; cve-lab) |
 | image-webp length assert, quality above 100 | Not an input class: the IR fixes the length, and quality comes from policy. Host contract tests under C3 | refusal before the call | missing (host tests) |
 | png 16-bit byte order | Not a CVE class: a round-trip test under C15 | exact decode | missing |
 | APNG declared frame count (decoder-side class in [2026-12-05-image-cve-sources](2026-12-05-image-cve-sources.md)) | encoder side is C3's count rule; the decoder entry is cve-lab's | Rejected (decoder); count rule (encoder) | missing (encoder side); decoder entry out of scope |
@@ -275,7 +277,9 @@ Identifiers as cited in ADR-0002 (not re-verified 2026-12-06). Corpus layout: `c
 - wasmtime not run (C9); V8 only.
 - cargo-geiger was stopped before it finished. Re-run `cargo geiger --target wasm32-unknown-unknown -p guest` on an idle machine; the census here is grep and call-graph reading.
 - The unsafe call graph is by reading the vendored source, not by instrumentation or a trace.
-- Release builds without overflow checks: `image-webp`'s 65535-wide wrap not run.
+- Release builds without overflow checks: `image-webp`'s 65535-wide wrap **now run** (#220; see §image-webp c, D4). Other targets (wasm32), MSRV and other profiles were not run for it.
+- **Odd sizes of `webp-lossy`:** measured natively, x86_64, on two decoders (#219). Not run on the wasm32 artefact, for qualities other than 75, for `method` other than 4, for the `target_size` and `target_psnr` searches, or for hostile (noisy) edges.
+- **Carried from the guest-ABI note (#197), untested, recorded as open and not as passing:** a starved epoch ticker (the thread that increments the epoch gets no CPU); `call_async` or dropped-future cancellation on wasmtime; a concurrent writer on a shared memory during a copy or an interrupted wait; Node versions other than v26.14.0. Also not built: defined-memory detection in wasmtime-py. See [guest-abi-hostile-args](2026-12-06-guest-abi-hostile-args.md) §Unverified.
 - C11 untested: no encoder-internal allocation failure in wasm32 was reproduced. The one wasm trap was a harness `Vec::with_capacity(2³¹)`, which exceeds `isize::MAX` on wasm32.
 - png gray and gray-alpha: 8-bit gray and gray-alpha decode exactly (33×17). 16-bit gray fails on byte order (defect). 16-bit gray-alpha, RGB and RGBA are not decode-verified (Pillow converts to 8-bit).
 - jpeg: gray (Luma) and RGB decoded in the probe; RGBA (alpha dropped by the crate) not decoded; 16-bit is refused by the crate's API and the harness.
@@ -352,6 +356,7 @@ Scratch root: the session scratchpad, outside the repository (`enc123/`). Cargo 
 - Independent decode: `gen_diff_outputs.sh`, then `uv run --no-project diff_check.py <dir>` (Pillow, numpy). Lossless exact; PNG and APNG exact; webp-lossy 16383×1 at 16383×1; `image-webp` widths 16384, 16385, 20000 and 1×65535 refused, decoded 1×1, 3616×1 and 1×16383.
 - Gray PNG: `probe encode png 3 33 17 {1,2} {1,2} 0 --out …`, then `uv run --no-project gray_check.py` (8-bit exact; 16-bit mismatch) and `gray16_check.py` (16-bit: 561/561 match after byte swap, 0 as written).
 - Gates: `make docs-check` (run once, after this note and the INDEX and LESSONS edits).
+- #219 and #220: `cargo test` and `bash run.sh` in a scratch copy of `2026-12-06-webp-lossy-odd-size-probes/` (4 tests passed; 70 files, two decoders agree on every row); `node scan_run.mjs` for the scanner cases. Commands in [webp-lossy-odd-size](2026-12-06-webp-lossy-odd-size.md) §Commands and the guest-abi note §Commands.
 
 ## Sources
 

@@ -131,6 +131,18 @@ function compile(buf) {
   try { return { ok: true, mod: new WebAssembly.Module(buf) }; } catch (e) { return { ok: false, err: firstLine(e) }; }
 }
 
+// What V8 does with the bytes with no scanner: the compile error, or "compiles" plus the instantiation result (#220).
+export function engineAlone(buf) {
+  const c = compile(buf);
+  if (!c.ok) return c.err;
+  const mem = new WebAssembly.Memory({ initial: HOST.min, maximum: HOST.max });
+  const stub = () => -1;
+  try {
+    new WebAssembly.Instance(c.mod, { env: { memory: mem }, opencdr: { read: stub, write: stub, reenter: stub } });
+    return 'compiles; instantiates';
+  } catch (e) { return `compiles; instantiation fails: ${firstLine(e)}`; }
+}
+
 // The instantiation path: scan, then compile, then instantiate with the host's own memory and stub imports.
 export function runGuest(buf) {
   const gate = check(buf);
@@ -143,6 +155,54 @@ export function runGuest(buf) {
     const inst = new WebAssembly.Instance(c.mod, { env: { memory: mem }, opencdr: { read: stub, write: stub, reenter: stub } });
     return { outcome: 'RUNS', text: `instantiated; exports: ${Object.keys(inst.exports).join(',')}` };
   } catch (e) { return { outcome: 'ENGINE-REFUSED(link)', text: firstLine(e) }; }
+}
+
+// A module split into its sections: [{ id, raw }], raw = the section's bytes with its id and size (#220).
+function split(base) {
+  const out = [];
+  for (let pos = 8; pos < base.length; ) {
+    const head = cursor(base, pos + 1, base.length);
+    const size = head.u32();
+    const end = head.pos + size;
+    out.push({ id: base[pos], raw: base.subarray(pos, end) });
+    pos = end;
+  }
+  return out;
+}
+
+// Cases for a data-count section (id 12) and for a correctly placed tag section (id 13), both built from the
+// base module's own sections (#220). Section bodies stay under 128 bytes, so every size is one LEB byte.
+function dataCountAndTagCases(base, cat) {
+  const sec = (id, ...body) => Uint8Array.from([id, body.length, ...body]);
+  const parts = split(base);
+  const at = (id) => parts.findIndex((s) => s.id === id);
+  const build = (...list) => cat(base.subarray(0, 8), ...list);
+  const raws = parts.map((s) => s.raw);
+  const withBefore = (id, extra) => build(...raws.slice(0, at(id)), extra, ...raws.slice(at(id)));
+  const withAfterCode = (...extra) => build(...raws, ...extra);
+  const dataPassive = sec(11, 1, 0x01, 1, 0x41); // one passive segment of one byte
+  const dataActive = (offsetLeb) => sec(11, 1, 0x00, 0x41, ...offsetLeb, 0x0b, 4, 0x41, 0x42, 0x43, 0x44); // active, memory 0, "ABCD"
+  const typeAt = at(1), typeRaw = parts[typeAt].raw; // grow the type section by one `() -> ()` type, used by the tag
+  const typeCount = typeRaw[2];
+  const typeWithVoid = cat([1, typeRaw[1] + 3, typeCount + 1], typeRaw.subarray(3), [0x60, 0, 0]);
+  const rawsWithVoid = raws.map((r, i) => (i === typeAt ? typeWithVoid : r));
+  const tag = sec(13, 1, 0x00, typeCount); // one tag, attribute 0 (exception), type index = the new void type
+  return {
+    // id 12 lies or sits where it should not; the scanner does not read it, so the engine answers
+    'data-count-1-no-data': withBefore(10, sec(12, 1)),
+    'data-count-0-with-data': build(...raws.slice(0, at(10)), sec(12, 0), ...raws.slice(at(10)), dataPassive),
+    'data-count-huge-no-data': withBefore(10, sec(12, 0xff, 0xff, 0xff, 0xff, 0x0f)), // 2^32-1
+    'data-count-bad-leb': withBefore(10, sec(12, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01)),
+    'data-count-after-code': withAfterCode(sec(12, 1), dataPassive),
+    'data-count-twice': build(...raws.slice(0, at(10)), sec(12, 1), sec(12, 1), ...raws.slice(at(10)), dataPassive),
+    // valid: the count matches a passive segment
+    'data-count-matches-passive-data': build(...raws.slice(0, at(10)), sec(12, 1), ...raws.slice(at(10)), dataPassive),
+    // active data on the host's imported memory: written at instantiation, inside the guest's own memory
+    'active-data-in-bounds': withAfterCode(dataActive([0x00])),
+    'active-data-past-host-memory': withAfterCode(dataActive([0x80, 0x80, 0x10])), // offset 4 pages = 262144, one past the end
+    // id 13 in the position the engine requires (after function, table and memory; before global and export; the base has no table, memory or global section): valid for V8
+    'tag-section-valid-position': build(...rawsWithVoid.slice(0, at(7)), tag, ...rawsWithVoid.slice(at(7))),
+  };
 }
 
 // Hostile byte inputs built from a valid base module (in memory, so the set is reproducible).
@@ -162,12 +222,14 @@ export function malformed(base) {
     'duplicate-import-section': cat(base, importBytes),
     'unexpected-import': cat(header, [0x02, 0x07, 0x01, 0x01, 0x78, 0x01, 0x79, 0x00, 0x00]), // import "x"."y"
     'bom-import-module': cat(header, [0x02, 0x13, 0x01, 0x06, ...bomName, 0x06, ...memName, 0x02, 0x01, 0x04, 0x40]),
+    ...dataCountAndTagCases(base, cat),
   };
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
   const args = process.argv.slice(2);
+  console.log(`# node ${process.version}, V8 ${process.versions.v8}`);
   if (args[0] === '--report') {
     for (const f of args.slice(1)) console.log(`${path.basename(f)}\t${JSON.stringify(report(fs.readFileSync(f)))}`);
   } else {
@@ -178,8 +240,7 @@ if (isMain) {
     }
     for (const [name, buf] of Object.entries(malformed(fs.readFileSync(args[0])))) {
       const r = runGuest(buf);
-      const alone = compile(buf);
-      console.log(`malformed:${name}\t${r.outcome}\t${r.text}\tengine-alone: ${alone.ok ? 'compiles' : alone.err}`);
+      console.log(`malformed:${name}\t${r.outcome}\t${r.text}\tengine-alone: ${engineAlone(buf)}`);
     }
   }
 }

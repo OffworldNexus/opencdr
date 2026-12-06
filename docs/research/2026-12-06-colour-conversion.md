@@ -1,4 +1,7 @@
 # Colour conversion for the decoder VM (issue #121)
+
+> HDR deferred past 0.1.x (#258).
+
 - Node: #121; owner scope #137; tone-mapping default and wide-gamut conversion validated as TESTING_PLAN 2b COL-1, COL-5 and COL-6 on #139 (decision in its comments); ADR amendment #189; policy keys follow-up under #137 (#26 is closed)
 - Author: researcher - Date: 2026-12-06 (fix pass 1)
 - Supersedes: [heif-avif](heif-avif.md) key `hdr` and its PQ/HLG reject; ADR-0002 decision 3's default `tone_mapping = none` (section 8, F1).

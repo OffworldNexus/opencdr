@@ -15,11 +15,11 @@
 ## Threat model (the artifact is pinned)
 The guest module is a hash-pinned build artifact. These rules guard against a substituted or mis-built module and against the hostile test guest. They do not defend against a runtime change of the module's declarations: a pinned module cannot change after its hash is checked. A module that carries an unexpected memory declaration is a build error, and the host refuses it rather than trusting the build.
 
-## Owner decisions (issue #217, not decided here)
+## Owner decisions (issue #217; recorded on #217 and #197, the meaning of "module-defined" open on #249)
 One owner block, filed as a kind:human issue (#217). Options first, then the recommendation.
 - **Q1: shared, i64 and module-defined memory.** (A) Refuse all three on every host. Recommended: the only option the measurements support on wasmtime (neither epoch nor fuel, the two mechanisms tried, interrupts a blocked wait; the race is not bounded). Refusal is measured on Rust (`is_shared`, `is_64`, `resources_required()`) and on V8 (section scan); wasmtime-py's defined memory is unmeasured. (B) Admit shared memory later, only behind a bounded call (a V8 Worker or `vm` timeout; no wasmtime equivalent was measured) and a separate design for the race. Under A, i64 memory is refused; under B the per-call check is `checked_add` on u64 (F10 step 1 stays wasm32-only).
-- **Q2: rejection shape.** (A) Code `memory-type-refused` (proposed), key `none`, the limit as in the shape below. Recommended: it names what is refused and has no setting that would change it. (B) `memory-not-allowed`, after the `<kind>-not-allowed` pattern (`kind-not-allowed`, `alpha-not-allowed`). Those carry a setting key, this one has none, and the name is close to `memory-exceeded` (a per-VM cap, key `max_memory`), which means something different. Whether a refused memory type ends the document as `Rejected` (F10 step 6) is part of Q2; recommended yes, since a refused module never runs.
-`docs/reference/rejections.md` is not edited until the owner confirms the name.
+- **Q2: rejection shape.** Decided on #217 (recorded by the conductor on #217 and #197; the owner may override): option A. The code is `memory-type-refused`, key `none`, the limit as in the shape below, not caused by the input bytes, and a refused memory type ends the document as a typed `Rejected` (CLI exit 3), not `internal-error`; the per-call `-1` stays for pointer refusals. The options as filed: (A) `memory-type-refused`, recommended because it names what is refused and has no setting that would change it. (B) `memory-not-allowed`, after the `<kind>-not-allowed` pattern (`kind-not-allowed`, `alpha-not-allowed`). Those carry a setting key, this one has none, and the name is close to `memory-exceeded` (a per-VM cap, key `max_memory`), which means something different. Whether a refused memory type ends the document as `Rejected` (F10 step 6) was part of Q2; the recommendation was yes, since a refused module never runs.
+The name was recorded on #217 and #197 (the owner may override).
 
 ## Host-author table (refusal stage and mechanism)
 `-1` is a per-call refusal only. An instantiation refusal is not `-1`: the host returns a typed `Rejected` before any guest code runs.
@@ -192,9 +192,9 @@ Reading: a host that builds memory from the import pays the declared size before
 - **Defaults**: wasmtime's defaults (`threads` on, `shared_memory` off, `memory64` off) refuse some of this, but only by the host's Config; the ABI host sets them explicitly so a later default change cannot widen the surface. V8 has no such switch, so its refusal is the scanner plus the host-built memory.
 - **Policy**: none of these cases has a Policy key. The refusals are fixed; the only Policy-visible effect is the rejection code and detail, as for any other refused input.
 
-## Rejection shape (proposal, pending #217)
+## Rejection shape (code and outcome decided on #217)
 A refused memory type is a `Rejected` in the shape of `docs/reference/rejections.md` (its Shape: `code`, `key`, `limit`, `change`). That page is not edited here.
-- `code`: `memory-type-refused` (Q2).
+- `code`: `memory-type-refused` (Q2, decided on #217); the document ends as `Rejected`.
 - `key`: `none`. No setting changes the outcome; the rule is fixed.
 - `limit`: for an import, `env.memory` i32, not shared, 4..64 pages (the host's memory); for a module-defined memory, `0 module-defined memories`.
 - `change`: rebuild the guest to import the host's memory and define none.
@@ -254,13 +254,31 @@ Malformed or unusual modules (base `m32.wasm`, the second part of the same `scan
 | `truncated-20` | refused | `section 1 runs past the end of the file` | `section (code 1, "Type") extends past end of the module` |
 | `truncated-half` | refused | `section 7 runs past the end of the file` | `section (code 7, "Export") extends past end of the module` |
 | `bad-leb-import-size` | refused | `bad LEB128: more than 5 bytes` | `length overflow while decoding section length` |
-| `custom-section` (valid custom section, id 0) | pass | none; `instantiated` | compiles |
+| `custom-section` (valid custom section, id 0) | pass | none; `instantiated` | compiles; instantiates |
 | `unknown-section-13` | refused | `unknown section id 13` | refused for section order (`Tag section must appear before Global`) |
 | `duplicate-import-section` | refused | `section id 2 appears twice` | unexpected section (`<Import>`) |
 | `unexpected-import` (import `x`.`y`, a function) | refused | `import #0 is outside the expected set` | `no signature at index 0` |
-| `bom-import-module` (module name U+FEFF then `env`) | refused | `import #0 is outside the expected set` | compiles |
+| `bom-import-module` (module name U+FEFF then `env`) | refused | `import #0 is outside the expected set` | compiles; instantiation fails (`Import #0 "<BOM>env": module is not an object or function`; V8's own text echoes the guest's name, so an engine message must never reach a `Rejected`) |
+| **#220:** `data-count-1-no-data` (id 12 = 1, no data section) | passes (id 12 is not read) | none | `data segments count 0 mismatch (1 expected)`, refused at compile |
+| `data-count-0-with-data` (id 12 = 0, one passive segment) | passes | none | `data segments count 1 mismatch (0 expected)`, refused at compile |
+| `data-count-huge-no-data` (id 12 = 2³²−1) | passes | none | `data segments count of 4294967295 exceeds internal limit of 100000`, refused at compile, before any allocation by the module |
+| `data-count-bad-leb` (id 12, six-byte LEB128) | passes | none | `length overflow while decoding data segments count`, refused at compile |
+| `data-count-after-code` (id 12 after the code section) | passes (order is the engine's job) | none | `The DataCount section must appear before the Code section`, refused at compile |
+| `data-count-twice` (two id 12) | refused | `section id 12 appears twice` | `Multiple DataCount sections not allowed` |
+| `data-count-matches-passive-data` (id 12 = 1, one passive segment; valid) | pass | none; `instantiated` | compiles; instantiates |
+| `active-data-in-bounds` (active segment "ABCD" at offset 0 of the host's memory; valid) | pass | none; `instantiated` | compiles; instantiates |
+| `active-data-past-host-memory` (active segment at offset 262144, the first byte past 4 pages) | passes (no data-section check) | none; `ENGINE-REFUSED(link)` | compiles; instantiation fails: `data segment 0 is out of bounds (offset 262144, length 4, memory size 262144)` |
+| `tag-section-valid-position` (id 13 after function, before export; one `() -> ()` tag; every other section valid) | **refused** | `unknown section id 13` | compiles; instantiates (**the scanner's rule is the only refusal**) |
 
-Reading: all eight hostile inputs are refused before compile, and the custom-section module runs. Refusal texts never carry a guest-chosen string. An import outside the expected set is named by its position (`import #0`), not by its name. The first version echoed the name; the review pass fixed that, and the table above is the re-run. The scanner is not a validator, and it does not check section order (the engine does). It does refuse duplicate section ids (the duplicate-import case). The name decoder keeps a leading U+FEFF (`ignoreBOM: true`), so the BOM case is refused as outside the expected set; the decoder's default would have stripped the BOM and matched `env`. Every section id 13 is refused by rule (the known ids stop at 12), at any position: only the invalid position was measured, and the engine's answer at a valid position does not matter to the gate. A data-count oddity (id 12) is passed to the engine uninspected and was not built.
+Reading: seven of the eight inputs are refused before compile; the custom-section module runs. Refusal texts never carry a guest-chosen string. An import outside the expected set is named by its position (`import #0`), not by its name. The first version echoed the name; the review pass fixed that, and the table above is the re-run. The scanner is not a validator, and it does not check section order (the engine does). It does refuse duplicate section ids (the duplicate-import case). The name decoder keeps a leading U+FEFF (`ignoreBOM: true`), so the BOM case is refused as outside the expected set; the decoder's default would have stripped the BOM and matched `env`. Every section id 13 is refused by rule (the known ids stop at 12), at any position.
+
+Data-count, data-segment and tag-section cases (#220): the same `scan_run.mjs` run, ten more cases (the 18 rows above are the full `malformed()` set; committed output: `scan_results.txt`):
+- **Data count (id 12).** The scanner does not read it. It refuses a second id 12 and passes every other id 12 to the engine, which refused all five oddities at compile on V8 14.6.202.34 (a count that disagrees with the data section in either direction, a count of 2³²−1, a six-byte LEB128, a count after the code section) and ran the one valid module. The count of 2³²−1 is refused with `exceeds internal limit of 100000` before the module has any allocation. So for id 12 the engine is the validator and the scanner only keeps duplicates out; that matches the stated scope (the scanner is not a validator).
+- **A data segment is not a scanner concern, but it is now measured.** An active segment inside the host's 4-page memory instantiates; one starting at the first byte past it fails at instantiation (`out of bounds (offset 262144, length 4, memory size 262144)`); neither can touch memory the host did not give the guest. A passive segment with a matching count runs.
+- **A correctly placed tag section (id 13) runs on V8 without the scanner**: compile and instantiate both succeed. The first-pass row (`unknown-section-13`, appended after the code section) was refused by the engine for its position, which hid this. So the scanner's rule is the **only** thing refusing id 13 on V8; if a future guest needs exceptions the rule must change on purpose. The same is true of any id above 12 a later engine adds.
+- **Engine texts can echo guest strings.** V8's link error for the BOM-named import prints the module name (`Import #0 "<BOM>env"`). The scanner's own texts do not. A host that forwards an engine message into `Rejected` breaks the rule in §Rejection shape (never a guest-chosen string); the host must map engine errors to a fixed code.
+- **Open, from the review:** (a) the start section (id 8) is passed uninspected; V8 runs a start function during `new WebAssembly.Instance`, so instantiation itself must run under the same deadline as a call (a Worker that is terminated, or a `vm` timeout); no start-function case was built. (b) A failed instantiation can leave earlier active data segments already written to the host-supplied memory (bulk-memory semantics; only single-segment cases were run), so the host must discard that memory after any link failure and never reuse it.
+- **Not measured:** other engine versions (the 100000 limit is V8's, an implementation limit), data-section contents beyond the cases above (the scanner does not parse id 11), and wasmtime's answers to the same ten modules (the scanner is V8-side; wasmtime refuses by `Config` and `resources_required()`).
 
 ### 2. Can a blocked `memory.atomic.wait32` be interrupted?
 Guests: `waitspin.wat` (defined shared memory 1..1; exports `wait_forever` (timeout -1), `wait_1ms`, and `spin`, an infinite loop that serves as the control) and `shared.wat` (imports a shared 1..16 memory; `wait_forever`, `wait_1ms`). One call per row.
@@ -319,7 +337,7 @@ One block, with options and a recommendation, under "Owner decisions (issue #217
 # <probes-dir> = docs/research/2026-12-06-guest-abi-hostile-args-probes ; <scratch> = the session scratch directory
 cd <scratch>/t197 && mkdir -p guests && cp <probes-dir>/*.wat guests/ && cp <probes-dir>/*.mjs <probes-dir>/*.py .
 uv run --no-project wat2wasm.py guests/*.wat        # wat2wasm.py: PEP 723, wasmtime==51.0.0, writes each .wasm next to its .wat
-node scan_run.mjs guests/m32.wasm guests/m64.wasm guests/shared.wasm guests/defined.wasm guests/defplain.wasm guests/m32big.wasm guests/m32small.wasm
+node scan_run.mjs guests/m32.wasm guests/m64.wasm guests/shared.wasm guests/defined.wasm guests/defplain.wasm guests/m32big.wasm guests/m32small.wasm   # 7 guests + 18 malformed cases; output committed as scan_results.txt (#220)
 timeout 20 node wait_v8.mjs worker guests/waitspin.wasm wait_forever 500    # also: main <wasm> <fn> <vm-timeout-ms>
 timeout 20 <scratch>/t197/target/release/wait guests/waitspin.wasm epoch spin defined      # modes none|epoch|fuel; src defined|import
 timeout 20 uv run --no-project wait_py.py guests/waitspin.wasm epoch wait_forever
@@ -331,7 +349,7 @@ uv run --no-project py_shared_import.py guests/shared.wasm
 - **wasmtime-py SharedMemory import (allowed case)**: the Python allowed-shared rows (run, wait) cannot run, because the link fails (Follow-up 3). The bytecodealliance/wasmtime-py#318 workaround (a monkeypatch) was not tested.
 - **Defined memory detection in wasmtime-py**: the binding has no defined-memory accessor (grep of the wheel, #197). No Python check or scan exists, and none is measured.
 - **Interruption of a blocked `wait32` under load**: measured once per mechanism on a loaded machine (Follow-up 2); the two wasmtime mechanisms tried were epoch and fuel only. Not tested: a starved epoch ticker, `call_async` or dropped-future cancellation on wasmtime, a concurrent writer during an interrupted wait, Node versions other than v26.14.0, and whether `Worker.terminate()` stops a fill loop (the earlier F3 hang, not re-run).
-- **Scanner coverage**: the malformed set has eight cases (Follow-up 1). Not built: a data-count oddity (id 12 goes to the engine uninspected). Section id 13 is refused by rule at any position; only the invalid position was measured.
+- **Scanner coverage**: the malformed set has eighteen cases (Follow-up 1; ten added in #220: data-count oddities, active data segments and a tag section at a valid position). The data-count cases are passed to the engine uninspected by design; the engine refused them on V8 14.6 only. Not built: other engines' answers to those modules.
 - **Shared-memory race**: a host thread writing or growing a shared memory while the host copies it. Not tested; option A gives the guest no way to start threads.
 - **Cached raw pointer** (`unsafe` `data_ptr` kept across grow): not tested.
 - **Silent V8 cached-naive path**: the detached view threw `TypeError` in every run; the case that returns a count with no bytes was not observed.
