@@ -86,7 +86,7 @@ $ echo $?
 
 ## Shape
 
-A `Rejected` carries `code`; `key`, the setting that changes it (`none` as a key means no setting changes the outcome); `limit`, its value (or none); `allowed`, for `output-not-available`, the values that would succeed (`output_format` targets, or `tone_mapping` mappings for `key: tone_mapping`); `input_format`, set after identification (for example `heic`); and `reasons`, only for `no-alternative-accepted`: one `position`, `name`, `code`, `key`, `limit`, `allowed` and `change` per alternative. It never repeats input bytes.
+A `Rejected` carries `code`; `key`, the setting that changes it (`none` as a key means no setting changes the outcome); `limit`, its value (or none); `allowed`, for `output-not-available`, the values that would succeed (`output_format` targets; `tone_mapping` accepts only `none` in 0.1.x, so its reserved values are usage errors, not rejections); `input_format`, set after identification (for example `heic`); and `reasons`, only for `no-alternative-accepted`: one `position`, `name`, `code`, `key`, `limit`, `allowed` and `change` per alternative. It never repeats input bytes.
 
 ## Codes
 
@@ -100,7 +100,7 @@ Until the in-house TIFF writer passes its trust gate, `kind = "pages"` is `outpu
 | `unsupported-format` | none (`input_format` names it) | recognised, but OpenCDR has no decoder: HEIC, HEIF, AVIF | none in OpenCDR: the sender must send JPEG or PNG |
 | `unsupported-format` | none (`input_format: raw`) | camera RAW found by the TIFF decoder's RAW markers (DNG, NEF, ARW…, `input_format: raw`); vendor-magic RAW (CR2, CRW, CR3, ORF, RW2, RAF, MRW, X3F) is named by its own format | a JPEG or PNG export of the photo; RAW is not accepted in any format |
 | `unsupported-input` | none | a supported format using a feature outside the safe subset (for example JPEG inside TIFF) | the supported list for that format |
-| `unsupported-color` | none | the input declares a colour description OpenCDR does not convert: an ICC profile off the allow-list, a `cICP` tuple outside the accept table, other `gAMA` or `cHRM`, a BMP calibrated or linked profile; fixed text, never profile bytes or names | re-export as sRGB or Display P3 |
+| `unsupported-color` | none | the input declares a colour description OpenCDR does not convert: an ICC profile off the allow-list, a `cICP` tuple outside the accept table, other `gAMA` or `cHRM`, a BMP calibrated or linked profile; in 0.1.x also PQ (`cICP` 9/16) or HLG (9/18) input, which is refused whatever the target; a gain-map (Ultra HDR) JPEG is read as its SDR base image, not refused; fixed text, never profile bytes or names | re-export as sRGB or Display P3; PQ or HLG input is refused in 0.1.x |
 | `malformed-input` | none | a recognised format with broken structure | none: the file is broken |
 | `memory-type-refused` | none | a guest module declares a memory the host refuses (shared, 64-bit or module-defined), refused at instantiation on every host before the guest runs; not caused by the input bytes; a typed `Rejected` (exit 3) | none; report the OpenCDR version |
 | `pages-not-allowed` | `kind` | several pages, and the kind is not `pages` | `kind = "pages"` with a multi-page output (TIFF, once its writer passes its gate) |
