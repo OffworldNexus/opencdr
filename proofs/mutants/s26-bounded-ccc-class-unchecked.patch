@@ -1,0 +1,15 @@
+Mutant: Bounded does not check the canonical combining class below 256 (S1, ADR-0004 decision 3)
+Killed-by: OpenCDR/IR/Cases.lean
+Why: `ccc = [(0x41, 0x41, 2^64 + 9)]` (every other list empty) is well formed; the bound example of Cases.lean refuses it.
+
+--- a/OpenCDR/IR/Tables.lean
++++ b/OpenCDR/IR/Tables.lean
+@@ -90,7 +90,7 @@
+   let cp := fun r : Nat × Nat => r.1 < 0x110000 && r.2 < 0x110000
+   T.allowed.all cp && T.emojiVsBases.all cp && T.maybe.all cp && T.decomposable.all cp
+     && T.joining.all (fun r => r.1 < 0x110000 && r.2.1 < 0x110000)
+-    && T.ccc.all (fun r => r.1 < 0x110000 && r.2.1 < 0x110000 && r.2.2 < 256)
++    && T.ccc.all (fun r => r.1 < 0x110000 && r.2.1 < 0x110000)
+     && T.composing.all (fun r => r.1 < 0x110000 && r.2.1 < 0x110000 && r.2.2 < 0x110000)
+ 
+ def Tables.WellFormed (T : Tables) : Bool :=

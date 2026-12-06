@@ -14,6 +14,7 @@ import OpenCDR.IR.Proofs.Sim.Params
 import OpenCDR.IR.Proofs.Sim.StepFrames
 import OpenCDR.IR.Proofs.Sim.ParamsBytes
 import OpenCDR.IR.Proofs.Sim.StepHeaderMachine
+import OpenCDR.IR.Proofs.Sim.TextUtf8
 import OpenCDRWasm
 
 /-!
@@ -392,13 +393,13 @@ the standard axioms. -/
 #assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Proofs.Sim.Words, OpenCDR.IR.Proofs.Sim.Gcd,
   OpenCDR.IR.Proofs.Sim.Params, OpenCDR.IR.Proofs.Sim.ParamsBytes, OpenCDR.IR.Proofs.Sim.Bridge,
   OpenCDR.IR.Proofs.Sim.Context, OpenCDR.IR.Proofs.Sim.HeaderSpec, OpenCDR.IR.Proofs.Sim.StepFrames,
-  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine]
+  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine, OpenCDR.IR.Proofs.Sim.TextUtf8]
 -- The shipped module root (`proofs/runtime/OpenCDRWasm.lean`, the closure the wasm module is built from) imports no
 -- proof-only module either: the same list, checked at the root the build compiles.
 #assert_imports_exclude OpenCDRWasm [OpenCDR.IR.Proofs.Sim.Words, OpenCDR.IR.Proofs.Sim.Gcd,
   OpenCDR.IR.Proofs.Sim.Params, OpenCDR.IR.Proofs.Sim.ParamsBytes, OpenCDR.IR.Proofs.Sim.Bridge,
   OpenCDR.IR.Proofs.Sim.Context, OpenCDR.IR.Proofs.Sim.HeaderSpec, OpenCDR.IR.Proofs.Sim.StepFrames,
-  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine]
+  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine, OpenCDR.IR.Proofs.Sim.TextUtf8]
 /-- error: OpenCDR.IR.Proofs.Sim.StepFrames imports OpenCDR.IR.Proofs.Sim.Words -/
 #guard_msgs in
 #assert_imports_exclude OpenCDR.IR.Proofs.Sim.StepFrames [OpenCDR.IR.Proofs.Sim.Words]
@@ -456,5 +457,9 @@ the standard axioms. -/
 #assert_standard_axioms OpenCDR.IR.Proofs.Sim.specBpp_le
 #assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_field
 #assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerStep_guard
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decodeUtf8_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.inByte_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.val3
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.val4
 
 end OpenCDR.IR.AuditCases

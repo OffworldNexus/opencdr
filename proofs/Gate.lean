@@ -24,7 +24,10 @@ namespace OpenCDR.Gate
 
 open OpenCDR.IR OpenCDR.IR.Text
 
-/-- T1 and T2 for the shipped verifier, for every well-formed table. -/
+/-- T1 and T2 for the shipped verifier, for every well-formed table. Well-formed includes `Tables.bounded` (ADR-0004
+decision 3, `S1`): every range end and `composing` code point below `0x110000` and every canonical combining class
+below `256`. So the theorem covers fewer tables than the shape check alone would: a table with `allowed = [(0x41,
+2⁶⁴)]` is not covered. `Tables.v1` is covered (`v1_wellFormed`). -/
 theorem t1_t2 : ∀ T : Tables, T.WellFormed = true → Certified (Profile.v1 T) (Verifier.build T) :=
   OpenCDR.Verifier.certified
 

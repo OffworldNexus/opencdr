@@ -76,14 +76,26 @@ here; fidelity rests on `make tables-check`. -/
 def Tables.maybeWellFormed (T : Tables) : Bool :=
   sortedRanges T.maybe && sortedRanges T.decomposable
     && sortedRanges (T.composing.map fun r => (pairKey r.1 r.2.1, pairKey r.1 r.2.2))
-    && T.composing.all (fun r => r.1 < 0x110000 && r.2.2 < 0x110000 && inRanges T.maybe r.1)
+    && T.composing.all (fun r => inRanges T.maybe r.1)
     && disjointRanges T.maybe T.allowed
     && (T.maybe.isEmpty || (!T.composing.isEmpty && inRanges T.decomposable 0xAC00
           && inRanges T.decomposable 0xD7A3))
 
+/-- Every code point and class the tables hold is within the verifier's word limits: each range end and each
+`composing` code point is below `0x110000`, and each canonical combining class below `256`. The verifier's trees store
+them as 64-bit words, so a larger value wraps: `allowed = [(0x41, 2⁶⁴)]` would make T2 false, and a class of
+`2⁶⁴ + 9`, read as `9`, would make T1 false (`S1`, ADR-0004 decision 3). Rules out such a table: T1 and T2 are stated
+for the tables that pass this check, and `Tables.v1` passes it (kernel-checked). -/
+def Tables.bounded (T : Tables) : Bool :=
+  let cp := fun r : Nat × Nat => r.1 < 0x110000 && r.2 < 0x110000
+  T.allowed.all cp && T.emojiVsBases.all cp && T.maybe.all cp && T.decomposable.all cp
+    && T.joining.all (fun r => r.1 < 0x110000 && r.2.1 < 0x110000)
+    && T.ccc.all (fun r => r.1 < 0x110000 && r.2.1 < 0x110000 && r.2.2 < 256)
+    && T.composing.all (fun r => r.1 < 0x110000 && r.2.1 < 0x110000 && r.2.2 < 0x110000)
+
 def Tables.WellFormed (T : Tables) : Bool :=
   sortedRanges T.allowed && sortedRanges (T.ccc.map fun r => (r.1, r.2.1))
     && sortedRanges (T.joining.map fun r => (r.1, r.2.1)) && sortedRanges T.emojiVsBases
-    && T.maybeWellFormed
+    && T.maybeWellFormed && T.bounded
 
 end OpenCDR.IR.Text

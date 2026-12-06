@@ -23,3 +23,4 @@ import OpenCDR.IR.Proofs.Sim.Context
 import OpenCDR.IR.Proofs.Sim.HeaderSpec
 import OpenCDR.IR.Proofs.Sim.StepHeader
 import OpenCDR.IR.Proofs.Sim.StepHeaderMachine
+import OpenCDR.IR.Proofs.Sim.TextUtf8

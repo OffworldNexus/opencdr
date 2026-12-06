@@ -130,6 +130,27 @@ example : ({ nfcFixture with composing := nfcFixture.composing ++ [(0x16122, 0x1
 example : ({ nfcFixture with allowed := nfcFixture.allowed ++ [(0x16121, 0x16121)] }
     : Tables).WellFormed = false := by decide
 
+/-- Every list empty: a table whose only content is the one row a bound case sets. Each bound refusal below has a
+twin that is well formed, so the refusal is the word bound and nothing else (S1, ADR-0004 decision 3). -/
+def boundTable : Tables where
+  allowed := []
+  ccc := []
+  joining := []
+  emojiVsBases := []
+  maybe := []
+  decomposable := []
+  composing := []
+
+example : ({ boundTable with allowed := [(0x41, 0x41)] } : Tables).WellFormed = true := by decide
+-- A range end at or above `2⁶⁴` (`S1`): refused, and the table is otherwise well formed.
+example : ({ boundTable with allowed := [(0x41, 2 ^ 64)] } : Tables).WellFormed = false := by decide
+example : ({ boundTable with ccc := [(0x41, 0x41, 9)] } : Tables).WellFormed = true := by decide
+-- A canonical combining class of `2⁶⁴ + 9`, which the verifier's word would read as `9` (`S1`): refused.
+example : ({ boundTable with ccc := [(0x41, 0x41, 2 ^ 64 + 9)] } : Tables).WellFormed = false := by decide
+-- The last `composing` row with `aHi = 2⁶⁴` (`S1`): refused. Every other check of `nfcFixture` still passes.
+example : ({ nfcFixture with composing := nfcFixture.composing.dropLast ++ [(0x16121, 0x1611E, 2 ^ 64)] }
+    : Tables).WellFormed = false := by decide
+
 def nfc (cps : List Nat) : Bool := textOk nfcFixture (utf8EncodeAll cps)
 
 -- Accepted: a vowel sign after a consonant in Bengali, Tamil, Malayalam, Oriya, Kannada and Telugu

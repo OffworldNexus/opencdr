@@ -368,7 +368,7 @@ theorem wellFormed_parts (T : OpenCDR.IR.Text.Tables) (hw : T.WellFormed = true)
       sortedRanges (T.joining.map fun r => (r.1, r.2.1)) = true ∧
         sortedRanges T.emojiVsBases = true := by
   simp only [OpenCDR.IR.Text.Tables.WellFormed, Bool.and_eq_true] at hw
-  exact ⟨hw.1.1.1.1, hw.1.1.1.2, hw.1.1.2, hw.1.2⟩
+  exact ⟨hw.1.1.1.1.1, hw.1.1.1.1.2, hw.1.1.1.2, hw.1.1.2⟩
 
 /-- The verifier's lookups over `Lookups.ofTables T` answer as the list functions over `T`. -/
 theorem lookups_allowed (T : OpenCDR.IR.Text.Tables) (hw : T.WellFormed = true)
