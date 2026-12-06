@@ -21,10 +21,10 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
 
     ```python
     from pathlib import Path
-    from opencdr import Policy, disarm
+    from opencdr import Engine, Policy
     photo = Policy(name="photo", kind="image", max_dimensions=(2000, 2000), output_format="png")
     scan = Policy(name="scan", kind="pages", output_format="tiff", max_output_bytes="4MiB")
-    result = disarm(Path("upload.bin").read_bytes(), [photo, scan])
+    result = Engine().disarm(Path("upload.bin").read_bytes(), [photo, scan])
     print(result.matched.name if result.status == "disarmed" else [(r.position, r.name, r.code) for r in result.reasons])
     ```
 
@@ -35,10 +35,10 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
     ```
 
     ```js
-    import { disarm } from "opencdr";
+    import { Engine } from "opencdr";
     import { readFile } from "node:fs/promises";
     const alternatives = [{ name: "photo", kind: "image", maxDimensions: [2000, 2000], outputFormat: "png" }, { name: "scan", kind: "pages", outputFormat: "tiff", maxOutputBytes: "4MiB" }];
-    const result = await disarm(await readFile("upload.bin"), alternatives);
+    const result = await new Engine().disarm(await readFile("upload.bin"), alternatives);
     if (result.status === "disarmed") console.log(result.matched.name);
     ```
 
@@ -62,7 +62,7 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
 
 ## One key, one name everywhere
 
-Each key has the same name on the CLI, in `policy.toml`, as a Python keyword (`snake_case`), as a Node option (`camelCase`) and as a Rust builder method ending in `.build()` (`Result<Policy, UsageError>`). Flags override the file. A usage error (an unknown key or value, a missing `kind`, duplicate names, more than 8 alternatives, `quality` set explicitly with `png`, `tiff` or `lossless` (or the TIFF that `kind = "pages"` implies), `lossless` with any output but `webp`, `max_output_bytes` above 4 GiB with a TIFF output, `keep` or `external` metadata without `metadata_groups`, `metadata_groups` with `metadata = "none"`, an empty or repeated group, `--or` with `--policy`) stops before any input is read, exits `2`, names the valid choices and is not a rejection. `Rejected` and `UsageError` implement `std::error::Error`, so `?` works in the Rust examples. Every cap is finite; frames and pages have no cap of their own.
+Each key has the same name on the CLI, in `policy.toml`, as a Python keyword (`snake_case`, the only spelling Python reads), as a Node option (`camelCase`, the only spelling Node reads) and as a Rust builder method ending in `.build()` (`Result<Policy, UsageError>`). Flags override the file. A usage error (an unknown key or value, a missing `kind`, duplicate names, more than 8 alternatives, `quality` set explicitly with `png`, `tiff` or `lossless` (or the TIFF that `kind = "pages"` implies), `lossless` with any output but `webp`, `max_output_bytes` above 4 GiB with a TIFF output, `keep` or `external` metadata without `metadata_groups`, `metadata_groups` with `metadata = "none"`, an empty or repeated group, `--or` with `--policy`) stops before any input is read, exits `2`, names the valid choices and is not a rejection. `Rejected` and `UsageError` implement `std::error::Error`, so `?` works in the Rust examples. Every cap is finite; frames and pages have no cap of their own.
 
 | Key | CLI | Default | Values | Rejection code (key) |
 |---|---|---|---|---|

@@ -1,0 +1,23 @@
+# The native half of the Python package `opencdr` (PyPI): one `opencdr::Engine` behind a pyo3 class that releases the GIL
+# while a document is disarmed. Built by maturin as `opencdr._native` (pyproject.toml). It holds no policy logic.
+[package]
+name = "opencdr-python"
+description = "The native half of the Python package opencdr: an Engine behind a pyo3 class, GIL released during disarm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+opencdr = { path = "../../crates/opencdr" }
+# abi3 for Python 3.12 and later: one wheel per platform. pyo3 is MIT OR Apache-2.0.
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py312"] }

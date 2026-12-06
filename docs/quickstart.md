@@ -18,9 +18,12 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
     ```python
     from pathlib import Path
-    from opencdr import Policy, disarm
+    from opencdr import Engine, Policy
+    engine = Engine()
     policy = Policy(kind="image", max_dimensions=(2048, 2048), output_format="png")
-    clean = disarm(Path("upload.bin").read_bytes(), policy)
+    clean = engine.disarm(Path("upload.bin").read_bytes(), policy)
+    if clean.status == "disarmed":
+        Path("clean.png").write_bytes(clean.bytes)
     ```
 
 === "Node"
@@ -30,9 +33,11 @@ Disarm an image under a size and kind constraint with three commands, from the s
     ```
 
     ```js
-    import { disarm } from "opencdr";
-    import { readFile } from "node:fs/promises";
-    const clean = await disarm(await readFile("upload.bin"), { kind: "image", maxDimensions: [2048, 2048], outputFormat: "png" });
+    import { Engine } from "opencdr";
+    import { readFile, writeFile } from "node:fs/promises";
+    const engine = new Engine();
+    const clean = await engine.disarm(await readFile("upload.bin"), { kind: "image", maxDimensions: [2048, 2048], outputFormat: "png" });
+    if (clean.status === "disarmed") await writeFile("clean.png", clean.bytes);
     ```
 
 === "Rust"
@@ -82,6 +87,10 @@ error[dimensions-exceeded]: a page is larger than max_dimensions
   change: --oversize fit, or a larger --max-dimensions
 ```
 
+## Engines and cost
+
+Keep one `Engine` per process and share it. Its first disarm compiles the embedded modules; the Python and Node hosts do that on a worker thread, never on the JavaScript thread. On the development machine a release build compiles them in about half a second (measured on the Python extension, three engines in one process: 0.82, 0.54 and 0.52 s); a debug build takes several seconds. `disarm()` builds an engine for each call, so it pays that cost every time. A loop over many documents needs one `Engine`, as the Python and Node examples above do not show for brevity.
+
 ## Handling the outcome in code
 
 Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched` with its `position` and `name`, `fitted` and `background_applied` (reported by the decoder, not verified), and `metadata` only with `metadata = "external"`) or `Rejected` (`code`, `key`, `limit`, `allowed`, `input_format`, and `reasons` for `no-alternative-accepted`). Python and Node return a tagged object whose `status` is `"disarmed"` or `"rejected"`; Rust returns `Result<Disarmed, Box<Rejected>>`, and its methods (`code()`, `key()`, `limit()`) are reached through the box. Only a usage error raises (Python, Node) or fails `build()` (Rust), and it stops before any input is read. `disarm` takes one policy or a list of policies (Rust: `&Policy`, or a slice or array of policies such as `&[photo, scan]`); the [policy page](policy.md) has the alternatives rules, and [Rejections](reference/rejections.md) lists every code.
@@ -90,9 +99,10 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 
     ```python
     from pathlib import Path
-    from opencdr import Policy, disarm
+    from opencdr import Engine, Policy
+    engine = Engine()
     policy = Policy(kind="image", max_dimensions=(2048, 2048), output_format="png")
-    result = disarm(Path("upload.bin").read_bytes(), policy)
+    result = engine.disarm(Path("upload.bin").read_bytes(), policy)
     if result.status == "rejected": print(result.code, result.key, result.limit)
     else: print("matched", result.matched.position, result.matched.name)
     ```
@@ -100,10 +110,11 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 === "Node"
 
     ```js
-    import { disarm } from "opencdr";
+    import { Engine } from "opencdr";
     import { readFile } from "node:fs/promises";
+    const engine = new Engine();
     const policy = { kind: "image", maxDimensions: [2048, 2048], outputFormat: "png" };
-    const result = await disarm(await readFile("upload.bin"), policy);
+    const result = await engine.disarm(await readFile("upload.bin"), policy);
     if (result.status === "rejected") console.log(result.code, result.key, result.limit);
     else console.log("matched", result.matched.position, result.matched.name);
     ```

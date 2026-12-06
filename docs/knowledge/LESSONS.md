@@ -66,3 +66,12 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 - **`Policy::builder().metadata_groups(empty)` is a usage error** ("names no group"). A rebuilt policy (the interim budgets are filled that way) must pass the groups only when there are some; the rebuild's error was mapped to `internal-error`, so every default-budget run exited 4 until the test that compares the rebuilt and explicit policies caught it.
 - **`toml` 1.x gates `Table` and `Value` behind `serde`.** `default-features = false, features = ["parse"]` alone fails with "no `Table` in the root"; the `serde` feature is enabled for the value tree only (no derive).
 - **`channels = auto` keeps RGB for a grey input** (alpha only when the source has it). A test that compares a grey source with the output must expand each sample to three equal channels.
+
+## Host bindings and the cross-host gate (#170)
+
+- **One value path, one parser.** A binding maps its native values to `PolicyValue` mechanically and calls `Policy::from_values`, which spells each value as the CLI's text and calls `from_pairs`. A key or value rule written in a binding would drift from the CLI; the e2e gate exists to catch that, and it only works because the parser is shared.
+- **Engine construction is the cost, not disarm.** In the debug addon, `Engine::new` compiles the four modules in about 8 s; a disarm of a small PNG takes about 3 ms. A Node test file that built an engine per call ran for four minutes. Tests share one engine; the convenience `disarm()` is for the quickstart and the comparison that needs it.
+- **`pytest` from the repository root collects `tools/tests`.** The project's `testpaths` only apply when pytest starts inside the project, so the Makefile passes `hosts/python/tests` explicitly.
+- **Unused `#[napi]` functions are dead code in the test build.** A `check_policy` export with no caller failed `clippy -D warnings` under `--all-targets`; the Node host validates at disarm, so the function went.
+- **`unsafe_code` is `deny`, not `forbid`, in the two native crates.** pyo3 and napi macros expand to exported `unsafe` symbols; the crates write none of their own.
+- **The rejection text is shared, so the bindings say CLI flags.** `Rejected::render()` names `--max-dimensions` and `--oversize fit` on every host, which keeps the rejection byte-identical across the CLI and the bindings. The `key` field carries the snake_case setting for each host to map; a binding-spelled change line would need a per-host text table.

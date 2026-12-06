@@ -1,0 +1,32 @@
+# The Python host of OpenCDR (PyPI `opencdr`). The package is a thin layer over one native module, `opencdr._native`,
+# built from hosts/python/Cargo.toml by maturin. Runtime dependencies: none. Run the suite with
+#   uv run --project hosts/python pytest
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "opencdr"
+# The workspace version (0.0.0 until the release gate, #35).
+version = "0.0.0"
+description = "Disarm a file into a fresh one that fits a policy: decoded in a sandbox and rebuilt from a verified intermediate representation"
+requires-python = ">=3.12"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.maturin]
+module-name = "opencdr._native"
+manifest-path = "Cargo.toml"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

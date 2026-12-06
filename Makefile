@@ -37,7 +37,7 @@ endef
 
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
         rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants \
-        py-format py-lint host-test cve-test tools-test \
+        py-format py-lint host-test node-addon fixtures cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
         docs-check docs-serve tables-check
 
@@ -152,9 +152,17 @@ py-lint: ## Ruff check + format check
 	$(UVX) ruff check $(PY_PATHS)
 	$(UVX) ruff format --check $(PY_PATHS)
 
-host-test: ## Python and Node host suites (when the hosts exist)
-	$(if $(PY_HOST),$(UV) run --project hosts/python pytest,@echo "[no python host yet] $@")
-	$(if $(NODE_HOST),cd hosts/node && node --test,@echo "[no node host yet] $@")
+fixtures: ## Write the fixture files the host tests read into dist/fixtures (scripts/e2e/inputs.py; standard library only)
+	$(UV) run --no-project scripts/e2e/inputs.py dist/fixtures
+
+node-addon: $(if $(NODE_HOST),$(MODULES_BUILT)) ## Build the Node addon (debug, as the host tests use it) into hosts/node/opencdr.node
+	$(if $(NODE_HOST),bash scripts/node-addon.sh dev,@echo "[no node host yet] $@")
+
+# The host tests build the debug profile: the Python extension through uv's editable install (maturin, MATURIN_PEP517_ARGS
+# selects the profile) and the Node addon through scripts/node-addon.sh. The release builds are `make e2e-hosts` and `make check`.
+host-test: $(if $(CRATES),$(MODULES_BUILT)) $(if $(NODE_HOST),node-addon) $(if $(PY_HOST),fixtures) ## Python and Node host suites (debug profile)
+	$(if $(PY_HOST),MATURIN_PEP517_ARGS="--profile dev" $(UV) run --project hosts/python --reinstall-package opencdr pytest hosts/python/tests,@echo "[no python host yet] $@")
+	$(if $(NODE_HOST),cd hosts/node && node --test test/*.test.js,@echo "[no node host yet] $@")
 
 wasm: ## Build the guest WASM modules (scripts/wasm.sh)
 	$(call gate,wasm)
@@ -185,7 +193,7 @@ budgets: ## Measure the resource models and regenerate docs/reference/resources.
 budgets-check: ## Fail if the committed resource page differs from the measured models
 	$(call gate,budgets,--check)
 
-e2e-hosts: ## Rust, Python and Node give byte-identical output (scripts/e2e-hosts.sh)
+e2e-hosts: $(if $(CRATES),$(MODULES_BUILT)) ## The CLI, Rust, Python and Node give byte-identical output and identical rejections (scripts/e2e-hosts.sh)
 	$(call gate,e2e-hosts)
 
 fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)

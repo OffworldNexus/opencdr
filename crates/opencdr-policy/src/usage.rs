@@ -53,6 +53,10 @@ pub enum UsageReason {
     GroupsWithoutKeep,
     /// `metadata` set to `keep` or `external` with no `metadata_groups`.
     GroupsRequired,
+    /// A value nested deeper, a list longer or a text longer than the caps of a host (SEC 2).
+    ValueTooLarge,
+    /// `name` given as something other than text.
+    NameNotText,
 }
 
 impl UsageReason {
@@ -79,6 +83,8 @@ impl UsageReason {
             Self::RepeatedGroup => "a group is named more than once",
             Self::GroupsWithoutKeep => "the groups keep fields only with metadata keep or external",
             Self::GroupsRequired => "metadata keep and external need metadata_groups",
+            Self::ValueTooLarge => "a value is nested, long or large beyond its cap",
+            Self::NameNotText => "name must be text",
         }
     }
 }
@@ -204,8 +210,13 @@ impl std::error::Error for UsageError {}
 /// The known key nearest to `text`, when it is within two edits: the hint for a mistyped key.
 #[must_use]
 pub fn nearest_key(text: &str) -> Option<&'static str> {
-    key::ALL
-        .iter()
+    nearest_in(text, key::ALL)
+}
+
+/// The entry of `list` nearest to `text`, when it is within two edits: the hint for a mistyped key of that spelling.
+#[must_use]
+pub fn nearest_in(text: &str, list: &'static [&'static str]) -> Option<&'static str> {
+    list.iter()
         .map(|known| (edit_distance(text, known), *known))
         .min_by_key(|(distance, _)| *distance)
         .filter(|(distance, _)| *distance <= 2)

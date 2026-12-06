@@ -1,0 +1,2 @@
+# The extension built by maturin into the package (`opencdr/_native*.so`) is never committed.
+opencdr/_native*.so

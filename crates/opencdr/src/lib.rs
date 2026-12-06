@@ -51,16 +51,23 @@
 mod engine;
 mod modules;
 mod notes;
+mod outcome;
 
 pub use engine::{Engine, disarm};
 pub use notes::{Note, notes};
 pub use opencdr_host::{AsAlternatives, Disarmed, HostError, PageInfo};
 pub use opencdr_ir::ColorSpace;
+pub use opencdr_policy::values::{check_list, check_text, too_large};
 pub use opencdr_policy::{
     Alternative, Alternatives, Background, BitDepth, Channels, Code, Format, Gamut,
     INTERIM_DEFAULT_MAX_FUEL, INTERIM_DEFAULT_MAX_INPUT_BYTES, INTERIM_DEFAULT_MAX_IR_BYTES,
     INTERIM_DEFAULT_MAX_MEMORY, INTERIM_DEFAULT_MAX_OUTPUT_BYTES, INTERIM_DEFAULT_MAX_TIME, Kind,
     LimitValue, Limits, MAX_ALTERNATIVES, Mapping, Matched, MetaGroup, MetadataMode, Orientation,
-    Oversize, Policy, PolicyBuilder, Reason, Rejected, ReportName, SourceColour, ToneMapping,
-    UsageError, UsageReason, colour_name, key, nearest_key, parse_dimensions, resource,
+    Oversize, Policy, PolicyBuilder, PolicyValue, Reason, Rejected, ReportName, SourceColour,
+    Spelling, ToneMapping, UsageError, UsageReason, colour_name, key, nearest_key,
+    parse_dimensions, resource,
+};
+pub use outcome::{
+    DisarmedRecord, Outcome, PageRecord, ReasonRecord, RejectedRecord, UsageRecord, guarded,
+    refuse_before_copy,
 };

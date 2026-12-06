@@ -1,0 +1,2 @@
+# The built addon (`make node-addon`): a debug build is ~200 MB; it is never committed.
+opencdr.node

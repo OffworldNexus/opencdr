@@ -1,6 +1,7 @@
-//! The policy key spellings, defined once. The CLI flags, `policy.toml`, the Python keywords
-//! (`snake_case`), the Node options (`camelCase`) and the Rust builder methods all name a key by
-//! these strings, and [`Policy::from_pairs`](crate::Policy::from_pairs) is the one parser of them.
+//! The policy key spellings, defined once. The CLI flags and `policy.toml` spell a key in snake_case; each host reads
+//! keys in exactly one spelling: Python in snake_case, Node in camelCase (`maxDimensions`), and the Rust builder names
+//! them by method. [`Policy::from_pairs`](crate::Policy::from_pairs) is the text parser of the CLI and `policy.toml`;
+//! [`Policy::from_values`](crate::Policy::from_values) takes the host's [`Spelling`].
 
 /// The name of an alternative.
 pub const NAME: &str = "name";
@@ -52,7 +53,7 @@ pub const MAX_FUEL: &str = "max_fuel";
 /// The wall-clock backstop of each attempt.
 pub const MAX_TIME: &str = "max_time";
 
-/// Every key, in documentation order.
+/// Every key, in documentation order, in the snake_case spelling of the CLI and `policy.toml`.
 pub const ALL: &[&str] = &[
     NAME,
     KIND,
@@ -77,6 +78,84 @@ pub const ALL: &[&str] = &[
     MAX_FUEL,
     MAX_TIME,
 ];
+
+/// The camelCase spelling of each key of [`ALL`], in the same order (the Node host's spelling).
+pub const CAMEL_ALL: &[&str] = &[
+    "name",
+    "kind",
+    "inputFormats",
+    "maxDimensions",
+    "maxPixels",
+    "oversize",
+    "channels",
+    "bitDepth",
+    "colorSpace",
+    "toneMapping",
+    "background",
+    "metadata",
+    "metadataGroups",
+    "outputFormat",
+    "quality",
+    "lossless",
+    "maxInputBytes",
+    "maxIrBytes",
+    "maxOutputBytes",
+    "maxMemory",
+    "maxFuel",
+    "maxTime",
+];
+
+/// The spelling a host reads its policy keys in. One per host: a key in the other spelling is a usage error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spelling {
+    /// `max_dimensions`: the CLI, `policy.toml` and the Python keywords.
+    Snake,
+    /// `maxDimensions`: the Node options.
+    Camel,
+}
+
+impl Spelling {
+    /// Every key of this spelling, in documentation order.
+    #[must_use]
+    pub const fn keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Snake => ALL,
+            Self::Camel => CAMEL_ALL,
+        }
+    }
+
+    /// The other spelling, which a host refuses with a did-you-mean hint.
+    #[must_use]
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Snake => Self::Camel,
+            Self::Camel => Self::Snake,
+        }
+    }
+}
+
+/// The key a spelling names, as its snake_case key. `None` for a name that is not a key of this spelling.
+#[must_use]
+pub fn canonical(text: &str, spelling: Spelling) -> Option<&'static str> {
+    let index = spelling.keys().iter().position(|known| *known == text)?;
+    ALL.get(index).copied()
+}
+
+/// The snake_case `key` in `spelling`: the key a result names, in the host's own spelling. `None` for a name that is not a key.
+#[must_use]
+pub fn spelled(key: &str, spelling: Spelling) -> Option<&'static str> {
+    let index = ALL.iter().position(|known| *known == key)?;
+    spelling.keys().get(index).copied()
+}
+
+/// The key of the other spelling that a mistyped `text` is (`max_dimensions` for a Node host, `maxDimensions` for a
+/// Python one), when `text` is exactly a key of the other spelling.
+#[must_use]
+pub fn swapped(text: &str, spelling: Spelling) -> Option<&'static str> {
+    let other = spelling.other().keys();
+    let index = other.iter().position(|known| *known == text)?;
+    spelling.keys().get(index).copied()
+}
 
 /// The CLI flag of a key, such as `--max-dimensions`. Empty for a name that is not a key.
 #[must_use]
