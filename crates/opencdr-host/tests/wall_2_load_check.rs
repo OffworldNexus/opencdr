@@ -8,8 +8,8 @@ mod common;
 
 use common::{TestResult, identify_bytes, verifier_bytes, wat};
 use opencdr_host::{
-    ABI_VERSION, Host, HostConfig, HostError, ImportFuel, ModulePin, ModulePins, ModuleSource,
-    Role, ShapeFault, digest,
+    ABI_VERSION, EncoderInfo, Host, HostConfig, HostError, ImportFuel, ModulePin, ModulePins,
+    ModuleSource, Role, ShapeFault,
 };
 use opencdr_policy::Format;
 
@@ -39,11 +39,19 @@ fn decoder_with(extra: &str) -> String {
     )
 }
 
+/// The identity every pin of these tests carries. It is one value, so no test row repeats a name.
+fn test_identity() -> EncoderInfo {
+    EncoderInfo {
+        name: "test-module".to_owned(),
+        version: "0.0.0".to_owned(),
+    }
+}
+
 /// Builds a host from explicit sources, with pins computed from their bytes unless `pins` says otherwise.
 fn build(modules: Vec<ModuleSource>) -> Result<Host, HostError> {
     let pins = modules
         .iter()
-        .map(|source| ModulePin::for_module(source, ABI_VERSION))
+        .map(|source| ModulePin::for_module(source, ABI_VERSION, test_identity()))
         .collect();
     Host::new(HostConfig {
         modules,
@@ -196,12 +204,11 @@ fn wall_2_a_module_that_is_not_pinned_is_refused() -> TestResult {
             ModuleSource::Identify(identify.clone()),
             ModuleSource::Verifier(verifier_bytes()?),
         ],
-        pins: ModulePins::new(vec![ModulePin {
-            role: Role::Identify,
-            format: None,
-            sha256: digest(&identify),
-            abi: ABI_VERSION,
-        }]),
+        pins: ModulePins::new(vec![ModulePin::for_module(
+            &ModuleSource::Identify(identify.clone()),
+            ABI_VERSION,
+            test_identity(),
+        )]),
         import_fuel: ImportFuel {
             per_call: 1,
             per_byte: 1,
@@ -225,17 +232,19 @@ fn wall_2_a_module_that_does_not_match_its_hash_is_refused() -> TestResult {
             ModuleSource::Verifier(verifier_bytes()?),
         ],
         pins: ModulePins::new(vec![
+            ModulePin::for_module(
+                &ModuleSource::Identify(identify_bytes()?),
+                ABI_VERSION,
+                test_identity(),
+            ),
+            // The verifier's pin is the right row with a wrong digest, the one deviation this test makes.
             ModulePin {
-                role: Role::Identify,
-                format: None,
-                sha256: digest(&identify_bytes()?),
-                abi: ABI_VERSION,
-            },
-            ModulePin {
-                role: Role::Verifier,
-                format: None,
                 sha256: [0; 32],
-                abi: ABI_VERSION,
+                ..ModulePin::for_module(
+                    &ModuleSource::Verifier(verifier_bytes()?),
+                    ABI_VERSION,
+                    test_identity(),
+                )
             },
         ]),
         import_fuel: ImportFuel {

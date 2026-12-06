@@ -74,7 +74,7 @@ fn img_13_a_refused_attempt_leaves_no_partial_output_behind() -> TestResult {
     let done = host
         .disarm(&flagged_input(0), &list)
         .map_err(|rejected| format!("the list refused: {rejected:?}"))?;
-    if done.output != stream {
+    if done.bytes != stream {
         return Err(
             "the second alternative's output carries the refused attempt's bytes".to_owned(),
         );

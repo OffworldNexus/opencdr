@@ -23,9 +23,11 @@ mod tests;
 
 /// The verifier's memory: its declared memory is fixed at 1 MiB (ADR-0003).
 const MEMORY_BYTES: usize = vm::SMALL_MODULE_MEMORY_BYTES;
-/// The fuel one verifier call may spend. A canonical stream costs about a million units per call
-/// (`scripts/verifier-smoke.py` reports the largest it saw); the budget is set well above it.
-const FUEL_PER_CALL: u64 = 16_000_000;
+/// The fuel one verifier call may spend: the one named budget of a verifier call, shared by every call of the
+/// verifier (`verify_step` and `verify_end`). It is an interim budget: 64 M is 2.1 times the measured worst accepted
+/// `Meta` step (30,359,361 fuel: a 1,024-byte author text of 4-byte scalars, `scripts/verifier-smoke.py` group vi).
+/// It is re-derived after #245 (the tree lookup), which changes that cost.
+pub(crate) const VERIFIER_CALL_FUEL: u64 = 64_000_000;
 
 /// The verifier's verdict on one step or on the end of the stream. Only `Accepted` lets a frame on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +82,7 @@ impl VerifierVm {
         vm::arm(
             &mut store,
             Budget {
-                fuel: FUEL_PER_CALL,
+                fuel: VERIFIER_CALL_FUEL,
                 deadline_ticks: vm::ticks_until(deadline),
             },
         )?;
@@ -194,7 +196,7 @@ impl VerifierVm {
 
     /// Gives the store its per-call fuel.
     fn refuel(&mut self) -> Result<(), ()> {
-        self.store.set_fuel(FUEL_PER_CALL).map_err(|_| ())
+        self.store.set_fuel(VERIFIER_CALL_FUEL).map_err(|_| ())
     }
 }
 

@@ -29,6 +29,9 @@ pub mod decoder {
     /// Camera RAW refused. Valid from the TIFF decoder only; any other decoder returning it is an
     /// internal error on the host.
     pub const CAMERA_RAW_REFUSED: i32 = 11;
+    /// A colour description the decoder does not convert (ADR-0002 decision 3). Policy-free and fixed by the
+    /// file, so it skips every later alternative; any decoder may return it, before any IR.
+    pub const UNSUPPORTED_COLOR: i32 = 12;
 }
 
 /// Encoder statuses, returned by `opencdr_encode`.

@@ -2,7 +2,9 @@
 //! and of WAT decoders and encoders, pinned by their own bytes. A test that wants a pin that does not match
 //! builds its `HostConfig` by hand instead.
 
-use crate::config::{ABI_VERSION, HostConfig, ImportFuel, ModulePin, ModulePins, ModuleSource};
+use crate::config::{
+    ABI_VERSION, EncoderInfo, HostConfig, ImportFuel, ModulePin, ModulePins, ModuleSource, Role,
+};
 use crate::host::Host;
 use opencdr_policy::Format;
 
@@ -47,6 +49,25 @@ pub fn import_fuel() -> ImportFuel {
     }
 }
 
+/// The name of the test encoder every fixture host pins, as `Disarmed.encoder` reports it.
+pub const TEST_ENCODER_NAME: &str = "test-encoder";
+/// The pinned version of the test encoder.
+pub const TEST_ENCODER_VERSION: &str = "0.1.0";
+
+/// The name and version a fixture pins a module under. Only the encoder's identity is ever asserted.
+fn identity_of(module: &ModuleSource) -> EncoderInfo {
+    let (name, version) = match module.role() {
+        Role::Identify => ("test-identify", "0.0.0"),
+        Role::Verifier => ("test-verifier", "0.0.0"),
+        Role::Decoder => ("test-decoder", "0.0.0"),
+        Role::Encoder => (TEST_ENCODER_NAME, TEST_ENCODER_VERSION),
+    };
+    EncoderInfo {
+        name: name.to_owned(),
+        version: version.to_owned(),
+    }
+}
+
 /// A host of these modules, each pinned by its own bytes.
 ///
 /// # Errors
@@ -55,7 +76,7 @@ pub fn import_fuel() -> ImportFuel {
 pub fn host_of(modules: Vec<ModuleSource>) -> Result<Host, String> {
     let pins = modules
         .iter()
-        .map(|module| ModulePin::for_module(module, ABI_VERSION))
+        .map(|module| ModulePin::for_module(module, ABI_VERSION, identity_of(module)))
         .collect();
     Host::new(HostConfig {
         modules,

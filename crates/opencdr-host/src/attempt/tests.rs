@@ -121,7 +121,7 @@ fn wall_1_a_canonical_stream_is_disarmed_and_echoed_byte_for_byte() -> TestResul
     let (outcome, link) = run(&host, png_route(), &attempt(&[])?, &limits());
     let done = disarmed(outcome)?;
     let stream: Vec<u8> = frames.concat();
-    if done.output != stream || done.background_applied {
+    if done.bytes != stream || done.report.background_applied {
         return Err("the encoder did not write the verified stream unchanged".to_owned());
     }
     if link.encoder_high_water() != u64::try_from(stream.len()).map_err(|e| e.to_string())? {
@@ -138,7 +138,7 @@ fn wall_1_status_nine_reports_the_background_as_applied() -> TestResult {
         &[(Format::Png, echo_encoder())],
     )?;
     let (outcome, _) = run(&host, png_route(), &attempt(&[])?, &limits());
-    if !disarmed(outcome)?.background_applied {
+    if !disarmed(outcome)?.report.background_applied {
         return Err("status 9 did not report background_applied".to_owned());
     }
     Ok(())
@@ -415,7 +415,7 @@ fn wall_4_the_same_document_gives_identical_bytes_on_every_run() -> TestResult {
     let mut first: Option<(Vec<u8>, u64)> = None;
     for _ in 0..3 {
         let (outcome, link) = run(&host, png_route(), &params, &limits());
-        let output = disarmed(outcome)?.output;
+        let output = disarmed(outcome)?.bytes;
         let run_result = (output, link.encoder_high_water());
         match &first {
             None => first = Some(run_result),

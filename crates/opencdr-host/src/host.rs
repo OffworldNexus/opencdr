@@ -8,7 +8,9 @@ use std::sync::atomic::AtomicU64;
 use opencdr_policy::Format;
 use wasmtime::{Engine, Module};
 
-use crate::config::{ABI_VERSION, HostConfig, ImportFuel, ModuleSource, Role, digest};
+use crate::config::{
+    ABI_VERSION, EncoderInfo, HostConfig, ImportFuel, ModuleSource, Role, digest, identity_is_valid,
+};
 use crate::engine::{EpochTicker, build_engine};
 use crate::error::{HostError, ShapeFault};
 use crate::loadcheck::{check_signatures, check_survey};
@@ -50,7 +52,7 @@ pub struct Host {
     pub(crate) identify: Module,
     pub(crate) verifier: Module,
     pub(crate) decoders: Vec<(Format, Module)>,
-    pub(crate) encoders: Vec<(Format, Module)>,
+    pub(crate) encoders: Vec<Encoder>,
     report: Vec<LoadReport>,
     pub(crate) counters: Counters,
     _ticker: EpochTicker,
@@ -83,6 +85,9 @@ impl Host {
                 .pins
                 .find(role, format)
                 .ok_or(HostError::Unpinned { role, format })?;
+            if !identity_is_valid(&pin.identity) {
+                return Err(HostError::BadIdentity { role, format });
+            }
             if pin.abi != ABI_VERSION {
                 return Err(HostError::AbiMismatch { role, format });
             }
@@ -98,6 +103,7 @@ impl Host {
                     format,
                     sha256,
                     bulk_instructions,
+                    info: pin.identity.clone(),
                 },
             );
         }
@@ -130,7 +136,14 @@ impl Host {
     /// The formats that have a loaded encoder module.
     #[must_use]
     pub fn encoder_formats(&self) -> Vec<Format> {
-        self.encoders.iter().map(|(format, _)| *format).collect()
+        self.encoders.iter().map(|encoder| encoder.format).collect()
+    }
+
+    /// The loaded encoder of `format`, with the identity its pin row names.
+    pub(crate) fn encoder(&self, format: Format) -> Option<&Encoder> {
+        self.encoders
+            .iter()
+            .find(|encoder| encoder.format == format)
     }
 
     /// The decoder VMs this host has started, across every document. A diagnostic: it shows which decoders ran,
@@ -160,8 +173,18 @@ struct Loaded {
     identify: Option<Module>,
     verifier: Option<Module>,
     decoders: Vec<(Format, Module)>,
-    encoders: Vec<(Format, Module)>,
+    encoders: Vec<Encoder>,
     report: Vec<LoadReport>,
+}
+
+/// A loaded encoder: its format, its compiled module, and the identity its pin row names.
+pub(crate) struct Encoder {
+    /// The output format the encoder writes.
+    pub(crate) format: Format,
+    /// The compiled module.
+    pub(crate) module: Module,
+    /// The name and version the pin row records, reported as `Disarmed.encoder`.
+    pub(crate) info: EncoderInfo,
 }
 
 impl Loaded {
@@ -179,6 +202,7 @@ impl Loaded {
             format,
             sha256,
             bulk_instructions,
+            info,
         } = entry;
         self.report.push(LoadReport {
             role,
@@ -190,7 +214,11 @@ impl Loaded {
             (Role::Identify, _) => self.identify = Some(module),
             (Role::Verifier, _) => self.verifier = Some(module),
             (Role::Decoder, Some(format)) => self.decoders.push((format, module)),
-            (Role::Encoder, Some(format)) => self.encoders.push((format, module)),
+            (Role::Encoder, Some(format)) => self.encoders.push(Encoder {
+                format,
+                module,
+                info,
+            }),
             // A decoder or an encoder always has its format (see `ModuleSource`), so this arm is unreachable in
             // practice; an unnamed one is dropped rather than guessed at.
             (Role::Decoder | Role::Encoder, None) => {}
@@ -215,6 +243,7 @@ struct Entry {
     format: Option<Format>,
     sha256: [u8; 32],
     bulk_instructions: u32,
+    info: EncoderInfo,
 }
 
 /// Checks one module's shape before the compiler sees it, compiles it, and checks its signatures. Returns the

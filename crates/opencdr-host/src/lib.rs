@@ -50,7 +50,8 @@ mod vm;
 pub mod testkit;
 
 pub use config::{
-    ABI_VERSION, HostConfig, ImportFuel, ModulePin, ModulePins, ModuleSource, Role, digest,
+    ABI_VERSION, EncoderInfo, HostConfig, ImportFuel, ModulePin, ModulePins, ModuleSource, Role,
+    digest,
 };
 pub use disarm::{AsAlternatives, Disarmed, PageInfo};
 pub use error::{HostError, ShapeFault};

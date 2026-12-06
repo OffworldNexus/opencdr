@@ -17,31 +17,50 @@ mod tests;
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use opencdr_ir::ColorSpace;
 use opencdr_policy::{
-    Alternative, Alternatives, EarlierFact, Format, Matched, Policy, Reason, Rejected,
-    identify_refusal, input_bytes_refusal, row_for_id, skip_refusal,
+    Alternative, Alternatives, EarlierFact, Format, Gamut, Mapping, Matched, Policy, Reason,
+    Rejected, SourceColour, identify_refusal, input_bytes_refusal, row_for_id, skip_refusal,
 };
 
 use crate::attempt::{AttemptOutcome, Plan, Route};
+use crate::config::EncoderInfo;
 use crate::host::Host;
 use crate::identify::IdentifyOutcome;
 use crate::link::Link;
 use crate::outcome::internal_rejection;
 
 /// One disarmed document: the only bytes a caller may release, and what produced them.
+///
+/// The decoder's fields (`fitted`, `background_applied` and the colour report) are its own account, checked only
+/// for coherence with the policy; the verifier checks `color_space`, `pages` and the layout, and `encoder` comes
+/// from the host's pin table (ADR-0002 decisions 3 and 7).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Disarmed {
-    /// The encoder's output.
-    pub output: Vec<u8>,
+    /// The encoder's output bytes.
+    pub bytes: Vec<u8>,
     /// The format the output is written in (the winning alternative's output format).
     pub format: Format,
     /// The alternative that produced it: its 1-based position and its effective name.
     pub matched: Matched,
-    /// Whether the decoder reported that it composited alpha onto the background (status 9). The decoder
-    /// reports this; the verifier does not check it.
+    /// Whether the decoder reported that it composited alpha onto the background (status 9).
     pub background_applied: bool,
+    /// Whether the decoder fitted a page to its box (the result says it was resized).
+    pub fitted: bool,
     /// The pages of the output, from the image headers the verifier accepted, in order.
     pub pages: Vec<PageInfo>,
+    /// The output's colour space, from the verified image headers.
+    pub color_space: ColorSpace,
+    /// The source colour the decoder read, or `None` when the pages differ.
+    pub source_color_space: Option<SourceColour>,
+    /// Whether the input had no colour information and was read as sRGB.
+    pub source_color_assumed: bool,
+    /// The tone mapping the decoder applied, if any.
+    pub tone_mapping_applied: Option<Mapping>,
+    /// The gamut mapping the decoder applied, if any.
+    pub gamut_mapping_applied: Option<Gamut>,
+    /// The encoder that wrote the output: its name and pinned version.
+    pub encoder: EncoderInfo,
 }
 
 /// One page of a disarmed document, as its verified image header declares it.
@@ -192,13 +211,23 @@ impl Host {
             link: &link,
         };
         match self.run_attempt(plan) {
-            AttemptOutcome::Disarmed(done) => Ok(Disarmed {
-                output: done.output,
-                format: policy.output_format(),
-                matched: alternative.matched(),
-                background_applied: done.background_applied,
-                pages: done.pages,
-            }),
+            AttemptOutcome::Disarmed(done) => {
+                let report = done.report;
+                Ok(Disarmed {
+                    bytes: done.bytes,
+                    format: policy.output_format(),
+                    matched: alternative.matched(),
+                    background_applied: report.background_applied,
+                    fitted: report.fitted,
+                    pages: done.pages,
+                    color_space: done.color_space,
+                    source_color_space: report.source_color_space,
+                    source_color_assumed: report.source_color_assumed,
+                    tone_mapping_applied: report.tone_mapping_applied,
+                    gamut_mapping_applied: report.gamut_mapping_applied,
+                    encoder: done.encoder,
+                })
+            }
             AttemptOutcome::Rejected(stopped) => {
                 if let Some(fact) = stopped.fact {
                     walk.facts.push(fact);

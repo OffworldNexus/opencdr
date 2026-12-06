@@ -35,7 +35,7 @@ fn refusal(
         Err(rejected) => Ok((rejected.code(), rejected.key())),
         Ok(done) => Err(format!(
             "the alternative was disarmed: {} bytes",
-            done.output.len()
+            done.bytes.len()
         )),
     }
 }

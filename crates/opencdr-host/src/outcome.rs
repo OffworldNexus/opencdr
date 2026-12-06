@@ -142,14 +142,14 @@ pub(crate) fn verifier_verdict(verdict: Verdict, budgets: &Budgets) -> Result<()
     }
 }
 
-/// The decoder's end, as the attempt's result: the background report on success, or the rejection. The record
-/// comes first, then the trap, then the status through `decoder_outcome`.
+/// The decoder's end: the success word, to be checked against the attempt's colour rule after the verifier's `End`,
+/// or the rejection. The record comes first, then the trap, then the status through `decoder_outcome`.
 pub(crate) fn decoder_verdict(
     end: VmEnd,
     input: Format,
     permits: Permits,
     budgets: &Budgets,
-) -> Result<bool, Failure> {
+) -> Result<i32, Failure> {
     if let Some(record) = end.record {
         return Err(record_rejection(record, Role::Decoder, budgets));
     }
@@ -157,7 +157,7 @@ pub(crate) fn decoder_verdict(
         .status
         .map_err(|kind| trap_rejection(kind, Role::Decoder, budgets))?;
     match decoder_outcome(status, Source::of(input), permits) {
-        DecodeOutcome::Done { background_applied } => Ok(background_applied),
+        DecodeOutcome::Success(word) => Ok(word),
         DecodeOutcome::Refused(rejected) => Err(Box::new(rejected)),
     }
 }

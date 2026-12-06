@@ -4,17 +4,20 @@
 //! consume the frame, and returns the first failure in that order. The alternatives loop (`disarm`) runs one of
 //! these per alternative; nothing here knows about alternatives.
 //!
-//! Every VM thread is joined before the attempt returns, and a VM that panics or returns early is reported as a
-//! host fault (`internal-error`), never as a hang or a panic out of `disarm`.
+//! The decoder's success word is checked after the verifier's `End`, and the encoder is named by its pin row
+//! (ADR-0002 decisions 3 and 7). Every VM thread is joined before the attempt returns, and a VM that panics or
+//! returns early is reported as a host fault (`internal-error`), never as a hang or a panic out of `disarm`.
 
 use std::sync::Arc;
 use std::time::Instant;
 
-use opencdr_ir::{Frame, TAG_END, TAG_HEADER};
+use opencdr_ir::{ColorSpace, Frame, TAG_END, TAG_HEADER};
 use opencdr_policy::{
-    AttemptParams, Code, EarlierFact, Format, Limits, Permits, Rejected, Source, fact_of,
+    AttemptParams, Code, ColourReport, EarlierFact, Format, Limits, Permits, Rejected, Source,
+    fact_of,
 };
 
+use crate::config::EncoderInfo;
 use crate::disarm::PageInfo;
 use crate::host::Host;
 use crate::link::{CloseOnExit, Event, Link, Turn, Yield};
@@ -56,12 +59,16 @@ pub(crate) struct Plan<'a> {
 /// The output of an attempt that ended `Disarmed`.
 #[derive(Debug)]
 pub(crate) struct Done {
-    /// The encoder's output.
-    pub(crate) output: Vec<u8>,
-    /// Whether the decoder reported status 9.
-    pub(crate) background_applied: bool,
+    /// The encoder's output bytes.
+    pub(crate) bytes: Vec<u8>,
+    /// The decoder's colour report, checked against the attempt's policy.
+    pub(crate) report: ColourReport,
     /// The pages the verifier accepted, in order.
     pub(crate) pages: Vec<PageInfo>,
+    /// The colour space of the verified headers: the output's.
+    pub(crate) color_space: ColorSpace,
+    /// The encoder that wrote the output, from its pin row.
+    pub(crate) encoder: EncoderInfo,
 }
 
 /// An attempt that ended with a refusal, and the earlier fact its decoder's status established, if any.
@@ -69,8 +76,8 @@ pub(crate) struct Done {
 pub(crate) struct Stopped {
     /// The refusal.
     pub(crate) failure: Failure,
-    /// A fact the decoder's refusal status established (status 5, 7 without the permission, or 11 from TIFF),
-    /// which can skip a later alternative of another kind.
+    /// A fact the decoder's refusal status established (status 5, 7 without the permission, 11 from TIFF, or 12),
+    /// which can skip a later alternative.
     pub(crate) fact: Option<EarlierFact>,
 }
 
@@ -83,12 +90,14 @@ pub(crate) enum AttemptOutcome {
     Rejected(Stopped),
 }
 
-/// What the scheduler needs beyond the VMs: the deadline, the budgets, and the decoder's facts.
+/// What the scheduler needs beyond the VMs: the deadline, the budgets, the decoder's facts, and the attempt's
+/// parameters (the colour report is checked against them).
 struct Ctx {
     deadline: Instant,
     budgets: Budgets,
     input: Format,
     permits: Permits,
+    attempt: AttemptParams,
 }
 
 impl Host {
@@ -105,8 +114,9 @@ impl Host {
         let budgets = Budgets::resolve(plan.limits).ok_or_else(internal_rejection)?;
         let decoder =
             module_for(&self.decoders, plan.route.input).ok_or_else(internal_rejection)?;
-        let encoder =
-            module_for(&self.encoders, plan.route.output).ok_or_else(internal_rejection)?;
+        let encoder = self
+            .encoder(plan.route.output)
+            .ok_or_else(internal_rejection)?;
         let deadline = Instant::now()
             .checked_add(budgets.max_time)
             .ok_or_else(internal_rejection)?;
@@ -123,12 +133,13 @@ impl Host {
             options: plan.attempt.encoder().to_u64().cast_signed(),
         };
         let decoder_vm = self.vm(decoder, plan.link, plan.input, budgets, deadline);
-        let encoder_vm = self.vm(encoder, plan.link, plan.input, budgets, deadline);
+        let encoder_vm = self.vm(&encoder.module, plan.link, plan.input, budgets, deadline);
         let ctx = Ctx {
             deadline,
             budgets,
             input: plan.route.input,
             permits,
+            attempt: *plan.attempt,
         };
         let finished = std::thread::scope(|scope| {
             let decoder_thread = scope.spawn(|| run_decoder(&decoder_vm, decode));
@@ -144,9 +155,11 @@ impl Host {
             result
         })?;
         Ok(Done {
-            output: plan.link.take_output(),
-            background_applied: finished.background,
+            bytes: plan.link.take_output(),
+            report: finished.report,
             pages: finished.pages,
+            color_space: finished.color_space,
+            encoder: encoder.info.clone(),
         })
     }
 
@@ -193,10 +206,18 @@ fn decode_call(attempt: &AttemptParams) -> DecodeCall {
     }
 }
 
+/// What the verified stream declared: its pages, and the colour space of its first header.
+#[derive(Default)]
+struct Seen {
+    pages: Vec<PageInfo>,
+    color_space: Option<ColorSpace>,
+}
+
 /// What the scheduler collected on a clean run.
 struct Finished {
-    background: bool,
+    report: ColourReport,
     pages: Vec<PageInfo>,
+    color_space: ColorSpace,
 }
 
 /// The scheduler. It gives the turn to a VM, takes its yield, and decides the next turn from that yield alone. It
@@ -209,9 +230,9 @@ fn drive(
     fact: &mut Option<EarlierFact>,
 ) -> Result<Finished, Failure> {
     let mut next = Turn::Decoder;
-    let mut decoder_background: Option<bool> = None;
+    let mut decoder_word: Option<i32> = None;
     let mut encoder_done = false;
-    let mut pages = Vec::new();
+    let mut seen = Seen::default();
     loop {
         let yielded = match link.run(next, ctx.deadline) {
             Event::Yielded(yielded) => yielded,
@@ -226,8 +247,9 @@ fn drive(
                     return Err(Box::new(Rejected::new(Code::InvalidIr)));
                 }
                 verifier_verdict(verifier.step(&frame), &ctx.budgets)?;
-                if let Some(page) = header_of(&frame) {
-                    pages.push(page);
+                if let Some((page, color_space)) = header_of(&frame) {
+                    seen.pages.push(page);
+                    seen.color_space.get_or_insert(color_space);
                 }
                 let is_end = frame.get(..4) == Some(&TAG_END.to_le_bytes()[..]);
                 link.accept(frame, is_end);
@@ -235,7 +257,7 @@ fn drive(
             }
             Yield::WantFrame => {
                 // The encoder waits only for a frame the decoder has yet to offer.
-                if decoder_background.is_some() {
+                if decoder_word.is_some() {
                     return Err(internal_rejection());
                 }
                 next = Turn::Decoder;
@@ -246,15 +268,15 @@ fn drive(
                 if let (None, Ok(status)) = (end.record, end.status) {
                     *fact = fact_of(status, Source::of(ctx.input), ctx.permits);
                 }
-                let background = decoder_verdict(end, ctx.input, ctx.permits, &ctx.budgets)?;
+                let word = decoder_verdict(end, ctx.input, ctx.permits, &ctx.budgets)?;
                 // A decoder that returned success without End closed the stream early.
                 if !link.ended() {
                     return Err(Box::new(Rejected::new(Code::InvalidIr)));
                 }
                 if encoder_done {
-                    return finish(verifier, &ctx.budgets, background, pages);
+                    return finish(verifier, ctx, word, seen);
                 }
-                decoder_background = Some(background);
+                decoder_word = Some(word);
                 next = Turn::Encoder;
             }
             Yield::EncoderEnd => {
@@ -265,8 +287,8 @@ fn drive(
                     return Err(internal_rejection());
                 }
                 encoder_done = true;
-                match decoder_background {
-                    Some(background) => return finish(verifier, &ctx.budgets, background, pages),
+                match decoder_word {
+                    Some(word) => return finish(verifier, ctx, word, seen),
                     None => next = Turn::Decoder,
                 }
             }
@@ -274,26 +296,36 @@ fn drive(
     }
 }
 
-/// The page a frame declares, if the frame is an image header. The verifier has accepted it, so it is canonical;
-/// any other frame is not a header.
-fn header_of(frame: &[u8]) -> Option<PageInfo> {
+/// The page a frame declares, and the colour space its header names, if the frame is an image header. The verifier
+/// has accepted it, so it is canonical; any other frame is not a header.
+fn header_of(frame: &[u8]) -> Option<(PageInfo, ColorSpace)> {
     match Frame::read_expected(frame, TAG_HEADER, 0) {
-        Ok((Frame::Header(header), _)) => Some(PageInfo {
-            width: header.width,
-            height: header.height,
-            frames: header.frame_count,
-        }),
+        Ok((Frame::Header(header), _)) => Some((
+            PageInfo {
+                width: header.width,
+                height: header.height,
+                frames: header.frame_count,
+            },
+            header.color_space,
+        )),
         _ => None,
     }
 }
 
-/// Both VMs have finished: the verifier must accept the end of the stream.
+/// Both VMs have finished. The verifier must accept the end of the stream first; only then is the decoder's
+/// colour report checked against the attempt (ADR-0002 decision 3, the order of design §4.2).
 fn finish(
     verifier: &mut VerifierVm,
-    budgets: &Budgets,
-    background: bool,
-    pages: Vec<PageInfo>,
+    ctx: &Ctx,
+    word: i32,
+    seen: Seen,
 ) -> Result<Finished, Failure> {
-    verifier_verdict(verifier.end(), budgets)?;
-    Ok(Finished { background, pages })
+    verifier_verdict(verifier.end(), &ctx.budgets)?;
+    let report = ctx.attempt.check_report(word)?;
+    let color_space = seen.color_space.ok_or_else(internal_rejection)?;
+    Ok(Finished {
+        report,
+        pages: seen.pages,
+        color_space,
+    })
 }

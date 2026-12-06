@@ -15,14 +15,17 @@ use opencdr_ir::{
     DecoderOptions, EncoderOptions, IrError, MetaMode, VerifierFlags, VerifierParams,
 };
 
+use opencdr_core::report::Mapping;
+
 use crate::code::Code;
+use crate::colour_report::{ColourReport, ReportRule};
 use crate::formats::Format;
 use crate::key;
 use crate::output::output_refusal;
 use crate::policy::Policy;
 use crate::rejected::Rejected;
 use crate::status::Permits;
-use crate::value::{Background, Channels, MetadataMode, Oversize};
+use crate::value::{Background, Channels, MetadataMode, Oversize, ToneMapping};
 
 /// The verifier parameters and the decoder and encoder options of one attempt, built together by
 /// [`Policy::attempt_params`]. The fields are private: an `AttemptParams` exists only as the output
@@ -32,9 +35,20 @@ pub struct AttemptParams {
     verifier: VerifierParams,
     decoder: DecoderOptions,
     encoder: EncoderOptions,
+    report: ReportRule,
 }
 
 impl AttemptParams {
+    /// Checks a decoder's success status word against this attempt's colour rule (ADR-0002 decision 3).
+    ///
+    /// # Errors
+    ///
+    /// `internal-error` for a word that is not a valid report, `invalid-ir` for a report that contradicts the
+    /// policy. Call it after the verifier has accepted the stream's `End`.
+    pub fn check_report(&self, status: i32) -> Result<ColourReport, Box<Rejected>> {
+        self.report.check(status)
+    }
+
     /// The verifier's parameters: the window the verifier reads before each frame.
     #[must_use]
     pub const fn verifier(&self) -> VerifierParams {
@@ -106,11 +120,25 @@ impl Policy {
             self.lossless() || self.output_format() != Format::Webp,
             self.metadata() == MetadataMode::Keep,
         );
+        let report = ReportRule::new(
+            self.color_space(),
+            mapping_of(self.tone_mapping()),
+            self.oversize() == Oversize::Reject,
+        );
         Ok(AttemptParams {
             verifier,
             decoder,
             encoder,
+            report,
         })
+    }
+}
+
+/// The report's tone-mapping code of the policy's mapping. Only `none` exists until the colour epic enables the
+/// mappings; each new variant adds its row here.
+const fn mapping_of(mapping: ToneMapping) -> Mapping {
+    match mapping {
+        ToneMapping::None => Mapping::None,
     }
 }
 

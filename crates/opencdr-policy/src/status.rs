@@ -3,6 +3,7 @@
 //! attempt's refusal fact discard a later alternative of another kind. The status numbers are the
 //! constants of `opencdr-core`, so this table never restates them.
 
+use opencdr_core::report::ReportWord;
 use opencdr_core::status::{decoder, encoder};
 
 use crate::code::Code;
@@ -68,30 +69,29 @@ pub enum Source {
 /// The typed outcome of a decoder's return value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecodeOutcome {
-    /// The decoder finished. `background_applied` is the decoder's report, not a verified fact.
-    Done {
-        /// Whether the decoder composited alpha onto the background (status 9).
-        background_applied: bool,
-    },
+    /// The decoder finished with a success word (low byte `0` or `9`). Its colour report is checked against
+    /// the attempt after the verifier's `End`, by `AttemptParams::check_report`.
+    Success(i32),
     /// The decoder refused, or the status is a fault.
     Refused(Rejected),
 }
 
-/// The typed outcome of a decoder status (ADR-0001 decision 8, the table in design §4.2). Rows:
-/// `0` done; `9` done with background applied; `1` malformed; `2` unsupported input; `3` and `4`
-/// dimensions and pixels over the cap; `5` animated and `7` multi-page, each `invalid-ir` when the
-/// attempt's flag already permits that shape, else refused with `key: kind`; `6` internal; `8`
-/// alpha refused; `10` tone mapping needed; `11` camera RAW, from the TIFF decoder only; anything
-/// else is `internal-error`.
+/// The typed outcome of a decoder status (ADR-0001 decisions 3 and 8, the table in design §4.2). A success is a
+/// low byte of `0` or `9`, with the colour report word in bits 8 to 23 (checked later). Otherwise: `1` malformed;
+/// `2` unsupported input; `3` and `4` dimensions and pixels over the cap; `5` animated and `7` multi-page, each
+/// `invalid-ir` when the attempt's flag already permits that shape, else refused with `key: kind`; `6` internal;
+/// `8` alpha refused; `10` tone mapping needed; `11` camera RAW, from the TIFF decoder only; `12` unsupported
+/// colour description. A non-success status with any bit of 8 to 31 set, a negative one included, is
+/// `internal-error`, as is anything else.
 #[must_use]
 pub fn decoder_outcome(status: i32, source: Source, permits: Permits) -> DecodeOutcome {
+    if ReportWord::is_success(status) {
+        return DecodeOutcome::Success(status);
+    }
+    if ReportWord::has_report_bits(status) {
+        return refused(Rejected::new(Code::InternalError));
+    }
     match status {
-        decoder::DONE => DecodeOutcome::Done {
-            background_applied: false,
-        },
-        decoder::DONE_BACKGROUND_APPLIED => DecodeOutcome::Done {
-            background_applied: true,
-        },
         decoder::MALFORMED_INPUT => refused(Rejected::new(Code::MalformedInput)),
         decoder::UNSUPPORTED_INPUT => refused(Rejected::new(Code::UnsupportedInput)),
         decoder::DIMENSIONS_EXCEEDED => {
@@ -121,6 +121,7 @@ pub fn decoder_outcome(status: i32, source: Source, permits: Permits) -> DecodeO
         decoder::CAMERA_RAW_REFUSED if source == Source::Tiff => {
             refused(Rejected::new(Code::UnsupportedFormat).with_input_format("raw"))
         }
+        decoder::UNSUPPORTED_COLOR => refused(Rejected::new(Code::UnsupportedColor)),
         _ => refused(Rejected::new(Code::InternalError)),
     }
 }
@@ -155,6 +156,9 @@ pub enum EarlierFact {
     Animated,
     /// The input is camera RAW, which no alternative can read (status 11).
     CameraRaw,
+    /// The input's colour description is one OpenCDR does not convert: fixed by the file, so no alternative
+    /// can read it (status 12).
+    UnsupportedColor,
 }
 
 /// The fact a decoder status establishes, if it is a skip source. Only a refusal the attempt's own
@@ -166,6 +170,7 @@ pub fn fact_of(status: i32, source: Source, permits: Permits) -> Option<EarlierF
         decoder::ANIMATED_INPUT if !permits.animation => Some(EarlierFact::Animated),
         decoder::MULTI_PAGE_INPUT if !permits.pages => Some(EarlierFact::MultiPage),
         decoder::CAMERA_RAW_REFUSED if source == Source::Tiff => Some(EarlierFact::CameraRaw),
+        decoder::UNSUPPORTED_COLOR => Some(EarlierFact::UnsupportedColor),
         _ => None,
     }
 }
@@ -188,5 +193,6 @@ pub fn skip_refusal(fact: EarlierFact, kind: Kind) -> Option<Rejected> {
         EarlierFact::CameraRaw => {
             Some(Rejected::new(Code::UnsupportedFormat).with_input_format("raw"))
         }
+        EarlierFact::UnsupportedColor => Some(Rejected::new(Code::UnsupportedColor)),
     }
 }

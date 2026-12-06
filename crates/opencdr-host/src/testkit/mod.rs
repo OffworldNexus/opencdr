@@ -6,6 +6,7 @@
 mod builders;
 mod guests;
 
+pub use builders::{TEST_ENCODER_NAME, TEST_ENCODER_VERSION};
 pub use builders::{
     TestResult, golden_host, host, host_of, identify_bytes, import_fuel, standard_host,
     verifier_bytes, wat,

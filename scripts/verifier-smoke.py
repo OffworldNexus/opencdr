@@ -391,6 +391,8 @@ def masks(v: Verifier) -> None:
 
 # --- (vi): fuel families (#179, the F3 gate: 4,000,000 fuel per step, docs/design/ir-proofs.md §6) ---
 
+# The F3 gate is reported only: a worst step above it is printed as "exceeds F3 gate: tracked by #245" and never
+# fails the build while #245 (the tree lookup) is open.
 FUEL_GATE = 4_000_000
 MAX_TEXT = 1024  # field 6's cap (metaKind in proofs/OpenCDR/IR/Verifier/Meta.lean)
 
@@ -449,8 +451,10 @@ def fuel(v: Verifier) -> None:
         print(f"fuel: {name}: frame={len(data)} bytes {verdict} fuel={v.last_fuel}")
         if v.last_fuel > worst:
             worst_name, worst = name, v.last_fuel
-    within = "within" if worst <= FUEL_GATE else "EXCEEDS"
-    print(f"fuel: worst family: {worst_name} fuel={worst} gate={FUEL_GATE} ({within})")
+    print(f"fuel: worst family: {worst_name} fuel={worst} F3 gate={FUEL_GATE}")
+    if worst > FUEL_GATE:
+        # A report, not a failure: the tree lookup that brings Meta under the gate is #245.
+        print("fuel: exceeds F3 gate: tracked by #245 (reported, not enforced)")
 
 
 def main(argv: list[str]) -> int:

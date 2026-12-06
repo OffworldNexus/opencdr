@@ -83,8 +83,9 @@ impl ModuleSource {
 }
 
 /// One hash pin: the module of `role` (and `format`, for a decoder or an encoder) must have exactly this SHA-256
-/// and this ABI version.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// and this ABI version. The row also names the module and its version: an encoder's name and version are what
+/// `Disarmed.encoder` reports (ADR-0002 decision 7), so the pin table is the one source of that identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModulePin {
     /// The role the module plays.
     pub role: Role,
@@ -94,19 +95,50 @@ pub struct ModulePin {
     pub sha256: [u8; 32],
     /// The ABI version the module implements; must equal [`ABI_VERSION`].
     pub abi: u16,
+    /// The module's identity as the build pins it: for an encoder, the name and version `Disarmed.encoder` reports.
+    pub identity: EncoderInfo,
 }
 
 impl ModulePin {
-    /// The pin of `module` at `abi`, computed from its own bytes. This is how a build records a module's pin.
+    /// The pin of `module` at `abi`, under `identity`, computed from the module's own bytes. This is how a build
+    /// records a module's pin.
     #[must_use]
-    pub fn for_module(module: &ModuleSource, abi: u16) -> Self {
+    pub fn for_module(module: &ModuleSource, abi: u16, identity: EncoderInfo) -> Self {
         Self {
             role: module.role(),
             format: module.format(),
             sha256: digest(module.bytes()),
             abi,
+            identity,
         }
     }
+}
+
+/// Whether a pin's identity is a usable name and version: each is non-empty, at most 64 characters, and printable
+/// ASCII (no control characters, no bytes beyond ASCII). The host refuses a pin that fails this, so an identity
+/// that reaches `Disarmed.encoder` is always a readable one.
+#[must_use]
+pub fn identity_is_valid(identity: &EncoderInfo) -> bool {
+    [identity.name.as_str(), identity.version.as_str()]
+        .into_iter()
+        .all(|text| {
+            !text.is_empty()
+                && text.len() <= MAX_IDENTITY_LENGTH
+                && text.bytes().all(|byte| (0x20..=0x7E).contains(&byte))
+        })
+}
+
+/// The longest name or version a pin may carry.
+pub const MAX_IDENTITY_LENGTH: usize = 64;
+
+/// The identity of an encoder as the pin table records it: the `name` and `version` that `Disarmed.encoder` reports
+/// (ADR-0002 decision 7). A quality scale is encoder-specific, so the version travels with every output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EncoderInfo {
+    /// The encoder's name, e.g. `webp-lossy`.
+    pub name: String,
+    /// The encoder's pinned version, e.g. `0.2.0`.
+    pub version: String,
 }
 
 /// The table of hash pins the host trusts.

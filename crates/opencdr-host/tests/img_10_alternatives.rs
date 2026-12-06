@@ -28,7 +28,7 @@ fn img_1_a_png_disarms_end_to_end_through_the_first_alternative() -> TestResult 
         .disarm(&png_head(), &photo)
         .map_err(|rejected| format!("the PNG was refused: {rejected:?}"))?;
     let stream: Vec<u8> = frames.concat();
-    if done.output != stream {
+    if done.bytes != stream {
         return Err("the output is not the verified stream".to_owned());
     }
     if done.matched.position() != 1 || done.matched.name() != "photo" {

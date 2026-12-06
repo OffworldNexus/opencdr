@@ -69,6 +69,13 @@ pub enum HostError {
         /// The format, for a decoder or an encoder.
         format: Option<Format>,
     },
+    /// The pin's name or version is empty, longer than 64 characters, or not printable ASCII.
+    BadIdentity {
+        /// The role of the module.
+        role: Role,
+        /// The format, for a decoder or an encoder.
+        format: Option<Format>,
+    },
     /// The same role and format is listed twice.
     Duplicate {
         /// The role of the module.
@@ -130,6 +137,11 @@ impl fmt::Display for HostError {
                     describe(*role, *format)
                 )
             }
+            Self::BadIdentity { role, format } => write!(
+                f,
+                "the pin of {} has a name or version that is empty, longer than 64 characters, or not printable ASCII",
+                describe(*role, *format)
+            ),
             Self::Duplicate { role, format } => {
                 write!(f, "{} is listed twice", describe(*role, *format))
             }

@@ -29,14 +29,14 @@ type Outcome = Option<(Code, Option<&'static str>)>;
 fn outcome(status: i32, source: Source, permits: Permits) -> Outcome {
     match decoder_outcome(status, source, permits) {
         DecodeOutcome::Refused(rejected) => Some((rejected.code(), rejected.key())),
-        DecodeOutcome::Done { .. } => None,
+        DecodeOutcome::Success(_) => None,
     }
 }
 
 #[test]
 fn img_11_decision_8_status_table_maps_every_row_to_its_stable_code() {
     // (status, source, permits, expected refusal). `None` is a finished decode.
-    let table: [(i32, Source, Permits, Outcome); 17] = [
+    let table: [(i32, Source, Permits, Outcome); 18] = [
         (0, Source::Other, NO_FLAGS, None),
         (9, Source::Other, NO_FLAGS, None),
         (
@@ -111,7 +111,13 @@ fn img_11_decision_8_status_table_maps_every_row_to_its_stable_code() {
             12,
             Source::Tiff,
             NO_FLAGS,
-            Some((Code::InternalError, None)),
+            Some((Code::UnsupportedColor, None)),
+        ),
+        (
+            12,
+            Source::Other,
+            NO_FLAGS,
+            Some((Code::UnsupportedColor, None)),
         ),
         (
             -1,

@@ -31,6 +31,8 @@ pub enum Code {
     AnimationNotAllowed,
     /// The source has alpha, the channels have none, and `background = reject`.
     AlphaNotAllowed,
+    /// The input declares a colour description OpenCDR does not convert (decoder status 12). No setting changes it.
+    UnsupportedColor,
     /// The input is over `max_input_bytes`.
     InputBytesExceeded,
     /// The decoded IR stream is over `max_ir_bytes`.
@@ -55,7 +57,7 @@ pub enum Code {
 
 impl Code {
     /// Every code, in documentation order.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::KindNotAllowed,
         Self::FormatNotAllowed,
         Self::UnknownFormat,
@@ -67,6 +69,7 @@ impl Code {
         Self::PagesNotAllowed,
         Self::AnimationNotAllowed,
         Self::AlphaNotAllowed,
+        Self::UnsupportedColor,
         Self::InputBytesExceeded,
         Self::IrBytesExceeded,
         Self::OutputBytesExceeded,
@@ -88,6 +91,7 @@ impl Code {
             Self::UnknownFormat => "unknown-format",
             Self::UnsupportedFormat => "unsupported-format",
             Self::UnsupportedInput => "unsupported-input",
+            Self::UnsupportedColor => "unsupported-color",
             Self::MalformedInput => "malformed-input",
             Self::DimensionsExceeded => "dimensions-exceeded",
             Self::PixelsExceeded => "pixels-exceeded",
@@ -124,6 +128,9 @@ impl Code {
             Self::UnknownFormat => "the input matches no format OpenCDR knows",
             Self::UnsupportedFormat => unsupported::GENERIC_WHAT,
             Self::UnsupportedInput => "the input uses a feature outside the supported subset",
+            Self::UnsupportedColor => {
+                "the input declares a colour description OpenCDR does not convert"
+            }
             Self::MalformedInput => "the input is a recognised format with broken structure",
             Self::DimensionsExceeded => "a page is larger than max_dimensions",
             Self::PixelsExceeded => "a page has more pixels than max_pixels",
