@@ -45,3 +45,10 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 
 - **Probe encoders at odd and even sizes on each axis.** A width sweep at height 1 makes every row odd, so pixel checks mean nothing for the even rows.
 - **Test panics in both the release profile and an overflow-checked build.** Cargo's release default has overflow checks off, so a panic that appears only in a checked build can be a silent wrap for downstream users.
+
+## Encoder trust gate ADR (#209)
+
+- **The encoder guest's sink is append-only.** Its `write` import has no seek, so a container writer that patches offsets afterwards (the TIFF prototype's IFD chain, a RIFF size) runs only against a seekable test sink. In the guest, write each TIFF page's IFD before its strips and hold only that page's compressed strips. A RIFF writer holds its output until `End`.
+- **Picking a fast compressor in `png` does not remove `flate2`.** `png` 0.18.1's header writer compresses `iCCP` (`encoder.rs:674–696`) and compressed text (`text_metadata.rs:318–360`) with `flate2` whatever compression is set, and it picks the stream compressor at run time. Only an encoder that does not link `png`'s `Encoder` is free of `flate2` by construction; #209 therefore writes PNG in-house over `miniz_oxide`.
+- **Pillow is not a 16-bit PNG oracle beyond gray.** Like 16-bit TIFF, Pillow reduces 16-bit gray-alpha, RGB and RGBA PNG to 8 bits. Check those layouts with a reader that keeps 16 bits.
+- **Check a gate note's output allow-list against the ADR's output decisions.** The #123 and #147 allow-lists left out the generated colour description and the `keep` EXIF that ADR-0002 decisions 5 and 6 require, which would have failed every Display P3 or `keep` output.
