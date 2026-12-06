@@ -217,10 +217,10 @@ fn main() {
 - **§webp-lossy and C4:** the note says the decode check covers "dimensions and pixels" (for 16383×1). A height-1 image is odd, and a PSNR floor cannot see one zeroed row. The webp-lossy gate needs an odd-edge pixel check. Not run here (see Unverified / Open Questions).
 
 ## Unverified / Open Questions
-- **webp-lossy 0.2.0 odd-edge check: not run.** The same probe on `webp-lossy` (the candidate that stays) is the next step, before its C4 decode check is accepted.
-- **D5 for RGBA: not run;** the same `convert_image_yuv<BPP>` path serves RGBA by reading the code.
+- **webp-lossy 0.2.0 odd-edge check: run in #219** ([webp-lossy-odd-size](2026-12-06-webp-lossy-odd-size.md)): correct at 17×17, 16×17, 1×2 and the rest of 70 files, RGB and RGBA, two decoders. The edge-pixel test is committed.
+- **D5 for RGBA (`image-webp`): not run;** the same `convert_image_yuv<BPP>` path serves RGBA by reading the code. (`webp-lossy` RGBA was run in #219.)
 - **D1 pixels at even sizes: not measured.** D1 is shown from the header and the dimensions, which do not depend on pixels.
-- **libwebp as a second decoder for D5: not run.** Only image-webp's decoder was used here; the trust note's Pillow runs cover dimensions only.
+- **libwebp as a second decoder for D5 on `image-webp` lossy: not run.** Only image-webp's decoder was used here; the trust note's Pillow runs cover dimensions only. (libwebp was the second decoder for `webp-lossy` in #219.)
 - **#187's proposed fixes: not built or tested.** We did not check out the fork; we only read its description and the closed state.
 - **#191, #192/#223: not reproduced.** Listed as adjacent.
 - **#184: only its visible body was read.** Its findings attachments (linked, not fetched) may list encoder items; the visible body lists decoder items only.
