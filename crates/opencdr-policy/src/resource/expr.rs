@@ -109,10 +109,18 @@ impl fmt::Display for Expr {
                 f.write_str(")")
             }
             Self::CeilDiv(numerator, denominator) => {
-                write!(f, "ceil({numerator} / {denominator})")
+                f.write_str("ceil(")?;
+                write_operand(f, numerator)?;
+                f.write_str(" / ")?;
+                write_operand(f, denominator)?;
+                f.write_str(")")
             }
             Self::FloorDiv(numerator, denominator) => {
-                write!(f, "floor({numerator} / {denominator})")
+                f.write_str("floor(")?;
+                write_operand(f, numerator)?;
+                f.write_str(" / ")?;
+                write_operand(f, denominator)?;
+                f.write_str(")")
             }
             Self::SumPages(body) => write!(f, "Σ_p ({body})"),
         }
@@ -127,6 +135,15 @@ fn write_joined(f: &mut fmt::Formatter<'_>, items: &[Expr], separator: &str) -> 
         write!(f, "{item}")?;
     }
     Ok(())
+}
+
+/// One operand of a quotient: a sum or a product is parenthesised, so `floor(B / W × C)` never reads as `(B / W) × C`.
+fn write_operand(f: &mut fmt::Formatter<'_>, operand: &Expr) -> fmt::Result {
+    if matches!(operand, Expr::Sum(_) | Expr::Product(_)) {
+        write!(f, "({operand})")
+    } else {
+        write!(f, "{operand}")
+    }
 }
 
 /// The features of one page: its oriented input size, its fitted output size and its frames.

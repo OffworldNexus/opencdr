@@ -4,7 +4,8 @@
 //! against the same table.
 
 use opencdr_policy::{
-    Code, DecodeOutcome, EarlierFact, Kind, Permits, Source, encoder_outcome, fact_of, skip_refusal,
+    Code, DecodeOutcome, EarlierFact, Format, Kind, Permits, Source, encoder_outcome, fact_of,
+    skip_refusal,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -156,16 +157,40 @@ fn img_11_decision_8_status_10_is_invalid_ir_in_0_1_x() -> TestResult {
 
 #[test]
 fn img_11_encoder_table_finishes_zero_and_names_output_format_for_one() {
-    assert_eq!(encoder_outcome(0), Ok(()));
-    let not_available = encoder_outcome(1)
+    assert_eq!(encoder_outcome(0, Format::Tiff, CEILING), Ok(()));
+    let not_available = encoder_outcome(1, Format::Tiff, CEILING)
         .err()
         .map(|rejected| (rejected.code(), rejected.key()));
     assert_eq!(
         not_available,
         Some((Code::OutputNotAvailable, Some("output_format")))
     );
-    let internal = encoder_outcome(6).err().map(|rejected| rejected.code());
+    let internal = encoder_outcome(6, Format::Tiff, CEILING)
+        .err()
+        .map(|rejected| rejected.code());
     assert_eq!(internal, Some(Code::InternalError));
+}
+
+/// The classic TIFF ceiling, the limit the TIFF attempts run under in these tests.
+const CEILING: u64 = opencdr_core::status::CLASSIC_TIFF_CEILING;
+
+#[test]
+fn res_3_encoder_status_2_is_output_bytes_exceeded_for_tiff_with_the_applied_limit() -> TestResult {
+    let refused = encoder_outcome(2, Format::Tiff, CEILING)
+        .err()
+        .ok_or("status 2 from tiff must refuse")?;
+    assert_eq!(refused.code(), Code::OutputBytesExceeded);
+    assert_eq!(refused.key(), Some("max_output_bytes"));
+    assert!(
+        refused.render().contains("4095 MiB"),
+        "the refusal must name the applied ceiling: {}",
+        refused.render()
+    );
+    let other = encoder_outcome(2, Format::Png, CEILING)
+        .err()
+        .map(|rejected| rejected.code());
+    assert_eq!(other, Some(Code::InternalError));
+    Ok(())
 }
 
 #[test]
