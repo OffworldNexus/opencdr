@@ -1,3 +1,5 @@
+set_option compiler.extract_closed false
+
 /-!
 # Byte reads and word arithmetic for the verifier
 

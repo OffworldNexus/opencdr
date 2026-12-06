@@ -12,3 +12,4 @@ import OpenCDR.IR.AuditCases
 import OpenCDR.Verifier
 import OpenCDR.IR.VerifierCases
 import OpenCDR.IR.VerifierMaskCases
+import OpenCDR.IR.VerifierMaybeCases

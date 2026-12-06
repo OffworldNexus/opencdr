@@ -123,4 +123,20 @@ mod tests {
         assert_sorted("emojiVsBases", v1::EMOJI_VS_BASES.iter().copied());
         assert_sorted("invisible", v1::INVISIBLE.iter().copied());
     }
+
+    #[test]
+    fn img_4_the_maybe_table_is_sorted_disjoint_and_not_allowed() {
+        // `maybe` is sorted and disjoint from `allowed` (`maybeOk` is the only way in; #178): every one of its code
+        // points (132 of them) is checked, not only the edges. The decomposition tables are read by the Lean
+        // proofs and by `tools/tests/tables_exhaustive.py`, not by this crate.
+        assert_sorted("maybe", v1::MAYBE.iter().copied());
+        for &(lo, hi) in v1::MAYBE {
+            for cp in lo..=hi {
+                assert!(
+                    !contains(v1::ALLOWED, cp),
+                    "maybe U+{cp:04X} is also allowed"
+                );
+            }
+        }
+    }
 }

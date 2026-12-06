@@ -3,6 +3,8 @@ import OpenCDR.IR.Verifier.Bytes
 import OpenCDR.IR.Verifier.Layout
 import OpenCDR.IR.Verifier.Meta
 
+set_option compiler.extract_closed false
+
 /-!
 # The phase machine: one frame per step (ADR-0002 decision 1, ADR-0001 decision 6)
 

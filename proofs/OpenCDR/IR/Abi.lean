@@ -1,5 +1,7 @@
 import OpenCDR.IR.Wire
 
+set_option compiler.extract_closed false
+
 /-!
 # The verifier's ABI and the host's threading (ADR-0001 decision 6)
 
@@ -26,8 +28,12 @@ structure State where
   w7 : UInt64
   deriving DecidableEq, Repr
 
+/-- A zero word, named and not inlined: a constructor whose fields are all literals is written by the compiler as
+static data, and a `UInt64` field of such an object is truncated on wasm32 (ir-proofs.md section 6, F1). -/
+@[noinline] def zeroWord : UInt64 := 0
+
 /-- The host's initial state: 64 zero bytes. -/
-def State.zero : State := ⟨0, 0, 0, 0, 0, 0, 0, 0⟩
+def State.zero : State := ⟨zeroWord, zeroWord, zeroWord, zeroWord, zeroWord, zeroWord, zeroWord, zeroWord⟩
 
 /-- The parameter bytes the host writes (ADR-0001 decision 6, as amended by #181): 32. -/
 def PARAMS_BYTES : Nat := 32

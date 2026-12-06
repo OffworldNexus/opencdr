@@ -12,11 +12,14 @@ use super::{lookup, v1};
 pub enum TextClass {
     /// Allowed by `Tables.v1`: an assigned code point with `NFC_Quick_Check = Yes`, outside the denied sets.
     Allowed,
+    /// `NFC_Quick_Check = Maybe` (#178): admitted only where the spec's `maybeOk` holds, which this class does not
+    /// decide, so the honest decoder's filter (which keeps `Allowed` only) refuses it.
+    Maybe,
     /// Admitted or refused by its position (ZWJ, ZWNJ, bidi marks, isolates, PDI, variation selectors).
     Context,
     /// Refused whatever the tables say: the hard-deny list, surrogates, noncharacters and anything above U+10FFFF.
     HardDenied,
-    /// Not allowed by the tables: unassigned, or a mark whose `NFC_Quick_Check` is `Maybe` (issue #178).
+    /// Not allowed by the tables: unassigned, or outside every set above.
     Disallowed,
 }
 
@@ -46,6 +49,8 @@ pub fn class(cp: u32) -> TextClass {
         TextClass::HardDenied
     } else if lookup::contains(v1::ALLOWED, cp) {
         TextClass::Allowed
+    } else if lookup::contains(v1::MAYBE, cp) {
+        TextClass::Maybe
     } else {
         TextClass::Disallowed
     }
@@ -114,10 +119,23 @@ mod tests {
     }
 
     #[test]
-    fn img_4_a_maybe_mark_is_disallowed_until_the_pair_table_lands() {
-        // `0300..0304 ; NFC_QC ; M`: refused until the pair table admits such marks (issue #178).
-        assert_eq!(class(0x0301), TextClass::Disallowed);
+    fn img_4_maybe_code_points_classify_as_maybe_and_never_as_allowed() {
+        // `NFC_QC = Maybe` (#178): U+0301 (a combining acute) and U+09BE (a Bengali vowel sign) are Maybe; the
+        // honest filter keeps only Allowed, so these are refused there. U+0995 is a plain letter: Allowed.
+        assert_eq!(class(0x0301), TextClass::Maybe);
+        assert_eq!(class(0x09BE), TextClass::Maybe);
+        assert_eq!(class(0x0995), TextClass::Allowed);
+        // U+0378 is unassigned: Disallowed, not Maybe.
         assert_eq!(class(0x0378), TextClass::Disallowed);
+    }
+
+    #[test]
+    fn img_4_every_maybe_range_is_maybe_at_its_edges_and_never_allowed() {
+        for &(lo, hi) in v1::MAYBE {
+            for cp in [lo, hi] {
+                assert_eq!(class(cp), TextClass::Maybe, "U+{cp:04X}");
+            }
+        }
     }
 
     #[test]

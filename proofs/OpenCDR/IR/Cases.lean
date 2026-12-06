@@ -30,6 +30,9 @@ def fixture : Tables where
   joining := [(0x0627, 0x0627, .R), (0x0628, 0x0628, .D), (0x0644, 0x0644, .D),
               (0x064E, 0x064E, .T)]
   emojiVsBases := [(0x2764, 0x2764)]
+  maybe := []
+  decomposable := []
+  composing := []
 
 example : fixture.WellFormed = true := by decide
 
@@ -82,6 +85,127 @@ example : txt [0x61, 0x180B] = false := by decide
 example : txt [0x61, 0xE0100] = false := by decide
 -- Refused: marks out of canonical order.
 example : txt [0x61, 0x0315, 0x0316] = false := by decide
+-- Refused: a code point in neither `allowed` nor `maybe` (this fixture's `maybe` is empty).
+example : txt [0x61, 0x0301] = false := by decide
+
+/-! ## `NFC_Quick_Check = Maybe` (ADR-0004 decision 9, amended by #178)
+
+`nfcFixture` is a second hand-written test table: one letter and the `Maybe` signs of each script
+the rule exists for, the composition pairs that concern them (from UCD 18.0.0), and three
+decomposable starters (`é`, the Hangul syllables and U+16121). It is not `Tables.v1`. Each verdict
+below agrees with an independent NFC normaliser (Unicode 17 `unicodedata`, which assigns every code
+point used here), except those marked "doubtful case": those strings are NFC, and the rule refuses
+them by design. -/
+
+def nfcFixture : Tables where
+  allowed := [(0x20, 0x7E), (0xE9, 0xE9), (0x0316, 0x0316), (0x0915, 0x0939), (0x0995, 0x0995),
+              (0x09C7, 0x09C7), (0x0B15, 0x0B15), (0x0B47, 0x0B47), (0x0B95, 0x0B95),
+              (0x0BC7, 0x0BC7), (0x0C15, 0x0C15), (0x0C46, 0x0C46), (0x0C95, 0x0C95), (0x0CC6, 0x0CC6),
+              (0x0D15, 0x0D15), (0x0D9A, 0x0D9A), (0x0DBB, 0x0DBB), (0x0DD9, 0x0DD9),
+              (0x1100, 0x1112), (0xAC00, 0xD7A3), (0x16100, 0x16100)]
+  ccc := [(0x0301, 0x0301, 230), (0x0316, 0x0316, 220), (0x0323, 0x0323, 220),
+          (0x093C, 0x093C, 7), (0x0C56, 0x0C56, 91), (0x0DCA, 0x0DCA, 9)]
+  joining := []
+  emojiVsBases := []
+  maybe := [(0x0301, 0x0301), (0x0323, 0x0323), (0x093C, 0x093C), (0x09BE, 0x09BE),
+            (0x0B3E, 0x0B3E), (0x0BBE, 0x0BBE), (0x0C56, 0x0C56), (0x0CC2, 0x0CC2),
+            (0x0D3E, 0x0D3E), (0x0DCA, 0x0DCA), (0x1161, 0x1175), (0x11A8, 0x11C2),
+            (0x1611E, 0x1611E), (0x16121, 0x16121)]
+  decomposable := [(0xE9, 0xE9), (0xAC00, 0xD7A3), (0x16121, 0x16121)]
+  composing := [(0x0301, 0x65, 0x65), (0x0323, 0x65, 0x65), (0x093C, 0x0928, 0x0928),
+                (0x093C, 0x0930, 0x0930), (0x093C, 0x0933, 0x0933), (0x09BE, 0x09C7, 0x09C7),
+                (0x0B3E, 0x0B47, 0x0B47), (0x0BBE, 0x0BC6, 0x0BC7), (0x0C56, 0x0C46, 0x0C46),
+                (0x0CC2, 0x0CC6, 0x0CC6), (0x0D3E, 0x0D46, 0x0D47), (0x0DCA, 0x0DD9, 0x0DD9),
+                (0x1611E, 0x1611E, 0x1611E), (0x16121, 0x1611E, 0x1611E)]
+
+example : nfcFixture.WellFormed = true := by decide
+-- Fails closed: `maybe` without its composition data, without the Hangul syllables in
+-- `decomposable`, a `composing` row for a code point outside `maybe`, or a `Maybe` code point also in
+-- `allowed`, is not well formed.
+example : ({ nfcFixture with composing := [] } : Tables).WellFormed = false := by decide
+example : ({ nfcFixture with decomposable := [(0xE9, 0xE9)] } : Tables).WellFormed = false := by
+  decide
+example : ({ nfcFixture with composing := nfcFixture.composing ++ [(0x16122, 0x1611E, 0x1611E)] }
+    : Tables).WellFormed = false := by decide
+example : ({ nfcFixture with allowed := nfcFixture.allowed ++ [(0x16121, 0x16121)] }
+    : Tables).WellFormed = false := by decide
+
+def nfc (cps : List Nat) : Bool := textOk nfcFixture (utf8EncodeAll cps)
+
+-- Accepted: a vowel sign after a consonant in Bengali, Tamil, Malayalam, Oriya, Kannada and Telugu
+-- (U+09BE, U+0BBE, U+0D3E, U+0B3E, U+0CC2 of class 0; U+0C56 of class 91).
+example : nfc [0x0995, 0x09BE] = true := by decide
+example : nfc [0x0B95, 0x0BBE] = true := by decide
+example : nfc [0x0D15, 0x0D3E] = true := by decide
+example : nfc [0x0B15, 0x0B3E] = true := by decide
+example : nfc [0x0C95, 0x0CC2] = true := by decide
+example : nfc [0x0C15, 0x0C56] = true := by decide
+-- Accepted: the Sinhala al-lakuna (a virama, class 9), and a ZWJ conjunct after it.
+example : nfc [0x0D9A, 0x0DCA] = true := by decide
+example : nfc [0x0D9A, 0x0DCA, ZWJ, 0x0DBB] = true := by decide
+-- Accepted: the Hindi nukta after KA (U+0958 is a composition exclusion, so this is NFC).
+example : nfc [0x0915, 0x093C] = true := by decide
+-- Accepted: a decomposed U+0301 after a Latin base without a composite (q́); twice (the second is
+-- blocked by the first); at the start of a field (no starter before it).
+example : nfc [0x71, 0x0301] = true := by decide
+example : nfc [0x71, 0x0301, 0x0301] = true := by decide
+example : nfc [0x0301, 0x61] = true := by decide
+-- Accepted: U+0323 would compose with `e`, but U+0316 of the same class blocks it.
+example : nfc [0x65, 0x0316, 0x0323] = true := by decide
+-- Accepted: an LVT syllable then a trailing consonant (no arithmetic composite); a vowel sign that
+-- has a decomposition, after a letter it cannot compose with.
+example : nfc [0xAC01, 0x11A8] = true := by decide
+example : nfc [0x16100, 0x16121] = true := by decide
+-- Accepted: a class-0 `Maybe` sign reads the previous code point, not the last starter (U+0316
+-- blocks U+09BE from U+09C7); a context-set code point is a starter (LRM after é); marks with no
+-- starter before them.
+example : nfc [0x09C7, 0x0316, 0x09BE] = true := by decide
+example : nfc [0xE9, LRM, 0x0301] = true := by decide
+example : nfc [0x0316, 0x0301] = true := by decide
+
+-- Refused: decomposed strings that are not NFC: e U+0301 (NFC é); NA nukta (U+0929); the two-part
+-- vowel signs of Bengali, Oriya, Telugu, Kannada and Sinhala (U+09CB, U+0B4B, U+0C48, U+0CCA,
+-- U+0DDA); Hangul L V and LV T (arithmetic).
+example : nfc [0x65, 0x0301] = false := by decide
+example : nfc [0x0928, 0x093C] = false := by decide
+example : nfc [0x09C7, 0x09BE] = false := by decide
+example : nfc [0x0B47, 0x0B3E] = false := by decide
+example : nfc [0x0BC7, 0x0BBE] = false := by decide
+example : nfc [0x0C46, 0x0C56] = false := by decide
+example : nfc [0x0CC6, 0x0CC2] = false := by decide
+example : nfc [0x0DD9, 0x0DCA] = false := by decide
+example : nfc [0x1100, 0x1161] = false := by decide
+example : nfc [0xAC00, 0x11A8] = false := by decide
+-- Refused: U+16121 decomposes to U+1611E U+1611E, so after U+1611E it recomposes differently.
+example : nfc [0x1611E, 0x16121] = false := by decide
+-- Refused: a precomposed starter followed by a `Maybe` mark. é U+0323 is not NFC (ẹ U+0301);
+-- é U+0301 and é U+0316 U+0323 are NFC, and refused anyway (doubtful case).
+example : nfc [0xE9, 0x0323] = false := by decide
+example : nfc [0xE9, 0x0301] = false := by decide
+example : nfc [0xE9, 0x0316, 0x0323] = false := by decide
+-- Refused: only a mark of the same class blocks (e U+0316 U+0301 is not NFC: é U+0316); a Hangul
+-- syllable is a decomposable starter (가 U+0301 is NFC; doubtful case).
+example : nfc [0x65, 0x0316, 0x0301] = false := by decide
+example : nfc [0xAC00, 0x0301] = false := by decide
+-- Refused: marks out of canonical order (230 before 220).
+example : nfc [0x71, 0x0301, 0x0323] = false := by decide
+
+/-! ### Hard deny before `Maybe`
+
+`okAt` checks `hardDeny` before the `Maybe` branch. `hardDenyFirstFixture` lists U+202E (RLO, `Cf`,
+hard-denied) in `maybe` as well, and stays well formed. `maybeOk` alone would accept U+202E at the
+start of a field (its `ccc` is 0 and nothing precedes it), so the refusal below comes from the
+hard-deny check running first, not from a missing `maybe` entry. -/
+
+def hardDenyFirstFixture : Tables :=
+  { nfcFixture with
+    maybe := nfcFixture.maybe.take 12 ++ [(0x202E, 0x202E)] ++ nfcFixture.maybe.drop 12 }
+
+example : hardDenyFirstFixture.WellFormed = true := by decide
+-- Non-vacuity: the `Maybe` branch alone accepts U+202E, so the refusal is the hard-deny check.
+example : inRanges hardDenyFirstFixture.maybe 0x202E = true := by decide
+example : maybeOk hardDenyFirstFixture [] 0x202E = true := by decide
+example : textOk hardDenyFirstFixture (utf8EncodeAll [0x202E]) = false := by decide
 
 /-! ## UAX #9 model: what the predicate prevents is real -/
 

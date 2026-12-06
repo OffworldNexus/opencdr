@@ -1,7 +1,7 @@
 # ADR-0004: IR v1 proofs: spec, theorem list, trusted base and the `make proofs` gate
 
-- Status: Accepted (strategist, 2026-12-05, with the edits recorded on #86; the owner may override any of decisions 4, 7, 8 and 9 there; amended by #181, strategist, 2026-12-06)
-- Date: 2026-12-05; amended 2026-12-06 (#181)
+- Status: Accepted (strategist, 2026-12-05, with the edits recorded on #86; the owner may override any of decisions 4, 7, 8 and 9 there; amended by #181, strategist, 2026-12-06; amended by #178, strategist, 2026-12-06)
+- Date: 2026-12-05; amended 2026-12-06 (#181, #178)
 - Issue: #86 (epic #83); fills the proof hook of [ADR-0002](ADR-0002-image-ir.md) §8
 - Design: [ir-proofs.md](../design/ir-proofs.md) (detail, slots, mutants, fallback measures, review resolution); Lean in `proofs/`
 - Inputs: `lean-ir-proofs.md` and its spike (on branch `83-lean-ir-proofs` only); owner decisions on #86 (guardrail), #105 (option 1A), #3 (text predicate), #125 and #128 (layouts, pages, `BAND_BYTES`)
@@ -55,7 +55,7 @@ Safety therefore never depends on the measurement. An unmeasured worst case can 
 
 - **The spec and its inputs:** the spec's fidelity to intent; `Tables.v1`'s fidelity to the UCD; `Bidi.xRun` as a model of UAX #9.
 - **The host and readers:** the host core's match with `Abi.lean` (window size set per call, lockstep single buffer); the encoder's reader matching `parse`.
-- **The toolchain:** Lean's compiler with its `@[extern]`, `@[implemented_by]` and `@[csimp]` substitutions; the IR → C emitter; `lean.h`; the shim headers; clang, wasm-ld and flags.
+- **The toolchain:** Lean's compiler with its `@[extern]`, `@[implemented_by]` and `@[csimp]` substitutions; the compiler's static constructor emission for scalar fields on wasm32, checked by the build scan (`scripts/verifier-build.sh`); the IR → C emitter; `lean.h`; the shim headers; clang, wasm-ld and flags.
 - **Our C and the engine:** `runtime.c` and `glue.c`; wasmtime and its fuel.
 
 Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The independent oracle is the kernel cases plus the Rust reference verifier in `opencdr-ir`, written from the spec by a different author and differential-tested.
@@ -101,7 +101,7 @@ Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The indep
 - **`NFC_Quick_Check = Maybe` (Q7, option b, extended).** Refusing these code points would drop ordinary Bengali, Tamil, Malayalam, Oriya, Kannada, Telugu and Sinhala text, and the Hindi nukta. Instead, a `Maybe` code point `C` is admitted when it cannot compose:
   - **`ccc(C) = 0`:** no primary composite exists for (previous code point, `C`), Hangul arithmetic included.
   - **`ccc(C) > 0`:** the field has no starter before `C`, or its last starter `S` has no canonical decomposition. In addition, either (`S`, `C`) has no primary composite, or a mark between `S` and `C` already has the class of `C`.
-  Both checks are exact for NFC and refuse in the rare doubtful case (a precomposed starter followed by a `Maybe` mark). They need one pair table, the existing `ccc` table and one set of decomposable starters. The exhaustive differential against an independent normaliser checks them (`ir-proofs.md` §4). A full NFC check in the verifier (option c) is rejected: it means more trusted code and more tables for no extra text.
+  Both checks are exact for NFC except in one case, where they refuse NFC-stable text: a `Maybe` mark whose last starter is decomposable (for example a precomposed `é` followed by a `Maybe` mark). A pair `(p, C)` composes when it has a primary composite, or, for a `Maybe` `C` with a canonical decomposition, when `(p, d)` has one, where `d` is the first code point of `C`'s full decomposition (#178 amendment, decomposition-led). They need one pair table, the existing `ccc` table and one set of decomposable starters. The exhaustive differential against an independent normaliser checks them (`ir-proofs.md` §4). A full NFC check in the verifier (option c) is rejected: it means more trusted code and more tables for no extra text.
 - **Hard deny:** every `Cc`, `Cf`, `Zl`, `Zp` and `Default_Ignorable_Code_Point` of UCD 18.0.0 is denied in the spec itself, independent of the generated tables (the context set excepted).
 - **Kept:** the ZWNJ joining context, and Q4 default (a).
 
@@ -111,6 +111,13 @@ Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The indep
 
 - Decision 3: T1 quantifies over `PARAMS_BYTES = 32` parameter bytes; `RawParams` (the host model, `Abi.lean`) is four `u64` words. The trusted-base item "the host core's match with `Abi.lean`" now includes the 32-byte params and the window offsets 0, 32 and 96.
 - Decision 6: the kernel cases gain the mask cases and the mutants of `ir-proofs.md` §2.1 and §5; the differential smoke and the F6 hostile values include the fourth params word.
+
+**2026-12-06, #178** (accepted by the strategist, 2026-12-06, with the conditions recorded on #178). The decision 9 rule for `NFC_Quick_Check = Maybe` enters the spec, the tables and the verifier (`ir-proofs.md` §3.1). Nothing proved changes: T5 never reads the tables and holds as before, because the `Maybe` branch is still behind `!hardDeny`. T1, T2 and T4 are still #87's obligations.
+
+- **Decision 9, clarified (narrowing only).** "No primary composite for (previous code point, `C`)" means that `p` directly followed by `C` does not compose under NFC. When `C` has a canonical decomposition, the first code point `d` of its full decomposition decides: `p` followed by `C` composes when `(p, d)` has a primary composite. Twelve `Maybe` code points of UCD 18.0.0 have one (U+113C5, U+113C7, U+113C8, U+16121–U+16128, U+16D68), and the literal reading admits non-NFC text with them (U+1611E U+16121). The rule is otherwise as decided: the last starter of a `ccc > 0` mark must have no canonical decomposition, the Hangul syllables included.
+- **The data.** `Tables` gains `maybe` (132 code points, 49 ranges), `decomposable` (12,133 code points, 202 ranges) and `composing` (727 pairs, 560 rows). `WellFormed` checks their order and bounds, and that `maybe` is disjoint from `allowed`. It also fails closed when the composition data is missing. The trusted-base item "`Tables.v1`'s fidelity to the UCD" (decision 5) now includes them. `make tables-check` adds an independent derivation from a newly pinned `CompositionExclusions.txt`. A reference normaliser built from the pinned files, cross-checked against `unicodedata`, is the oracle for the shipped module's verdicts. The rule itself is checked by tests, not proved. A proof would mean writing UAX #15 normalisation in Lean as yet another trusted spec over tables that only tests can check; the property is canonicity, not safety, and T5 and `hardDeny` hold whatever the tables say.
+- **Per field.** The predicate is per field. A field that starts with a lone `Maybe` mark is accepted on its own, since no starter precedes it; a consumer that concatenates fields must not assume NFC across the boundary, because a mark at the start of one field can compose with the end of the previous one.
+- **Decision 4 resources.** The verifier's memory stays one fixed memory of at most 1 MiB. The arena grows from 512 to 640 KiB, and its persistent region from 128 to 160 KiB. The range trees are built in linear time, so the first call stays under the 4,000,000-fuel F3 gate. The F3 and F5 thresholds are unchanged.
 
 ## Rejected alternatives
 

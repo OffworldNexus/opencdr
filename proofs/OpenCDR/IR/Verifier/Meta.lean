@@ -1,6 +1,8 @@
 import OpenCDR.IR.Verifier.Bytes
 import OpenCDR.IR.Verifier.Predicate
 
+set_option compiler.extract_closed false
+
 /-!
 # Typed metadata: the 14 fields of the closed table (design §4.6, ADR-0002 decision 5)
 

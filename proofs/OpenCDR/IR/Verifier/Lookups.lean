@@ -1,17 +1,21 @@
 import OpenCDR.IR.Tables
 import OpenCDR.IR.Verifier.Predicate
 
+set_option compiler.extract_closed false
+
 /-!
-# The builders of the range trees (#245)
+# The builders of the range trees (#245, #178)
 
-`Lookups.ofTables T` turns each sorted table of `T` into a balanced `RangeTree`. Each builder halves
-its list with `halve` (structural, two pointers) and makes the middle range the root; the words are
-converted from `Nat` at node creation, so no converted copy of a table is ever built. The module is
-evaluated once: `OpenCDRWasm` takes `Lookups.ofTables Tables.v1` as a closed term, so the trees are
-built at module initialisation and live in the persistent region of the arena.
+`Lookups.ofTables T` turns each table of `T` (and the fixed hard-deny list) into a balanced `RangeTree`, with
+one builder, `build` (`RangeTree.lean`), and one projection per row shape. The projections give the words the
+tree stores: a pair `(lo, hi)` carries `1`; a class row carries its class; a joining row carries its code;
+a `composing` row `(b, aLo, aHi)` becomes the key range `packKey b aLo .. packKey b aHi`, carrying `1`.
 
-If the depth budget runs out, the rest of a list becomes a right chain. That keeps every table whole
-(`TreeBridge.lean` proves the in-order sequence is the list) whatever the budget is.
+The runtime does not build these trees from the lists: `OpenCDRWasm` reads `Lookups.v1`, the literal constructor
+terms of `Tables/V1Trees.lean`, which `AuditCases` proves equal to `Lookups.ofTables Tables.v1`. The terms are built at
+module initialisation (closed terms are not extracted as static data; see the header of `Tables/V1Trees.lean`). If a table ever exceeded the depth budget, its excess rows would become a
+right chain, so the table stays whole; `TreeBridge.lean` and `AuditCases.lean` prove that no table of `Tables.v1`
+does.
 -/
 
 namespace OpenCDR.IR.Verifier
@@ -27,54 +31,39 @@ def joinCode : JoiningType → UInt64
   | .C => 4
   | .T => 5
 
-def chainPairs : List (Nat × Nat) → RangeTree
-  | [] => .leaf
-  | r :: rs => .node (UInt64.ofNat r.1) (UInt64.ofNat r.2) 1 .leaf (chainPairs rs)
+/-- The word a present range carries: `1`. Named and not inlined, so the row is not a literal (see `Abi.zeroWord`). -/
+@[noinline] def present : UInt64 := 1
 
-def buildPairs : TreeDepth → List (Nat × Nat) → RangeTree
-  | .z, xs => chainPairs xs
-  | .s d, xs =>
-    match halve xs with
-    | (l, r :: rest) =>
-      .node (UInt64.ofNat r.1) (UInt64.ofNat r.2) 1 (buildPairs d l) (buildPairs d rest)
-    | (l, []) => chainPairs l
+/-- A pair row `(lo, hi)`: the range carries `1`. -/
+def projPair (r : Nat × Nat) : UInt64 × UInt64 × UInt64 :=
+  (UInt64.ofNat r.1, UInt64.ofNat r.2, present)
 
-def chainCcc : List (Nat × Nat × Nat) → RangeTree
-  | [] => .leaf
-  | r :: rs => .node (UInt64.ofNat r.1) (UInt64.ofNat r.2.1) (UInt64.ofNat r.2.2) .leaf (chainCcc rs)
+/-- A combining-class row `(lo, hi, ccc)`. -/
+def projCcc (r : Nat × Nat × Nat) : UInt64 × UInt64 × UInt64 :=
+  (UInt64.ofNat r.1, UInt64.ofNat r.2.1, UInt64.ofNat r.2.2)
 
-def buildCcc : TreeDepth → List (Nat × Nat × Nat) → RangeTree
-  | .z, xs => chainCcc xs
-  | .s d, xs =>
-    match halve xs with
-    | (l, r :: rest) =>
-      .node (UInt64.ofNat r.1) (UInt64.ofNat r.2.1) (UInt64.ofNat r.2.2) (buildCcc d l)
-        (buildCcc d rest)
-    | (l, []) => chainCcc l
+/-- A joining row `(lo, hi, type)`: the range carries the type's code. -/
+def projJoin (r : Nat × Nat × JoiningType) : UInt64 × UInt64 × UInt64 :=
+  (UInt64.ofNat r.1, UInt64.ofNat r.2.1, joinCode r.2.2)
 
-def chainJoin : List (Nat × Nat × JoiningType) → RangeTree
-  | [] => .leaf
-  | r :: rs => .node (UInt64.ofNat r.1) (UInt64.ofNat r.2.1) (joinCode r.2.2) .leaf (chainJoin rs)
+/-- A `composing` row `(b, aLo, aHi)`: the key range of the pairs `(a, b)`, carrying `1`. -/
+def projComposing (r : Nat × Nat × Nat) : UInt64 × UInt64 × UInt64 :=
+  (packKey (UInt64.ofNat r.1) (UInt64.ofNat r.2.1), packKey (UInt64.ofNat r.1) (UInt64.ofNat r.2.2), present)
 
-def buildJoin : TreeDepth → List (Nat × Nat × JoiningType) → RangeTree
-  | .z, xs => chainJoin xs
-  | .s d, xs =>
-    match halve xs with
-    | (l, r :: rest) =>
-      .node (UInt64.ofNat r.1) (UInt64.ofNat r.2.1) (joinCode r.2.2) (buildJoin d l)
-        (buildJoin d rest)
-    | (l, []) => chainJoin l
-
-/-- Twelve halvings: 4,096 ranges, against 810 in the largest table. -/
+/-- Twelve levels: the budget for the depth of every tree (4,095 ranges). The largest table, `allowed` with 810
+ranges, needs ten levels, so the budget holds every table with room to spare. -/
 def treeBudget : TreeDepth :=
   .s (.s (.s (.s (.s (.s (.s (.s (.s (.s (.s (.s .z)))))))))))
 
-/-- The trees of the text predicate for the tables `T`, and of the fixed hard-deny ranges. -/
+/-- The trees of the text predicate for the tables `T` (and the fixed hard-deny list). -/
 def Lookups.ofTables (T : Tables) : Lookups :=
-  { allowed := buildPairs treeBudget T.allowed
-    ccc := buildCcc treeBudget T.ccc
-    joining := buildJoin treeBudget T.joining
-    emojiVsBases := buildPairs treeBudget T.emojiVsBases
-    hardDeny := buildPairs treeBudget hardDenyRanges }
+  { allowed := build projPair treeBudget T.allowed
+    ccc := build projCcc treeBudget T.ccc
+    joining := build projJoin treeBudget T.joining
+    emojiVsBases := build projPair treeBudget T.emojiVsBases
+    hardDeny := build projPair treeBudget hardDenyRanges
+    maybe := build projPair treeBudget T.maybe
+    decomposable := build projPair treeBudget T.decomposable
+    composing := build projComposing treeBudget T.composing }
 
 end OpenCDR.IR.Verifier

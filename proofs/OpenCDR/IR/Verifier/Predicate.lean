@@ -1,27 +1,28 @@
 import OpenCDR.IR.Verifier.Utf8
-import OpenCDR.IR.Verifier.RangeTree
+import OpenCDR.IR.Verifier.Maybe
+
+set_option compiler.extract_closed false
 
 /-!
-# The metadata text predicate over the generated tables (ADR-0002 decision 5, ADR-0004 decision 9)
+# The metadata text predicate over the generated tables (ADR-0002 decision 5, ADR-0004 decision 9, #178)
 
-This mirrors `Text.lean`'s position rules one-to-one (okAt, allOkAt, canonicallyOrdered,
-isolatesBalanced, joinsLeft and joinsRight, and the hard-deny list); it is a second implementation,
-not an independent derivation.
+This mirrors `Text.lean`'s position rules one-to-one (okAt, the canonical-order check, isolatesBalanced,
+joinsLeft and joinsRight, the hard-deny list, and the `Maybe` rule of `Maybe.lean`); it is a second
+implementation, not an independent derivation.
 
-Every table lookup is `RangeTree.find` on the balanced trees of `Lookups` (#245), not a linear scan.
-`TreeBridge.lean` proves that each tree answers as the list function it replaces (`inSorted`,
-`cccOf`, `joiningOf`, `inAny`), so the lookups are the same function of the code point. That is all
-it proves. No theorem equates `textOk` over the trees with a list-based predicate: the predicate's
-own agreement with `Text.lean` rests on the kernel cases of `VerifierCases` (the verdicts of both
-readings on each case, and `hardDeny` at every breakpoint), and the T1 and T2 proofs (#87) must close
-it.
+Every table lookup is `RangeTree.find` on the balanced trees of `Lookups` (#245), not a linear scan, and
+the canonical-order check shares the one combining-class lookup of each code point (#178). The bridges in
+`OrderBridge.lean`, `TreeBridge.lean` and `TreeBridgeMaybe.lean` prove that each tree answers as the list
+function it replaces. That is all they prove. No theorem equates `textOk` over the trees with the list-based
+predicate of `Text.lean`: the predicate's agreement with the spec rests on the kernel cases of `VerifierCases`
+and `VerifierMaybeCases` (the verdicts of both readings), and T1 and T2 (#87) must close it.
 -/
 
 namespace OpenCDR.IR.Verifier
 
 /-- The fixed hard-deny ranges: `Cc`, `Cf`, `Zl`, `Zp` and `Default_Ignorable_Code_Point` of UCD 18.0.0
-(fixed here, so the rule holds whatever the generated tables say). Sorted and disjoint. The context
-set is dispatched before this list. -/
+(fixed here, so the rule holds whatever the generated tables say). Sorted and disjoint. The context set
+is dispatched before this list. -/
 def hardDenyRanges : List (Nat × Nat) :=
   [(0x0000, 0x001F), (0x007F, 0x009F), (0x00AD, 0x00AD), (0x034F, 0x034F), (0x0600, 0x0605),
    (0x061C, 0x061C), (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2),
@@ -57,12 +58,8 @@ def isBidiMark (c : UInt64) : Bool :=
 def isNoncharacter (c : UInt64) : Bool :=
   (leW 0xFDD0 c && leW c 0xFDEF) || leW 0xFFFE (c % 0x10000)
 
-/-- Whether `c` is in the tree `t` (its ranges carry `1`). -/
-def inTree (t : RangeTree) (c : UInt64) : Bool :=
-  decide (t.find c = 1)
-
-/-- Refused whatever the tables say: the hard-deny tree, the surrogates, the noncharacters and anything
-above U+10FFFF. -/
+/-- Refused whatever the tables say: the hard-deny tree, the surrogates, the noncharacters and anything above
+U+10FFFF. -/
 def hardDeny (L : Lookups) (c : UInt64) : Bool :=
   inTree L.hardDeny c || (leW 0xD800 c && leW c 0xDFFF) || isNoncharacter c
     || leW 0x110000 c
@@ -73,8 +70,7 @@ def viramaBefore (L : Lookups) (rev : List UInt64) : Bool :=
   | p :: _ => decide (L.ccc.find p = viramaCcc)
   | [] => false
 
-/-- The joining code of the first code point of `cs` that is not transparent, if there is one. A
-local `head?`-style match (see `Bytes.firstByte`). -/
+/-- The joining code of the first code point of `cs` that is not transparent, if there is one. -/
 def nearestNonT (tbl : RangeTree) : List UInt64 → Option UInt64
   | [] => none
   | c :: rest =>
@@ -93,8 +89,9 @@ def joinsRight (L : Lookups) (after : List UInt64) : Bool :=
   | some j => decide (j = 2) || decide (j = 3)
   | none => false
 
-/-- May `c` follow `rev` (reversed) with `after` still to come? -/
-def okAt (L : Lookups) (rev : List UInt64) (c : UInt64) (after : List UInt64) : Bool :=
+/-- May `c` follow `rev` (reversed) with `after` still to come? `s` is the carried state (the last starter and the
+class of the previous code point), and `k` is the class of `c` (one lookup, shared with the order check). -/
+def okAt (L : Lookups) (rev : List UInt64) (s : Carry) (k c : UInt64) (after : List UInt64) : Bool :=
   if decide (c = zwj) then viramaBefore L rev
   else if decide (c = zwnj) then viramaBefore L rev || (joinsLeft L rev && joinsRight L after)
   else if decide (c = vs15) || decide (c = vs16) then
@@ -102,18 +99,17 @@ def okAt (L : Lookups) (rev : List UInt64) (c : UInt64) (after : List UInt64) : 
     | p :: _ => inTree L.emojiVsBases p
     | [] => false
   else if isBidiMark c || isIsolateOpen c || decide (c = pdi) then true
-  else !hardDeny L c && inTree L.allowed c
+  else !hardDeny L c && (inTree L.allowed c || (inTree L.maybe c && maybeOk L rev s k c))
 
-def allOkAt (L : Lookups) : List UInt64 → List UInt64 → Bool
-  | _, [] => true
-  | rev, c :: after => okAt L rev c after && allOkAt L (c :: rev) after
-
-/-- Canonical ordering: a mark never follows a mark of a higher combining class. -/
-def canonicallyOrdered (L : Lookups) : UInt64 → List UInt64 → Bool
-  | _, [] => true
-  | prev, c :: rest =>
+/-- The code points one by one, with the carried state: each code point passes `okAt`, and its class is not
+below the previous class unless it is 0 (canonical order, `canonicallyOrdered` of `Text.lean`). The starter and
+the class are updated on every code point, the context set included. -/
+def cpsOkFrom (L : Lookups) : List UInt64 → Carry → List UInt64 → Bool
+  | _, _, [] => true
+  | rev, s, c :: after =>
     let k := L.ccc.find c
-    (decide (k = 0) || leW prev k) && canonicallyOrdered L k rest
+    okAt L rev s k c after && (decide (k = 0) || leW s.pk k)
+      && cpsOkFrom L (c :: rev) ⟨if decide (k = 0) then c else s.ls, k⟩ after
 
 /-- Isolates open and close in pairs, nest at most `maxIsolateDepth` deep, and end closed. -/
 def isolatesBalanced : UInt64 → List UInt64 → Bool
@@ -123,8 +119,9 @@ def isolatesBalanced : UInt64 → List UInt64 → Bool
     else if decide (c = pdi) then ltW 0 depth && isolatesBalanced (depth - 1) rest
     else isolatesBalanced depth rest
 
+/-- The code-point rules over a whole field: the carried-state pass, then the isolates. -/
 def cpsOk (L : Lookups) (cps : List UInt64) : Bool :=
-  allOkAt L [] cps && canonicallyOrdered L 0 cps && isolatesBalanced 0 cps
+  cpsOkFrom L [] ⟨0x110000, 0⟩ cps && isolatesBalanced 0 cps
 
 /-- The text predicate on bytes: well-formed UTF-8 whose code points pass `cpsOk`. -/
 def textOk (L : Lookups) (bytes : List UInt8) : Bool :=

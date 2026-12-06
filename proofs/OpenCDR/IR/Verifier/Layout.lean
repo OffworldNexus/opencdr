@@ -1,6 +1,8 @@
 import OpenCDR.IR.Abi
 import OpenCDR.IR.Verifier.Bytes
 
+set_option compiler.extract_closed false
+
 /-!
 # Layouts, colour spaces and the 32 parameter bytes (IR v1: ADR-0002 decisions 2, 3 and 8; #181)
 

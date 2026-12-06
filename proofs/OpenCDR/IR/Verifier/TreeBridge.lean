@@ -1,37 +1,38 @@
-import OpenCDR.IR.Verifier.Lookups
+import OpenCDR.IR.Verifier.OrderBridge
 
 /-!
-# The bridge: the range trees answer as the list functions do (#245)
+# The bridge: the range trees answer as the list functions do (#245, #178)
 
-The reference list functions live here, not in the verifier: the wasm module never links them. Each
-tree of `Lookups.ofTables T` answers as the list function it replaces, for every sorted, disjoint
-table (`Tables.WellFormed`, and `hardDenyRanges` for the hard-deny tree):
+The reference list functions live here, not in the verifier: the wasm module never links them. Each tree of
+`Lookups.ofTables T` answers as the list function it replaces, for every sorted, disjoint table
+(`Tables.WellFormed`, and `hardDenyRanges` for the hard-deny tree):
 
 * `inTree L.allowed c = inSorted T.allowed c`, and `inTree L.emojiVsBases c = inSorted T.emojiVsBases c`;
 * `L.ccc.find c = cccOf T.ccc c`;
 * `L.joining.find c = joiningOf T.joining c`;
 * `inTree L.hardDeny c = inAny hardDenyRanges c`.
 
-These are lookup-level statements about the code point. They do not equate `textOk` over the trees
-with a list-based predicate: no theorem here does that. The predicate rests on the kernel cases of
-`VerifierCases`, and T1 and T2 (#87) must close the gap. The instances at `Tables.v1` and the depth
-facts are in `AuditCases.lean`, which may import the tables.
+`TreeBridgeMaybe.lean` states the same for the three #178 trees (`maybe`, `decomposable`, `composing`).
 
-The proof has five steps, each for any `TreeDepth` (the shape of the tree does not matter):
+These are lookup-level statements about the code point. They do not equate `textOk` over the trees with a list
+predicate: no theorem here does that. The predicate rests on the kernel cases of `VerifierCases` and
+`VerifierMaybeCases`, and T1 and T2 (#87) must close the gap. The instances at `Tables.v1` and the depth facts
+are in `AuditCases.lean`, which may import the tables.
 
-1. `ltW` and `leW` are the order on `Nat` (a bit-level identity, proved from `Nat.testBit`);
-2. the in-order sequence of a built tree is the list it was built from (`halve` splits its input);
-3. a tree answers as the scan of its in-order sequence (induction on the tree, under sortedness);
-4. the list functions are that scan (induction on the list);
-5. the sorted tables give sorted trees.
-
-No `native_decide`, no `sorry`, no `Array`, and no import of the tables: a theorem about any sorted
-table.
+The proof has four steps, each for any `TreeDepth` (the shape of the tree does not matter): the in-order
+sequence of a built tree is its rows (`OrderBridge.lean`); a tree answers as the scan of its in-order sequence
+(induction on the tree, under sortedness); the list functions are that scan (induction on the list); and the
+sorted tables give sorted trees. No `native_decide`, no `sorry`, no `Array`, and no import of the tables.
 -/
 
 namespace OpenCDR.IR.Verifier
 
 open OpenCDR.IR.Text (JoiningType sortedRanges)
+
+/-- The depth of a tree (proof and check only). -/
+def RangeTree.depth : RangeTree → Nat
+  | .leaf => 0
+  | .node _ _ _ l r => max l.depth r.depth + 1
 
 /-! ## 0. The reference list functions (the spec side of each tree) -/
 
@@ -65,210 +66,27 @@ def joiningOf : List (Nat × Nat × JoiningType) → UInt64 → UInt64
     else if leW c (UInt64.ofNat r.2.1) then joinCode r.2.2
     else joiningOf rs c
 
-/-! ## 1. `ltW` and `leW` are the order on `Nat` -/
-
-theorem p63 : (2 : Nat) ^ 63 = 9223372036854775808 := by decide
-
-theorem p64 : (2 : Nat) ^ 64 = 18446744073709551616 := by decide
-
-theorem testBit63_iff (n : Nat) (h : n < 18446744073709551616) :
-    n.testBit 63 = true ↔ 9223372036854775808 ≤ n := by
-  rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_eq]
-  omega
-
-theorem testBit63_eq (n : Nat) (h : n < 18446744073709551616) :
-    n.testBit 63 = decide (9223372036854775808 ≤ n) := by
-  rw [Bool.eq_iff_iff, testBit63_iff n h, decide_eq_true_eq]
-
-theorem top_key (n : Nat) (h : n < 18446744073709551616) :
-    n / 9223372036854775808 = 1 ↔ n.testBit 63 = true := by
-  rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_eq]
-  omega
-
-/-- The borrow of `x - y` at bit 63, as Nat arithmetic: the expression of `ltW` is `x < y`. -/
-theorem nat_borrow (x y : Nat) (hx : x < 18446744073709551616) (hy : y < 18446744073709551616) :
-    ((((x ^^^ 18446744073709551615) &&& y) ||| (((x ^^^ y) ^^^ 18446744073709551615) &&&
-      ((18446744073709551616 - y + x) % 18446744073709551616))) / 9223372036854775808 = 1)
-      ↔ x < y := by
-  have hM63 : (18446744073709551615 : Nat).testBit 63 = true := by decide
-  have hd : (18446744073709551616 - y + x) % 18446744073709551616 < 18446744073709551616 :=
-    Nat.mod_lt _ (by decide)
-  have hE : ((x ^^^ 18446744073709551615) &&& y) < 18446744073709551616 :=
-    Nat.lt_of_le_of_lt Nat.and_le_right hy
-  have hF : (((x ^^^ y) ^^^ 18446744073709551615) &&&
-      ((18446744073709551616 - y + x) % 18446744073709551616)) < 18446744073709551616 :=
-    Nat.lt_of_le_of_lt Nat.and_le_right hd
-  have hT : (((x ^^^ 18446744073709551615) &&& y) ||| (((x ^^^ y) ^^^ 18446744073709551615) &&&
-      ((18446744073709551616 - y + x) % 18446744073709551616))) < 18446744073709551616 := by
-    have := Nat.or_lt_two_pow (n := 64) (by rw [p64]; exact hE) (by rw [p64]; exact hF)
-    rw [p64] at this
-    exact this
-  rw [top_key _ hT, Nat.testBit_or, Nat.testBit_and, Nat.testBit_and, Nat.testBit_xor,
-    Nat.testBit_xor, Nat.testBit_xor, hM63, testBit63_eq x hx, testBit63_eq y hy,
-    testBit63_eq _ hd]
-  by_cases h1 : 9223372036854775808 ≤ x <;> by_cases h2 : 9223372036854775808 ≤ y <;>
-    by_cases h3 : 9223372036854775808 ≤ (18446744073709551616 - y + x) % 18446744073709551616 <;>
-    simp [h1, h2, h3] <;> omega
-
-theorem ltW_iff (a b : UInt64) : ltW a b = true ↔ a.toNat < b.toNat := by
-  have hx : a.toNat < 18446744073709551616 := a.toNat_lt_size
-  have hy : b.toNat < 18446744073709551616 := b.toNat_lt_size
-  have hM : (0xFFFFFFFFFFFFFFFF : UInt64).toNat = 18446744073709551615 := by decide
-  have h63 : (63 : UInt64).toNat % 64 = 63 := by decide
-  have h1 : (1 : UInt64).toNat = 1 := by decide
-  unfold ltW
-  simp only [decide_eq_true_eq]
-  rw [← UInt64.toNat_inj, UInt64.toNat_shiftRight, h63, h1]
-  simp only [UInt64.toNat_or, UInt64.toNat_and, UInt64.toNat_xor, UInt64.toNat_sub, hM, p64]
-  rw [Nat.shiftRight_eq_div_pow, p63]
-  exact nat_borrow a.toNat b.toNat hx hy
-
-theorem leW_iff (a b : UInt64) : leW a b = true ↔ a.toNat ≤ b.toNat := by
-  unfold leW
-  by_cases hl : b.toNat < a.toNat
-  · have h : ltW b a = true := (ltW_iff b a).mpr hl
-    simp [h] <;> omega
-  · have h : ltW b a = false := by
-      cases hc : ltW b a
-      · rfl
-      · exact absurd ((ltW_iff b a).mp hc) hl
-    simp [h] <;> omega
-
-theorem ltW_of_lt {a b : UInt64} (h : a.toNat < b.toNat) : ltW a b = true :=
-  (ltW_iff a b).mpr h
-
-theorem ltW_of_le {a b : UInt64} (h : b.toNat ≤ a.toNat) : ltW a b = false := by
-  cases hc : ltW a b
-  · rfl
-  · have := (ltW_iff a b).mp hc
-    omega
-
-theorem leW_of_le {a b : UInt64} (h : a.toNat ≤ b.toNat) : leW a b = true :=
-  (leW_iff a b).mpr h
-
-theorem leW_of_lt {a b : UInt64} (h : b.toNat < a.toNat) : leW a b = false := by
-  cases hc : leW a b
-  · rfl
-  · have := (leW_iff a b).mp hc
-    omega
-
-/-! ## 2. The in-order sequence, the reference scan, and the split -/
-
-/-- The in-order sequence of a tree: its ranges and their words, sorted by `lo`. -/
-def RangeTree.entries : RangeTree → List (UInt64 × UInt64 × UInt64)
-  | .leaf => []
-  | .node lo hi v l r => l.entries ++ (lo, hi, v) :: r.entries
-
-/-- The depth of a tree (proof and check only). -/
-def RangeTree.depth : RangeTree → Nat
-  | .leaf => 0
-  | .node _ _ _ l r => max l.depth r.depth + 1
-
 /-- The lookup of a sequence of ranges, first match or stop, exactly as `RangeTree.find`. -/
 def scanU : List (UInt64 × UInt64 × UInt64) → UInt64 → UInt64
   | [], _ => 0
   | (lo, hi, v) :: rs, c => if ltW c lo then 0 else if leW c hi then v else scanU rs c
 
-/-- The triples of a `Nat` table, as the trees hold them. -/
+/-- The rows of each table as the trees hold them: the same projections `Lookups.ofTables` builds with. -/
 def entriesPairs (xs : List (Nat × Nat)) : List (UInt64 × UInt64 × UInt64) :=
-  xs.map fun r => (UInt64.ofNat r.1, UInt64.ofNat r.2, 1)
+  xs.map projPair
 
 def entriesCcc (xs : List (Nat × Nat × Nat)) : List (UInt64 × UInt64 × UInt64) :=
-  xs.map fun r => (UInt64.ofNat r.1, UInt64.ofNat r.2.1, UInt64.ofNat r.2.2)
+  xs.map projCcc
 
 def entriesJoin (xs : List (Nat × Nat × JoiningType)) : List (UInt64 × UInt64 × UInt64) :=
-  xs.map fun r => (UInt64.ofNat r.1, UInt64.ofNat r.2.1, joinCode r.2.2)
+  xs.map projJoin
+
+def entriesComposing (xs : List (Nat × Nat × Nat)) : List (UInt64 × UInt64 × UInt64) :=
+  xs.map projComposing
 
 /-- Sorted and disjoint: the `Nat` shape of `sortedRanges` (`Tables.lean`), read on the words. -/
 def SortedT (L : List (UInt64 × UInt64 × UInt64)) : Prop :=
   L.Pairwise (fun a b => a.2.1.toNat < b.1.toNat) ∧ ∀ r ∈ L, r.1.toNat ≤ r.2.1.toNat
-
-theorem revOnto_eq : ∀ (acc s : List α), revOnto acc s = revOnto acc [] ++ s
-  | [], s => by simp [revOnto]
-  | x :: acc, s => by
-    simp only [revOnto]
-    rw [revOnto_eq acc (x :: s), revOnto_eq acc [x]]
-    simp
-
-theorem halveAux_append : ∀ (fast acc rest : List α),
-    (halveAux fast acc rest).1 ++ (halveAux fast acc rest).2 = revOnto acc [] ++ rest
-  | [], acc, rest => by simp [halveAux]
-  | [_], acc, rest => by simp [halveAux]
-  | _ :: _ :: fs, acc, x :: rest => by
-    simp only [halveAux]
-    rw [halveAux_append fs (x :: acc) rest]
-    simp only [revOnto]
-    rw [revOnto_eq acc [x]]
-    simp
-  | _ :: _ :: _, acc, [] => by simp [halveAux]
-
-theorem halve_append (xs : List α) : (halve xs).1 ++ (halve xs).2 = xs := by
-  simp [halve, halveAux_append, revOnto]
-
-/-! ## 3. The builders keep the table in order -/
-
-theorem entries_chainPairs (xs : List (Nat × Nat)) :
-    (chainPairs xs).entries = entriesPairs xs := by
-  induction xs with
-  | nil => rfl
-  | cons r rs ih => simp [chainPairs, RangeTree.entries, entriesPairs, ih]
-
-theorem entries_chainCcc (xs : List (Nat × Nat × Nat)) :
-    (chainCcc xs).entries = entriesCcc xs := by
-  induction xs with
-  | nil => rfl
-  | cons r rs ih => simp [chainCcc, RangeTree.entries, entriesCcc, ih]
-
-theorem entries_chainJoin (xs : List (Nat × Nat × JoiningType)) :
-    (chainJoin xs).entries = entriesJoin xs := by
-  induction xs with
-  | nil => rfl
-  | cons r rs ih => simp [chainJoin, RangeTree.entries, entriesJoin, ih]
-
-theorem entries_buildPairs : ∀ (d : TreeDepth) (xs : List (Nat × Nat)),
-    (buildPairs d xs).entries = entriesPairs xs
-  | .z, xs => entries_chainPairs xs
-  | .s d, xs => by
-    have hxs := halve_append xs
-    rcases hh : halve xs with ⟨l, rest⟩
-    rw [hh] at hxs
-    simp only [buildPairs, hh]
-    rcases rest with _ | ⟨r, rest⟩
-    · simp only [List.append_nil] at hxs
-      subst hxs
-      exact entries_chainPairs _
-    · simp only [RangeTree.entries, entries_buildPairs d l, entries_buildPairs d rest,
-        entriesPairs, List.map_cons, ← hxs, List.map_append]
-
-theorem entries_buildCcc : ∀ (d : TreeDepth) (xs : List (Nat × Nat × Nat)),
-    (buildCcc d xs).entries = entriesCcc xs
-  | .z, xs => entries_chainCcc xs
-  | .s d, xs => by
-    have hxs := halve_append xs
-    rcases hh : halve xs with ⟨l, rest⟩
-    rw [hh] at hxs
-    simp only [buildCcc, hh]
-    rcases rest with _ | ⟨r, rest⟩
-    · simp only [List.append_nil] at hxs
-      subst hxs
-      exact entries_chainCcc _
-    · simp only [RangeTree.entries, entries_buildCcc d l, entries_buildCcc d rest,
-        entriesCcc, List.map_cons, ← hxs, List.map_append]
-
-theorem entries_buildJoin : ∀ (d : TreeDepth) (xs : List (Nat × Nat × JoiningType)),
-    (buildJoin d xs).entries = entriesJoin xs
-  | .z, xs => entries_chainJoin xs
-  | .s d, xs => by
-    have hxs := halve_append xs
-    rcases hh : halve xs with ⟨l, rest⟩
-    rw [hh] at hxs
-    simp only [buildJoin, hh]
-    rcases rest with _ | ⟨r, rest⟩
-    · simp only [List.append_nil] at hxs
-      subst hxs
-      exact entries_chainJoin _
-    · simp only [RangeTree.entries, entries_buildJoin d l, entries_buildJoin d rest,
-        entriesJoin, List.map_cons, ← hxs, List.map_append]
 
 /-! ## 4. A tree answers as the scan of its in-order sequence -/
 
@@ -491,45 +309,58 @@ theorem sortedT_map_pairs {α : Type} (xs : List α) (p : α → Nat × Nat) (w 
     rw [ofNat_toNat _ (hlo r hr), ofNat_toNat _ (hbd r hr)]
     exact hwf (p r) (List.mem_map_of_mem hr)
 
+
 /-! ## 6. The bridge for each tree -/
+
+theorem build_pairs_entries (d : TreeDepth) (xs : List (Nat × Nat)) :
+    (build projPair d xs).entries = entriesPairs xs :=
+  build_entries projPair d xs
+
+theorem build_ccc_entries (d : TreeDepth) (xs : List (Nat × Nat × Nat)) :
+    (build projCcc d xs).entries = entriesCcc xs :=
+  build_entries projCcc d xs
+
+theorem build_join_entries (d : TreeDepth) (xs : List (Nat × Nat × JoiningType)) :
+    (build projJoin d xs).entries = entriesJoin xs :=
+  build_entries projJoin d xs
 
 theorem allowed_bridge (xs : List (Nat × Nat)) (d : TreeDepth) (hs : sortedRanges xs = true)
     (hbd : ∀ r ∈ xs, r.2 < 18446744073709551616) (c : UInt64) :
-    (buildPairs d xs).find c = 1 ↔ inSorted xs c = true := by
-  have hsort : SortedT (buildPairs d xs).entries := by
-    rw [entries_buildPairs]
+    (build projPair d xs).find c = 1 ↔ inSorted xs c = true := by
+  have hsort : SortedT (build projPair d xs).entries := by
+    rw [build_pairs_entries]
     exact sortedT_map_pairs xs (fun r => r) (fun _ => 1) (by simpa using hs) hbd
-  rw [find_eq _ hsort c, entries_buildPairs, inSorted_eq_scan]
+  rw [find_eq _ hsort c, build_pairs_entries, inSorted_eq_scan]
   simp
 
 /-- The hard-deny tree answers as `inAny` over its sorted ranges. -/
 theorem hardDeny_bridge (xs : List (Nat × Nat)) (d : TreeDepth) (hs : sortedRanges xs = true)
     (hbd : ∀ r ∈ xs, r.2 < 18446744073709551616) (c : UInt64) :
-    (buildPairs d xs).find c = 1 ↔ inAny xs c = true := by
+    (build projPair d xs).find c = 1 ↔ inAny xs c = true := by
   obtain ⟨hp, hw⟩ := sortedRanges_pairwise xs hs
-  have hsort : SortedT (buildPairs d xs).entries := by
-    rw [entries_buildPairs]
+  have hsort : SortedT (build projPair d xs).entries := by
+    rw [build_pairs_entries]
     exact sortedT_map_pairs xs (fun r => r) (fun _ => 1) (by simpa using hs) hbd
-  rw [find_eq _ hsort c, entries_buildPairs, inAny_eq_scan xs hp hw hbd c]
+  rw [find_eq _ hsort c, build_pairs_entries, inAny_eq_scan xs hp hw hbd c]
   simp
 
 theorem ccc_bridge (xs : List (Nat × Nat × Nat)) (d : TreeDepth)
     (hs : sortedRanges (xs.map fun r => (r.1, r.2.1)) = true)
     (hbd : ∀ r ∈ xs, r.2.1 < 18446744073709551616) (c : UInt64) :
-    (buildCcc d xs).find c = cccOf xs c := by
-  have hsort : SortedT (buildCcc d xs).entries := by
-    rw [entries_buildCcc]
+    (build projCcc d xs).find c = cccOf xs c := by
+  have hsort : SortedT (build projCcc d xs).entries := by
+    rw [build_ccc_entries]
     exact sortedT_map_pairs xs (fun r => (r.1, r.2.1)) (fun r => UInt64.ofNat r.2.2) hs hbd
-  rw [find_eq _ hsort c, entries_buildCcc, cccOf_eq_scan]
+  rw [find_eq _ hsort c, build_ccc_entries, cccOf_eq_scan]
 
 theorem joining_bridge (xs : List (Nat × Nat × JoiningType)) (d : TreeDepth)
     (hs : sortedRanges (xs.map fun r => (r.1, r.2.1)) = true)
     (hbd : ∀ r ∈ xs, r.2.1 < 18446744073709551616) (c : UInt64) :
-    (buildJoin d xs).find c = joiningOf xs c := by
-  have hsort : SortedT (buildJoin d xs).entries := by
-    rw [entries_buildJoin]
+    (build projJoin d xs).find c = joiningOf xs c := by
+  have hsort : SortedT (build projJoin d xs).entries := by
+    rw [build_join_entries]
     exact sortedT_map_pairs xs (fun r => (r.1, r.2.1)) (fun r => joinCode r.2.2) hs hbd
-  rw [find_eq _ hsort c, entries_buildJoin, joiningOf_eq_scan]
+  rw [find_eq _ hsort c, build_join_entries, joiningOf_eq_scan]
 
 /-- The `Tables.WellFormed` parts, as the builders need them. -/
 theorem wellFormed_parts (T : OpenCDR.IR.Text.Tables) (hw : T.WellFormed = true) :
@@ -537,7 +368,7 @@ theorem wellFormed_parts (T : OpenCDR.IR.Text.Tables) (hw : T.WellFormed = true)
       sortedRanges (T.joining.map fun r => (r.1, r.2.1)) = true ∧
         sortedRanges T.emojiVsBases = true := by
   simp only [OpenCDR.IR.Text.Tables.WellFormed, Bool.and_eq_true] at hw
-  exact ⟨hw.1.1.1, hw.1.1.2, hw.1.2, hw.2⟩
+  exact ⟨hw.1.1.1.1, hw.1.1.1.2, hw.1.1.2, hw.1.2⟩
 
 /-- The verifier's lookups over `Lookups.ofTables T` answer as the list functions over `T`. -/
 theorem lookups_allowed (T : OpenCDR.IR.Text.Tables) (hw : T.WellFormed = true)

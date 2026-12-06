@@ -1,6 +1,9 @@
 name = "opencdr-proofs"
 version = "0.1.0"
 defaultTargets = ["OpenCDR"]
+# Closed constructor terms are built at initialisation, not emitted as static data: each module of the verifier's
+# closure sets `compiler.extract_closed false` (a lakefile `leanOptions` entry is refused by this toolchain's `-D`
+# check). The build's static-constructor gate (scripts/verifier-build.sh) refuses any static object with scalar bytes.
 
 # Spec, ABI model, theorem statements and kernel-evaluated cases.
 [[lean_lib]]

@@ -18,8 +18,9 @@ def render_rust(tables: Tables) -> str:
         "//! Sorted, non-overlapping inclusive ranges, searched by `tables::lookup`. Mirrors `Tables.v1` and",
         "//! `invisibleRanges` in `proofs/OpenCDR/IR/Tables/V1.lean`.",
         "",
-        "// `CCC`, `JOINING`, `EMOJI_VS_BASES` and `INVISIBLE` are read by the cross-checks in",
-        "// `tables::lookup` and `tables::text` only, until the Rust reference verifier reads them (#133).",
+        "// `CCC`, `JOINING`, `EMOJI_VS_BASES`, `INVISIBLE` and `MAYBE` are read by the cross-checks in `tables::lookup`",
+        "// and `tables::text` only, until the Rust reference verifier reads them (#133). The decomposition tables",
+        "// (`DECOMPOSABLE`, `COMPOSING`) are emitted only into the Lean outputs (`proofs/OpenCDR/IR/Tables/`).",
         "#![allow(dead_code)]",
         "",
         "use super::Joining;",
@@ -68,5 +69,16 @@ def render_rust(tables: Tables) -> str:
         "pub static INVISIBLE: &[(u32, u32)] = &[",
     ]
     out += [f"    ({hex_cp(lo)}, {hex_cp(hi)})," for lo, hi in tables.invisible]
-    out += ["];", ""]
+    out += [
+        "];",
+        "",
+        "/// `NFC_Quick_Check = Maybe` code points that pass the other filters of `ALLOWED` (#178). Disjoint from it.",
+        "#[rustfmt::skip]",
+        "pub static MAYBE: &[(u32, u32)] = &[",
+    ]
+    out += [f"    ({hex_cp(lo)}, {hex_cp(hi)})," for lo, hi in tables.maybe]
+    out += [
+        "];",
+        "",
+    ]
     return "\n".join(out)

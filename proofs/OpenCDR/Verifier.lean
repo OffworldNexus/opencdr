@@ -3,6 +3,8 @@ import OpenCDR.IR.Tables
 import OpenCDR.IR.Verifier.Machine
 import OpenCDR.IR.Verifier.Lookups
 
+set_option compiler.extract_closed false
+
 /-!
 # The shipped IR v1 verifier as a `VerifierAbi` (ADR-0004; the wasm module is #166)
 

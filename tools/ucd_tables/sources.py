@@ -14,7 +14,7 @@ import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
 
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2
 UCD_VERSION = "18.0.0"
 UCD_BASE_URL = f"https://www.unicode.org/Public/{UCD_VERSION}/ucd/"
 CODE_POINTS = 0x110000
@@ -56,6 +56,13 @@ UCD_FILES: tuple[tuple[str, str, str], ...] = (
         "emoji-variation-sequences.txt",
         "emoji/emoji-variation-sequences.txt",
         "ff1707564aa1f1b2fcf4ec92d609d4cb26940bc0d4dcf07f5328ad6879e84da3",
+    ),
+    (
+        # #178: the full composition exclusions (with the singletons and the non-starter decompositions, which
+        # the generator derives), for the primary composites of the `composing` table.
+        "CompositionExclusions.txt",
+        "CompositionExclusions.txt",
+        "c759b100e9ae8960ae6b50fc5765950a7581fd9f30d4ef95f68f25a6d97e818e",
     ),
 )
 

@@ -8,7 +8,8 @@ never from a verifier. Nothing here imports the verifier.
 
 * `utf8Decode` follows Table 3-7 (well-formed UTF-8 byte sequences) row by row.
 * `cpsOk` states the code-point rules position by position (it looks back and ahead freely;
-  it is not a streaming automaton).
+  it is not a streaming automaton). NFC is canonical ordering plus `NFC_Quick_Check`: `Yes` code
+  points pass, and a `Maybe` code point passes only where it cannot compose (`maybeOk`).
 * The Unicode-derived sets are **data** in `Tables` (generated from the pinned UCD, exhaustively
   cross-checked against an independent library). The security-critical denials that never change
   between Unicode versions (`hardDeny`) and the context set are fixed here, so the bidi theorem
@@ -75,8 +76,6 @@ def utf8Decode : List UInt8 → Option (List Nat)
     else none
 
 /-! ## Tables (data, generated from the pinned UCD; see ADR-0004 "Unicode tables") -/
-
-def inRanges (rs : List (Nat × Nat)) (c : Nat) : Bool := rs.any fun r => r.1 ≤ c && c ≤ r.2
 
 def Tables.cccOf (T : Tables) (c : Nat) : Nat :=
   match T.ccc.find? (fun r => r.1 ≤ c && c ≤ r.2.1) with
@@ -149,6 +148,50 @@ def viramaBefore (T : Tables) (revBefore : List Nat) : Bool :=
   | some p => T.cccOf p == VIRAMA_CCC
   | none => false
 
+/-! ## `NFC_Quick_Check = Maybe` (UAX #15; ADR-0004 decision 9, amended by #178) -/
+
+/-- Hangul syllable composition (Unicode §3.12), by arithmetic: a leading consonant and a vowel make
+an LV syllable; an LV syllable and a trailing consonant make an LVT syllable. -/
+def hangulComposes (a b : Nat) : Bool :=
+  (0x1100 ≤ a && a ≤ 0x1112 && 0x1161 ≤ b && b ≤ 0x1175)
+    || (0xAC00 ≤ a && a ≤ 0xD7A3 && (a - 0xAC00) % 28 == 0 && 0x11A8 ≤ b && b ≤ 0x11C2)
+
+/-- `a` directly followed by `b` composes under NFC: Hangul arithmetic, or a row of `T.composing`
+(which leaves out a mark `b` after a decomposable `a`; `maybeOk` never asks for that pair). -/
+def Tables.composes (T : Tables) (a b : Nat) : Bool :=
+  hangulComposes a b || T.composing.any fun r => r.1 == b && r.2.1 ≤ a && a ≤ r.2.2
+
+/-- The last starter before a position (`revBefore` is reversed): the nearest code point of
+combining class 0, if there is one. -/
+def lastStarter (T : Tables) (revBefore : List Nat) : Option Nat :=
+  (revBefore.dropWhile fun p => T.cccOf p != 0).head?
+
+/-- The marks between the last starter and the position (all of `revBefore` without a starter). -/
+def marksSince (T : Tables) (revBefore : List Nat) : List Nat :=
+  revBefore.takeWhile fun p => T.cccOf p != 0
+
+/-- May the `Maybe` code point `c` follow `revBefore` (reversed)? Only where NFC cannot compose it:
+* `ccc c = 0`: the previous code point and `c` do not compose (a mark before `c` never composes
+  with it, and blocks it).
+* `ccc c > 0`: there is no starter before `c`; or the last starter has no canonical decomposition
+  and either does not compose with `c`, or a mark between them has the class of `c` and so blocks
+  it. A decomposable last starter refuses `c`: its own marks would reorder around `c` under NFD.
+  That is the one doubtful case, refused rather than decided (`é` U+0301 is NFC and is refused).
+
+With canonical ordering (`canonicallyOrdered`), every code point accepted here is unchanged by NFC;
+`tools/tests/tables_exhaustive.py` checks the composing pairs against an independent normaliser. No test runs the
+triples of this rule; the committed vectors judge streams of up to five tokens (`scripts/verifier-smoke.py`). -/
+def maybeOk (T : Tables) (revBefore : List Nat) (c : Nat) : Bool :=
+  if T.cccOf c == 0 then
+    match revBefore.head? with
+    | some p => !T.composes p c
+    | none => true
+  else
+    match lastStarter T revBefore with
+    | some s => !inRanges T.decomposable s
+        && (!T.composes s c || (marksSince T revBefore).any fun m => T.cccOf m == T.cccOf c)
+    | none => true
+
 /-- Whether code point `c` may stand between `revBefore` (reversed) and `after`. -/
 def okAt (T : Tables) (revBefore : List Nat) (c : Nat) (after : List Nat) : Bool :=
   if c == ZWJ then viramaBefore T revBefore
@@ -158,7 +201,7 @@ def okAt (T : Tables) (revBefore : List Nat) (c : Nat) (after : List Nat) : Bool
     | some p => inRanges T.emojiVsBases p
     | none => false
   else if isBidiMark c || isIsolateOpen c || c == PDI then true
-  else !hardDeny c && inRanges T.allowed c
+  else !hardDeny c && (inRanges T.allowed c || (inRanges T.maybe c && maybeOk T revBefore c))
 
 def allOkAt (T : Tables) : List Nat → List Nat → Bool
   | _, [] => true
