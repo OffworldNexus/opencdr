@@ -1,0 +1,250 @@
+# Guest ABI hostile arguments: shared memory, memory64, stale memory after grow, zero length past the end
+- Node: #99 (epic #98) - Author: researcher - Date: 2026-12-06
+
+## TL;DR
+- Engines: wasmtime 51.0.1 (Rust, default features, release), wasmtime-py 51.0.0 (CPython via `uv`), V8 14.6.202.34-node.58 (Node v26.14.0). Option A only. Repro commands run only from the scratch dir `$T99` (defined under "Probe code and commands"); the drivers are not committed by design.
+- **Shared memory**: F10's rule does not cover it. Wasmtime refuses shared memory unless `shared_memory(true)`, for imports and for modules that define their own. V8 runs both with no flag, and a guest then blocks the host forever (`memory.atomic.wait32`, timeout -1). V8 needs a section scan; its `imports` list never shows a defined memory.
+- **Defined memory of any kind**: a module with its own non-shared memory runs on all three engines. Wasmtime sees it through the public `Module::resources_required().num_memories`; V8 and wasmtime-py need a section scan (V8: measured `scan`; wasmtime-py: no accessor).
+- **memory64**: F10's u32 step **fails** on an i64 memory (pointer `2^32` returns 4 and copies offset 0). A wrapping `usize` sum panics Rust. Refuse i64 memories at instantiation.
+- **Stale size/buffer after grow**: no unsafe result found. Safe Rust cannot hold a slice across a grow (E0502). A cached size refuses valid writes (-1). A cached V8 view is detached by grow and throws.
+- **Zero length past the end** (`ptr > size`, `len`/`cap` 0): the F10 refusal holds on checked hosts in all three engines. Naive hosts differ: Rust -1, V8 `RangeError`, wasmtime-py silent 0.
+- **Limits**: build the host's memory from its own limits; an import whose min or max differs is refused at link time (measured on both engines).
+- **Outcome**: F10 step 1 is a defect in F10's text. The rest are inputs and acceptance cases for the ADR-0001 amendment (issue #21) and the hostile-guest and host tests; none is a defect in shipped code (none exists yet).
+
+## Threat model (the artifact is pinned)
+The guest module is a hash-pinned build artifact. These rules guard against a substituted or mis-built module and against the hostile test guest. They do not defend against a runtime change of the module's declarations: a pinned module cannot change after its hash is checked. A module that carries an unexpected memory declaration is a build error, and the host refuses it rather than trusting the build.
+
+## Owner decisions (not decided here)
+- **ADR-0001 amendment (issue #21)**: the refusal rules below are recommended, not decided. The owner confirms the typed code name (`memory-type-refused` is proposed) and whether a future release may accept i64 memory.
+- **Whether a refused memory type ends the document as `Rejected`**: as in guest-abi.md F10 step 6; not decided here.
+
+## Host-author table (refusal stage and mechanism)
+`-1` is a per-call refusal only. An instantiation refusal is not `-1`: the host returns a typed `Rejected` before any guest code runs.
+
+| Host | Refusal stage | What the engine says (measured) | What the caller gets | Mechanism the host must add |
+|---|---|---|---|---|
+| Rust (wasmtime 51.0.1) | compile (`wasm_threads(false)`, memory64 off), instantiation (`shared_memory` off), or link | compile: `failed to parse WebAssembly module`; shared memory with the flag off: `shared memory support is disabled ... Config::shared_memory`; mismatched import: `incompatible import type for env::memory` (names the import, not the rule) | typed `Rejected`, code `memory-type-refused`, detail names `env.memory`, its declared limits and the rule | `module.resources_required().num_memories == 0` (defined memory); `ExternType::Memory` with `is_64()` / `is_shared()` false (imports); the host's own `MemoryType` (4..64) for its memory; `wasm_threads(false)`, `shared_memory(false)`, `wasm_memory64(false)` set explicitly |
+| wasmtime-py 51.0.0 | same stages as Rust | same messages as Rust, raised as `WasmtimeError` | same | `ty.is_64` / `ty.is_shared` (properties) for imports; no defined-memory accessor in the binding (grep of the wheel: none), so the Python host needs the Rust-side check or a binary section scan; same Config setters |
+| V8 (Node 26.14.0) | link time for imports (`LinkError` from `WebAssembly.Instance`); **none** for a module-defined memory | `LinkError: ... mismatch in shared state of memory` / `cannot import i32 memory as i64` / `memory import has 4 pages which is smaller than the declared initial of 65536` (names `env.memory`, not the rule); a defined shared or non-shared memory produces no error at all | typed `Rejected`, code `memory-type-refused`, detail adds the import name and the rule | build the host's own i32 non-shared memory (4..64), never a memory from the guest's declared type; scan the module's sections before instantiation (`WebAssembly.Module` has no defined-memory accessor): refuse any memory-section entry, any memory import with the shared or i64 flag, and any limits that differ from the host's (the `scan` action is measured) |
+
+Engine messages name the cause but not the ABI rule, and the shared-memory messages name no import. The host adds the import name and the rule to its typed detail.
+
+## Results
+The WAT guests are in `docs/research/2026-12-06-guest-abi-hostile-args-probes/`: `m32.wat`, `m64.wat`, `shared.wat` (import), `defined.wat` (module-defined shared memory), `defplain.wat` (module-defined non-shared memory), `m32big.wat` and `m32small.wat` (limits variants).
+
+Host variants (same contract on all three engines):
+- `naive`: the native accessor with raw guest values (Rust `Memory::read/write`; Python `Memory.read/write` slices; V8 `new Uint8Array(buffer, p, n)`); Rust allocates a negative length before the check.
+- `naive-sum`: a bounds check `ptr + n <= size`, then slicing. Rust: wrapping `usize`, then slicing (panics on wrap). Python: masked ints, then `read` (silent on wrap). V8: `BigInt` sum (exact, no wrap), then `Uint8Array` (native `RangeError` out of range), for both read and write.
+- `checked32`: F10 rule as written: `ptr as u32`, `len as u32`, u64 sum, refuse -1 before any copy.
+- `checked64`: u64 with `checked_add`, no u32 step (the memory64 variant); V8 also has it for read and write.
+- `cached`: `checked32` with the size captured at instantiation (Rust, Python) or the `Uint8Array` view captured at instantiation (V8).
+- `cached-naive` (V8 only): cached view with native `Uint8Array` behaviour.
+- `own32` (Rust only): `checked32` with the memory built from the host's Limits (4..64) instead of the import's.
+- `refuse` (a flag, Rust and Python): refuse a memory import with `is_64` or `is_shared` at instantiation.
+
+Verdict legend:
+- **refused**: -1, or a refusal before any side effect.
+- **refused (compile)**: the engine rejects the module before instantiation.
+- **refused (host error)**: the host fails to create or link memory (the engine's error, not a guest result).
+- **refused (instantiation)**: the engine refuses at instantiation (not compile, not a per-call -1).
+- **runs**: returned the correct count, or instantiated.
+- **accepted, wrong**: returned a count where the F10 rule refuses (BUG id given).
+- **refused, valid input**: returned -1 where the rule accepts (BUG id given).
+- **crash**: panic, or a hang past the timeout (BUG id given).
+- **exception**: an engine exception escapes the call (BUG id only where it is a defect).
+- **unverified**: not run; reason given.
+
+### Summary matrix (verdict; BUG id)
+| Case | Rust 51.0.1 | wasmtime-py 51.0.0 | V8 (Node 26.14.0) |
+|---|---|---|---|
+| C1 shared memory | import: compile refused (threads off), host error (shared off), **crash** when allowed (BUG-3), refused with `is_shared`. Defined shared: refused (instantiation, shared off), **crash** when allowed (BUG-3) | import: compile refused (threads off), host error (shared off), unverified when allowed (binding error), refused with `is_shared`. Defined shared: refused (instantiation, shared off), **crash** when allowed (BUG-3) | import (host supplies shared): **crash** (BUG-3, BUG-6). Defined shared: **crash** (BUG-3). Host non-shared memory: refused (LinkError) |
+| C1b defined non-shared memory (any engine) | **runs** (`num_memories` 1; refuse with the public accessor) | **runs** (no accessor in the binding; needs the scan) | **runs** (refuse with the scan) |
+| C2 memory64 | compile refused (default); naive **refused**; checked32 **accepted, wrong** (BUG-1); naive-sum **crash** (BUG-2); checked64 refused; `is_64` refused | compile refused (default); naive **accepted, wrong** (silent 0, BUG-4); checked32 **accepted, wrong** (BUG-1); checked64 refused; `is_64` refused | naive **exception** (RangeError); checked32 with i64 host memory **accepted, wrong** (BUG-1); checked64 refused; i32 host memory refused (LinkError) |
+| C3 stale size or view after grow | cached **refused, valid input** (BUG-5); checked32/64, naive, naive-sum **runs** | cached **refused, valid input** (BUG-5); checked32, naive **runs** | cached **refused, valid input** (BUG-5); cached-naive **exception** (BUG-5); checked32/64, naive **runs** |
+| C4 zero length past the end | naive and checked **refused** beyond (rule holds); boundary **runs** (0) | checked **refused** beyond (rule holds); naive **accepted, wrong** beyond (silent 0, BUG-4); naive read at the boundary **exception** (IndexError, ADR input) | naive **exception** beyond (RangeError); checked **refused** beyond (rule holds); boundary **runs** (0) |
+
+### Case 1: shared memory and module-defined memory
+| Engine (config) | Memory | Host variant | Call | Observed | Verdict |
+|---|---|---|---|---|---|
+| Rust, `wasm_threads(false)` | import (`shared.wasm`) | any | compile | `failed to parse WebAssembly module` | refused (compile) |
+| Rust, threads on, `shared_memory` off (default) | import | naive | host creates `SharedMemory` | `shared memory support is disabled for this engine -- see Config::shared_memory` (exit 1) | refused (host error) |
+| Rust, `shared_memory` on | import | naive | `wait`, `1ms` | ret=2 | runs |
+| Rust, `shared_memory` on | import | naive | `wait`, forever | killed at 10 s (exit 124) | **crash** (BUG-3) |
+| Rust, `shared_memory` on | import | refuse | instantiate | `refused-at-instantiation: is_shared=true` (probe message) | refused |
+| Rust, threads off | **defined shared** (`defined.wasm`) | naive | compile | `failed to parse WebAssembly module` | refused (compile) |
+| Rust, threads on, `shared_memory` off | **defined shared** | naive | `validate` (passes), then instantiate | `Error: shared memory support is disabled ... Config::shared_memory` | refused (instantiation) |
+| Rust, `shared_memory` on | **defined shared** | naive | `defined-wait`, `1ms` | ret=2 | runs |
+| Rust, `shared_memory` on | **defined shared** | naive | `defined-wait`, forever | killed at 10 s (exit 124) | **crash** (BUG-3) |
+| Rust, any threads setting | **defined non-shared** (`defplain.wasm`) | naive | `instantiate` | instantiated; `resources_required().num_memories` = 1 | runs (refuse with `num_memories == 0`) |
+| wasmtime-py, threads off | import | any | compile | `failed to parse WebAssembly module` | refused (compile) |
+| wasmtime-py, threads on, `shared_memory` off | import | naive | host creates `SharedMemory` | `WasmtimeError: shared memory support is disabled` | refused (host error) |
+| wasmtime-py, `shared_memory` on | import | naive | `Linker.define` or `Instance()` with `SharedMemory` | `TypeError: incompatible types, LP_LP_wasmtime_sharedmemory instance` | unverified (binding error) |
+| wasmtime-py, `shared_memory` on | import | refuse | instantiate | `refused-at-instantiation: is_shared=True` (probe message) | refused |
+| wasmtime-py, threads on, `shared_memory` off | **defined shared** | naive | `defined-wait` | `WasmtimeError: shared memory support is disabled` | refused (instantiation) |
+| wasmtime-py, `shared_memory` on | **defined shared** | naive | `defined-wait`, `1ms` | ret=2 | runs |
+| wasmtime-py, `shared_memory` on | **defined shared** | naive | `defined-wait`, forever | killed at 10 s (exit 124) | **crash** (BUG-3) |
+| wasmtime-py, any | **defined non-shared** | naive | `instantiate` | instantiated | runs (no Python accessor to refuse it; the scan is needed) |
+| V8, default (no flag) | import (host supplies shared memory) | naive | `wait`, `1ms` | ret=2 | runs |
+| V8, default | import (host supplies shared memory) | naive | `wait`, forever | killed at 10 s (exit 124) | **crash** (BUG-3, BUG-6) |
+| V8, default | import (host non-shared, 1–16 pages, `i32s`) | any | instantiate | `LinkError: mismatch in shared state of memory, declared = 1, imported = 0` | refused (link time) |
+| V8, default | **defined shared** (`defined.wasm`, no import) | none | `wait`, `1ms` | ret=2 | runs |
+| V8, default | **defined shared** | none | `wait`, forever | killed at 10 s (exit 124); `WebAssembly.Module.imports` is `[]`; no error at any stage | **crash** (BUG-3) |
+| V8, default | **defined shared** | `scan` (section check, before instantiation) | `scan` | `definedMemories: [{shared: true, min: 1, max: 1}]` | refused by the scanner (not wired in; see Unverified) |
+| V8, default | **defined non-shared** (`defplain.wasm`) | none | `instantiate` | instantiated | runs |
+| V8, default | **defined non-shared** | `scan` | `scan` | `definedMemories: [{shared: false, min: 1, max: 1}]` | refused by the scanner (not wired in) |
+
+### Case 2: memory64 (`m64.wat`: import `memory i64 1 16`; `read`/`write` take i64)
+| Engine (config) | Host variant | Call | Observed | Verdict |
+|---|---|---|---|---|
+| Rust, memory64 off (default) | any | compile | `failed to parse WebAssembly module` | refused (compile) |
+| Rust, memory64 on | naive | write `2^32`, len 4 | -1 | refused |
+| Rust, memory64 on | checked32 (F10 as written) | write `2^32`, len 4 | ret=4, out `41414141` (offset 0) | **accepted, wrong** (BUG-1) |
+| Rust, memory64 on | checked32 | read `2^32`, cap 1 | ret=1, byte written at offset 0 (not dumped) | **accepted, wrong** (BUG-1) |
+| Rust, memory64 on | checked64 | write `2^32`, len 4 | -1 | refused |
+| Rust, memory64 on | checked64 | read `2^32`, cap 1 | -1 | refused |
+| Rust, memory64 on | checked64 (in-range control) | write `0`, len 4 | ret=4, out `41414141` | runs |
+| Rust, memory64 on | naive-sum | write `-16`, len 32 | panic `range start index 18446744073709551600 out of range` (exit 101) | **crash** (BUG-2) |
+| Rust, memory64 on | checked64 | write `-16`, len 32 | -1 | refused |
+| Rust, memory64 on | refuse | instantiate | `refused-at-instantiation: is_64=true` (probe message) | refused |
+| wasmtime-py, memory64 off | naive | write `2^32`, len 4 | compile refused | refused (compile) |
+| wasmtime-py, memory64 on | naive | write `2^32`, len 4 | ret=0, no bytes | **accepted, wrong** (BUG-4) |
+| wasmtime-py, memory64 on | checked32 | write `2^32`, len 4 | ret=4, out `41414141` | **accepted, wrong** (BUG-1) |
+| wasmtime-py, memory64 on | checked64 | write `2^32`, len 4 | -1 | refused |
+| wasmtime-py, memory64 on | naive-sum | write `-16`, len 32 | ret=0, no bytes (wrapped sum accepted) | **accepted, wrong** (BUG-4) |
+| wasmtime-py, memory64 on | refuse | instantiate | `refused-at-instantiation: is_64=True` (probe message) | refused |
+| V8, default (no flag) | naive | write `2^32`, len 4 | `RangeError` escapes the call | exception |
+| V8, default | checked32 | write `2^32`, len 4 | ret=4, out `41414141` | **accepted, wrong** (BUG-1) |
+| V8, default | checked64 | write `2^32`, len 4 | -1 | refused |
+| V8, default | checked64 (in-range control) | write `0`, len 4 | ret=4, out `41414141` | runs |
+| V8, default | naive-sum (BigInt) | write `-16`, len 32 | -1 | refused |
+| V8, host i32 memory | checked32 | instantiate | `LinkError: cannot import i32 memory as i64` | refused (link time) |
+
+### Case 3: stale size or buffer after grow (`m32.wat`; `grow_write 2 327680 4` grows 2 pages in the guest, then writes page 5)
+| Engine | Host variant | Call | Observed | Verdict |
+|---|---|---|---|---|
+| Rust | cached (size at instantiation) | grow then write | ret=-1 | **refused, valid input** (BUG-5) |
+| Rust | checked32, checked64, naive, naive-sum | same | ret=4, out `41424344` | runs |
+| Rust, re-entrant (host import calls guest `grow(1)`, then writes `262144`, len 4) | cached | `reenter` | ret=-1 | **refused, valid input** (BUG-5) |
+| Rust, re-entrant | checked32, naive | same | ret=4, zeros | runs |
+| wasmtime-py | cached | grow then write | ret=-1 | **refused, valid input** (BUG-5) |
+| wasmtime-py | checked32, naive | same | ret=4, out `41424344` | runs |
+| wasmtime-py, re-entrant | cached / checked32, naive | `reenter` | -1 / 4 / 4 | BUG-5 (cached) / runs |
+| V8 | cached (cached `Uint8Array`) | grow then write | ret=-1 (`view.length` is 0 after detach) | **refused, valid input** (BUG-5) |
+| V8 | checked32, checked64, naive | same | ret=4, out `41424344` | runs |
+| V8 | cached-naive | same | `TypeError: Cannot perform Construct on a detached ArrayBuffer` | exception (BUG-5) |
+| V8, re-entrant | cached-naive | `reenter` | `TypeError` (detached) | exception (BUG-5) |
+
+### Case 4: zero length past the end (`m32.wat`; `ptr` = 262144 is the boundary, 262145 and -1 are past it; len or cap 0)
+Each row gives read at 262144 / 262145 / -1, then write at 262144 / 262145 / -1.
+
+| Engine | Host variant | Read at boundary / past / negative | Write at boundary / past / negative | Verdict |
+|---|---|---|---|---|
+| Rust | naive | 0 / -1 / -1 | 0 / -1 / -1 | boundary **runs**; beyond **refused** (rule holds) |
+| Rust | naive-sum, checked32, checked64, cached | 0 / -1 / -1 each | 0 / -1 / -1 each | **refused** beyond (rule holds) |
+| wasmtime-py | naive | `IndexError` / `IndexError` / 0 | 0 / 0 / 0 | beyond and negative: **accepted, wrong** (BUG-4); the boundary `IndexError` is an **exception** (an ADR input: the engine binding refuses a valid boundary) |
+| wasmtime-py | checked32, checked64, cached | 0 / -1 / -1 each | 0 / -1 / -1 each | **refused** beyond (rule holds) |
+| V8 | naive | 0 / `RangeError` / `RangeError` | 0 / `RangeError` / `RangeError` | boundary **runs**; beyond **exception** |
+| V8 | checked32, checked64, cached | 0 / -1 / -1 each | 0 / -1 / -1 each | **refused** beyond (rule holds) |
+
+Controls (in-range, same guests): `write 0, len 4` returns 4 (`41414141`) on Rust naive, checked32, checked64; wasmtime-py and V8 checked64 too. `read 65535, cap 1` returns 1; `read 65535, cap 2` returns -1 (whole refusal, as in guest-abi.md F10 case r5, line 292).
+
+### Limits: an import whose declared limits differ from the host's (Rec 3)
+Guests: `m32big.wat` imports `memory 65536 65536` (4 GiB declared); `m32small.wat` imports `memory 4 16`; `m32.wat` imports `memory 4 64`. Host memory: naive builds from the import's type; `own32` (Rust) and `i32` / `i32s` / `i32big` (V8) use the host's own limits.
+
+| Engine | Host build | Import | Observed | Verdict |
+|---|---|---|---|---|
+| Rust | naive (from import type) | `m32big` | ret=4; 64 ms; VmHWM 12.6 MB (the 4 GiB is a virtual reservation) | runs (the 4 GiB allocation happens before any limits check) |
+| Rust | own32 (4..64) | `m32big` | `incompatible import type for env::memory`: expected min 65536 doesn't match provided min 4 | refused (link time, engine error) |
+| Rust | own32 (4..64) | `m32small` (4..16) | `incompatible import type`: expected max 16 doesn't match provided max 64 | refused (link time) |
+| Rust | own32 | `m32` (control) | ret=4, `41414141` | runs |
+| Rust | naive or own32, `ulimit -v 4 GiB` | any (including the control) | `mmap failed to reserve 0x104000000 bytes` | refused (host error); wasmtime reserves `memory_reservation` per memory (4 GiB by default, `config.rs:1988–1995`), so this limit cannot test the declared size |
+| V8 | `i32big` (65536..65536, naive) | `m32big` | ret=4 under `ulimit -v` 8 GiB; under 4 GiB: `RangeError: WebAssembly.Memory(): could not allocate memory` at host construction, before any guest | runs at 8 GiB; the host dies before the guest runs at 4 GiB (host error) |
+| V8 | `i32` (4..64) | `m32big` | `LinkError: memory import has 4 pages which is smaller than the declared initial of 65536` | refused (link time) |
+| V8 | `i32` (4..64) | `m32small` (4..16) | `LinkError: memory import has a larger maximum size 64 than the module's declared maximum 16` | refused (link time) |
+| V8 | `i32s` (1..16) | `m32` (4..64) | `LinkError: memory import has 1 pages which is smaller than the declared initial of 4` | refused (link time) |
+| wasmtime-py | naive (from import type) | `m32big` | ret=4 (wall time includes `uv` start-up; not measured) | runs; no limits check in the Python driver |
+
+Reading: a host that builds memory from the import pays the declared size before any check (V8 fails the allocation at construction under a 4 GiB limit; wasmtime reserves 4 GiB per memory regardless). A host with its own limits gets a typed link-time refusal on both engines for a larger min or a different max. Not measured: an import with a max **above** the host's when the host's max is smaller (Unverified).
+
+### Config flags (what the guest may declare)
+| Engine | Flag | Default | Effect measured |
+|---|---|---|---|
+| wasmtime 51.0.1 | `Config::wasm_threads` | on (the `threads` crate feature; `config.rs:1034–1041`) | off: a shared module (import or defined) is refused at compile |
+| wasmtime 51.0.1 | `Config::shared_memory` | off (`config.rs:318`, doc `config.rs:3480–3490`) | off with threads on: the module validates, but instantiation refuses a defined or imported shared memory (`vm/memory/shared_memory.rs:57–61`); on: the guest runs (and can hang) |
+| wasmtime 51.0.1 | `Config::wasm_memory64` | off (`config.rs:1264`) | off: an `i64` memory module is refused at compile; on: it compiles |
+| wasmtime-py 51.0.0 | `cfg.wasm_threads`, `cfg.shared_memory`, `cfg.wasm_memory64` | setter properties (`_config.py:39–41`, `381–390`) | same results as Rust; `shared_memory` is required for `SharedMemory` and for defined shared memory |
+| V8 14.6 (Node 26.14.0) | none | shared (import or defined), i64 and defined non-shared memory compile and run with no flag | shared `wait` (import or defined) runs without any flag; i64 `write` runs (i64 `read` not run on V8) |
+
+### Host detection (where the rule goes)
+- **Rust, defined memory**: `module.resources_required().num_memories` (`runtime/module.rs:983`, computed from `num_defined_memories()`). Measured: `defined.wasm` and `defplain.wasm` give 1 (`max_initial_memory_size` 1); `m32`, `m64`, `shared`, `m32big` give 0 (imports are not counted). Refuse when it is non-zero. This is public API, so no binary scan is needed on Rust.
+- **Rust, imports**: `ExternType::Memory(mt)` from `module.imports()`, then `mt.is_64()` and `mt.is_shared()` (`runtime/types.rs:3528`, `:3536`). Measured: refused at instantiation for both.
+- **wasmtime-py**: `isinstance(imp.type, MemoryType)` then `ty.is_64` / `ty.is_shared` for imports. The wheel has no defined-memory accessor (grep found none), so a defined memory needs the Rust check (the same binary) or a binary scan; this is unverified for Python.
+- **V8**: `WebAssembly.Module.imports()` returns `kind` only, and defined memories are not listed (measured: `imports` is `[]` for `defined.wasm`). The check is a section scan before instantiation: the `scan` action parses the import section (id 2) and the memory section (id 5), reads each limits flag byte (`0x02` shared, `0x04` i64), and reports defined memories. It reports `definedMemories` for `defined.wasm` (shared, 1..1) and `defplain.wasm` (non-shared, 1..1), and no memory section for `m32`, `m64`, `shared`, `m32big`. The proposed rule: refuse any memory-section entry, any memory import that is shared or i64, any import outside the expected set (`env.memory`, `opencdr.read`, `opencdr.write`, `opencdr.reenter`), or any import limits that differ from the host's. The probe's instantiation path does not call the scanner; the scanner's refusal is inferred from its report (Unverified).
+- By construction on V8 (the host supplies its own i32 non-shared memory), shared and i64 **imports** are refused at link time. A defined memory is not refused by construction, which is why the scanner is needed.
+
+## Developer Experience Implications
+- **The author's view**: a guest that declares shared or i64 memory, or defines its own memory, is refused before it runs. The host author maps each engine's error (see the host table) to one typed code, `memory-type-refused`, and names the import and the rule in the detail.
+- **Smallest rule**: "the host owns the memory; the module may declare none and may import only the host's memory type and limits." This needs one instantiation check per host plus the per-call rule.
+- **The per-call rule stays one line** (guest-abi.md F10): refuse if `ptr + n > size`, computed in u64 with checked addition, size re-read on each call. The u32 reinterpretation is safe for wasm32 because a wasm32 pointer is 32 bits; never copy the rule to an i64 memory.
+- **Defaults**: wasmtime's defaults (`threads` on, `shared_memory` off, `memory64` off) refuse some of this, but only by the host's Config; the ABI host sets them explicitly so a later default change cannot widen the surface. V8 has no such switch, so its refusal is the scanner plus the host-built memory.
+- **Policy**: none of these cases has a Policy key. The refusals are fixed; the only Policy-visible effect is the rejection code and detail, as for any other refused input.
+
+## Findings by case
+**C1, shared and defined memory.** The F10 rule does not address this case. Its check is sound for one thread: a size that only grows cannot invalidate a copy done under the check. The exposure is the wait operation: `memory.atomic.wait32` with timeout -1 blocks the calling thread indefinitely (BUG-3), for imported and module-defined shared memory on V8, and for both on wasmtime-py and Rust when `shared_memory` is on. With a finite timeout it returns 2 (timed out). A module-defined non-shared memory runs on every engine; it is invisible to V8's `imports` and to wasmtime-py, and visible to Rust only through `resources_required()`. A concurrent writer was not reachable (option A gives the guest no thread spawn; only host threads could race; not tested).
+
+**C2, memory64.** F10's step 1 (`ptr as u32`) turns pointer `2^32` into offset 0 on an i64 memory, so the host accepts an out-of-range access and returns a byte count (BUG-1, a defect in F10's text). A host with a wrapping `usize` sum panics (BUG-2). `checked64` refuses both and accepts in-range pointers (controls above). Nothing in option A needs an i64 memory, so the recommendation is to refuse it at instantiation.
+
+**C3, stale size or buffer after grow.** No unsafe result was found. Safe Rust cannot keep a slice across an operation that grows memory: `let s = mem.data(&store); mem.grow(&mut store, 1)?; s.len()` fails with E0502 (probe in scratch, `cargo check`). The re-entrant host measured here re-reads the size and is correct. The wrong results come from caching: Rust and wasmtime-py with a cached size refuse a valid in-range write (-1), and a V8 cached `Uint8Array` is detached by `grow` (`byteLength` 0, `detached` true, new buffer object) and either refuses or throws `TypeError`. A cached raw pointer (unsafe `data_ptr`) was not tested.
+
+**C4, zero length past the end.** On every checked host the F10 refusal of `ptr > size` holds for read and write (`ptr` = size+1, `0xFFFFFFFF`), and `ptr == size` with length 0 returns 0. The naive hosts differ by engine. Rust refuses (`Memory::read/write` use `get(offset..)`, `runtime/memory.rs:357–369`, `:388–401`). V8 throws `RangeError`. wasmtime-py's `Memory.write` (the naive host's read import) raises `IndexError` whenever `start >= size`, even for 0 bytes (`_memory.py:119–120`): that refuses the valid boundary, and it is an exception, not a memory defect. Its `Memory.read` (the naive host's write import) clamps with `slice.indices` and returns 0 bytes silently (`_memory.py:93–101`), which accepts an out-of-range call.
+
+## ADR inputs and acceptance cases
+Each item is an input to the ADR-0001 amendment (issue #21) and an acceptance case for the hostile-guest and host tests. None is a defect in shipped code (no `crates/` or `hosts/` exist yet). BUG-1 is different: it is a defect in the F10 text, to be fixed by editing F10 step 1 and the ADR.
+
+- **BUG-1 (defect in F10 text): F10's u32 step accepts memory64 pointers that alias offset 0.** Fix: F10 step 1 applies to wasm32 only; the ADR refuses i64 memory. Repro (Rust): `$T99/target/release/t99-host guests/m64.wasm checked32 call-write on on off 4294967296 4` → `ret=4 out_hex=41414141`. wasmtime-py: `uv run --no-project py-host.py guests/m64.wasm checked32 call-write on on off 4294967296 4` → `ret=4`. V8: `node node-host.mjs guests/m64.wasm checked32 call-write i64 4294967296 4` → `ret=4`.
+- **BUG-2 (acceptance case): a wrapping `usize` bounds check panics the Rust host on memory64.** Repro: `$T99/target/release/t99-host guests/m64.wasm naive-sum call-write on on off -16 32` → panic `range start index 18446744073709551600 out of range`, exit 101.
+- **BUG-3 (acceptance case): a shared memory lets a guest block the host thread forever.** Import, Rust: `timeout 10 $T99/target/release/t99-host guests/shared.wasm naive wait shared off off forever` (with `shared_memory` on, the `shared` threads value) → exit 124. Import, V8: `timeout 10 node node-host.mjs guests/shared.wasm naive wait shared forever` → exit 124. Defined, V8: `timeout 10 node node-host.mjs guests/defined.wasm naive wait none forever` → exit 124. Defined, wasmtime-py: `timeout 10 uv run --no-project py-host.py guests/defined.wasm naive defined-wait shared off off forever` → exit 124. Finite control: `wait … 1ms` returns `ret=2` on each.
+- **BUG-4 (acceptance case): the wasmtime-py naive host accepts zero-length and out-of-range pointers silently.** Repro: `uv run --no-project py-host.py guests/m32.wasm naive call-write on off off 262145 0` → `ret=0` (expected -1); `uv run --no-project py-host.py guests/m32.wasm naive call-read on off off -1 0` → `ret=0`; memory64: `uv run --no-project py-host.py guests/m64.wasm naive call-write on on off 4294967296 4` → `ret=0`; wrapped sum: `uv run --no-project py-host.py guests/m64.wasm naive-sum call-write on on off -16 32` → `ret=0`. The boundary `IndexError` is listed in Case 4 as an exception, not here.
+- **BUG-5 (acceptance case, correctness): a host that caches the memory size or view refuses valid calls after the guest grows memory.** Repro: `$T99/target/release/t99-host guests/m32.wasm cached call-grow-write on off off 2 327680 4` → `ret=-1` (checked32 returns 4). V8: `node node-host.mjs guests/m32.wasm cached-naive call-grow-write i32 2 327680 4` → `TypeError: Cannot perform Construct on a detached ArrayBuffer`.
+- **BUG-6 (default exposure; config acceptance case): V8 runs shared memory with no flag.** A V8 host that supplies a shared memory: `node node-host.mjs guests/shared.wasm naive wait shared 1ms` → `ret=2`. Wasmtime needs `shared_memory(true)` to run it, so its default refuses. The fix is the V8 scanner plus the host-built memory (Recommendation 1).
+
+## Recommendations for the ADR-0001 amendment (issue #21)
+1. **Refuse every memory the module declares itself, and every shared or i64 memory import, at instantiation.** Wasmtime: `resources_required().num_memories == 0`, `is_shared()` and `is_64()` false on imports, and `shared_memory(false)`. V8 and wasmtime-py: the section scan before instantiation (V8 measured; wasmtime-py not implemented: no accessor). V8 also gets the host-built i32 non-shared memory so that a shared or i64 import fails at link time. This fixes BUG-3 and BUG-6 on every engine and removes the memory64 surface of BUG-1, BUG-2 and BUG-4.
+2. **Set the Config explicitly**: `wasm_threads(false)` (compile-time refusal of shared), `shared_memory(false)`, `wasm_memory64(false)`. Do not rely on defaults. V8 has no equivalent switch.
+3. **Build the memory from the host's own Limits, set the maximum before instantiation, and refuse any import whose min or max differs from the host's.** Never build the memory from the guest's declared type: a declared min of 65536 pages makes the naive host allocate 4 GiB at construction (V8 fails under a 4 GiB limit; wasmtime reserves 4 GiB per memory). Measured: both engines refuse a larger declared min and a different max at link time.
+4. **Keep F10 for wasm32 only.** If i64 memory is ever admitted, the per-call check is u64 `checked_add` (`checked64`), never the u32 step (BUG-1).
+5. **Re-read size and buffer on every call.** No cached size, slice or `Uint8Array` view across any call that can run guest code (guest grow or re-entrant host call). Fixes BUG-5.
+6. **Zero length**: refuse `ptr > size` for read and write; accept `ptr == size` with 0. Keep it in the checked path only; no naive slice calls with guest values (BUG-4).
+7. **Policy**: no Policy key covers these cases. The refusal is fixed, and the only Policy-visible effect is the rejection code and detail.
+8. **Artifact**: the module is pinned by hash; the rules guard against a substituted or mis-built module and against the hostile test guest, not a runtime change of declarations (Threat model).
+
+## Unverified
+- **wasmtime-py shared memory (imports)**: linking a `SharedMemory` fails in 51.0.0 with a ctypes pointer-type `TypeError` (`Linker.define` and `Instance()` both). The Python allowed-shared import rows are not run. The Python defined-shared wait was run and hangs (Case 1).
+- **Defined memory detection in wasmtime-py**: the binding has no defined-memory accessor (grep of the wheel), so the Python check is not measured.
+- **Whether an interrupt can end a blocked `wait32`**: the wasmtime epoch deadline, the fuel meter (blocked waits consume no fuel), V8 `Worker.terminate()` (not available on the main thread) and any V8 call that stops the main thread: none was tested, so BUG-3 stays open on every host until one of them interrupts a blocked wait.
+- **Shared-memory race**: a host thread writing or growing a shared memory while the host copies it. Not tested; option A gives the guest no way to start threads.
+- **Cached raw pointer** (`unsafe` `data_ptr` kept across grow): not tested.
+- **Silent V8 cached-naive path**: the detached view threw `TypeError` in every run; the case that returns a count with no bytes was not observed.
+- **Memory dump after the wrong reads** (BUG-1 read rows): the byte at offset 0 was not dumped; the claim is the return value only.
+- **Scanner in the instantiation path**: the `scan` action reports the sections; the probe's instantiation path does not call it. Refusal by the scanner is inferred from the report, not measured end to end.
+- **Import max above the host's max** when the host's max is smaller (for example an import of 4..64 with a host of 4..16): not measured. The recommendation refuses it anyway.
+- **wasmtime-py with own limits**: not implemented in the Python driver; only the naive build was run.
+- **Other engines**: jco transpile (option C), the wasmtime C API, and any other engine were not covered.
+- **Node versions**: only v26.14.0 checked; whether V8 keeps shared, i64 and defined memory enabled by default in later releases is unverified.
+
+## Probe code and commands
+The WAT guests are committed (`docs/research/2026-12-06-guest-abi-hostile-args-probes/`: `m32.wat`, `m64.wat`, `shared.wat`, `defined.wat`, `defplain.wat`, `m32big.wat`, `m32small.wat`). The host drivers are not committed, by design. They live in the scratch directory, and every command below runs from there:
+
+`T99=/tmp/claude-1000/-home-remy-offworld-nexus-opencdr/efb168de-4374-40f2-8dc6-c956e58b4c9f/scratchpad/t99`, then `cd $T99`.
+
+- **Guest conversion** (once): `uv run --no-project --with wasmtime==51.0.0 python -c 'import wasmtime; …'` calling `wasmtime.wat2wasm(...)` on each WAT file (`wasm-tools` was not installed). Each WAT parses.
+- **Rust host** (`$T99/rs-host/`, `wasmtime = "=51.0.1"`, default features, `src/main.rs` 368 lines). Build: `CARGO_TARGET_DIR=$T99/target cargo build --release -j2` in `$T99/rs-host`. Usage: `$T99/target/release/t99-host <wasm> <variant> <action> <threads off|on|shared> <memory64 on|off> <refuse on|off> <args>`. Variants: `naive`, `naive-sum`, `checked32`, `checked64`, `cached`, `own32`. Actions: `call-read <ptr> <cap>`, `call-write <ptr> <len>`, `call-grow-write <pages> <ptr> <len>`, `call-reenter <ptr> <len>`, `wait <forever|1ms>` (import), `defined-wait <forever|1ms>` (module-defined memory), `instantiate`, `validate` (imports, exports and `resources_required`).
+- **wasmtime-py host** (`$T99/py-host.py`, PEP 723, `wasmtime==51.0.0`, 183 lines): `uv run --no-project py-host.py <wasm> <variant> <action> <threads off|on|shared> <memory64 on|off> <refuse on|off> <args>`. Variants: `naive`, `naive-sum`, `checked32`, `checked64`, `cached`. Actions: `call-*`, `wait`, `defined-wait`, `instantiate`, `validate`.
+- **V8 host** (`$T99/node-host.mjs`, 172 lines, Node 26.14.0): `node node-host.mjs <wasm> <variant> <action> <i32|i32s|i32big|i64|shared|none> <args>`. Variants: `naive`, `naive-sum`, `checked32`, `checked64`, `cached`, `cached-naive`. Actions: `call-read <ptr> <cap>`, `call-write <ptr> <len>`, `call-grow-write <pages> <ptr> <len>`, `call-reenter <ptr> <len>`, `wait <forever|1ms>`, `instantiate`, `scan` (section check, no instantiation). Memory types: `i32` (4..64), `i32s` (1..16), `i32big` (65536..65536), `i64`, `shared` (1..16), `none` (the module defines its own memory).
+- **Borrow probe**: a 9-line `src/bin/borrow.rs` in `$T99/rs-host` (removed after the check).
+
+## Sources
+- Repository: `docs/research/guest-abi.md` F0 (versions), F10 (20 cases at lines 286–307, case r5 at line 292, the rule at lines 314–321, OPEN list at lines 324–328), F11 (lean features); `docs/decisions/ADR-0001-guest-abi.md`; `docs/knowledge/LESSONS.md`.
+- wasmtime 51.0.1 source (crates.io tarball, in the cargo registry): `src/config.rs:318` (`shared_memory` default false), `:1034–1041` (`wasm_threads` default), `:1264` (`wasm_memory64`, default false), `:1988–1995` (`memory_reservation`, 4 GiB default on 64-bit), `:3480–3491` (`shared_memory`); `src/runtime/module.rs:983` (`resources_required`, `num_memories` from `num_defined_memories`); `src/runtime/memory.rs:357–369` (`read`), `:388–401` (`write`), `:509–511` (`data_ptr`); `src/runtime/types.rs:3528` (`MemoryType::is_64`), `:3536` (`MemoryType::is_shared`); `src/runtime/vm/memory/shared_memory.rs:57–61` (`shared memory support is disabled`).
+- wasmtime-py 51.0.0 (PyPI wheel, `uv` cache): `wasmtime/_config.py:39–41, 381–390` (setter properties), `wasmtime/_memory.py:93–101, 116–126` (`read` slices, `write` `IndexError` before the zero-length check), `wasmtime/_sharedmemory.py:9–22`, `wasmtime/_types.py` (`is_64`, `is_shared` properties).
+- Engine behaviour: all V8 and wasmtime results above were measured in the scratch probes; no claim about V8 internals is made beyond the messages observed.
