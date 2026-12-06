@@ -1,7 +1,8 @@
 //! IMG-1 on the verifier's per-call fuel (ADR-0001 decision 6; #244, #245): a valid `Meta` frame whose author text is
 //! 1,024 bytes of 4-byte scalars passes the real verifier module end to end, and a document of fourteen worst-case
 //! metadata fields under `keep` with every group ends as a typed result while the same host serves the next file.
-//! The per-call budget is `VERIFIER_CALL_FUEL`, an interim budget (see `verifier.rs`).
+//! The per-call budget is `VERIFIER_CALL_FUEL` (see `verifier.rs`). The worst measured `Meta` step is the 1,024-byte
+//! ASCII text, so the end-to-end tests below include it as well as the 4-byte scalars.
 
 mod common;
 
@@ -138,6 +139,27 @@ fn img_1_a_valid_metadata_frame_with_a_long_text_is_disarmed_end_to_end() -> Tes
     host.disarm(&png_head(), &policy)
         .map(|_| ())
         .map_err(|rejected| format!("the valid frame was refused: {:?}", rejected.code()))
+}
+
+#[test]
+fn img_1_a_valid_metadata_frame_of_1024_ascii_bytes_is_disarmed_end_to_end() -> TestResult {
+    // 1,024 one-byte scalars: the largest text of field 6, and the worst measured step (every code point walks each
+    // table lookup; `scripts/verifier-smoke.py` group vi).
+    let text = "a".repeat(1024);
+    let entry = meta(MetaField::Description, MetaValue::Text(text.into_bytes()))?;
+    let frames = frames_of(&stream(vec![entry])?)?;
+    let host = host(
+        &[(Format::Png, decoder_writing(&frames, 0))],
+        &[(Format::Png, echo_encoder())],
+    )?;
+    let policy = builder(Kind::Image)
+        .metadata(MetadataMode::Keep)
+        .metadata_groups([MetaGroup::Author])
+        .build()
+        .map_err(|err| format!("the policy does not build: {err:?}"))?;
+    host.disarm(&png_head(), &policy)
+        .map(|_| ())
+        .map_err(|rejected| format!("the valid ASCII frame was refused: {:?}", rejected.code()))
 }
 
 #[test]

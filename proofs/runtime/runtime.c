@@ -19,8 +19,18 @@
  */
 #include <lean/lean.h>
 
-#define OPENCDR_ARENA_BYTES (256u * 1024u)
-#define OPENCDR_PERSISTENT_BYTES (64u * 1024u)
+/* The arena: the persistent region (module initialisers and closed terms) then the transient region (one
+ * call). The sizes are measured by scripts/verifier-smoke.py, which reads the words named in this file from
+ * the link map. The balanced range trees (#245) are persistent objects built at initialisation: 1,948 table
+ * nodes and 27 hard-deny nodes. Each node is a 40-byte object (8-byte header, two 4-byte pointers, three
+ * 8-byte words) in a 48-byte block (the 8-byte block prefix), so the trees take 1,975 x 48 = 94,800 bytes.
+ * The measured persistent top after initialisation is 106,104 bytes; the remaining 11,304 bytes are not
+ * attributed (the builders' copies are freed into the region, and that is not measured per block). The
+ * persistent top without the trees is 1,544 bytes: the table lists are static data, not persistent blocks.
+ * `g_transient_peak` is the highest transient top of the instance (an offset from the arena start), read by
+ * the smoke test. */
+#define OPENCDR_ARENA_BYTES (512u * 1024u)
+#define OPENCDR_PERSISTENT_BYTES (128u * 1024u)
 #define OPENCDR_TRANSIENT_START OPENCDR_PERSISTENT_BYTES
 /* The largest object is the window array of 4096 boxed bytes: 16 + 4 * 4096 = 16400 bytes on wasm32
  * (pointers are 4 bytes). Anything above this is a bug and traps. */
@@ -41,6 +51,7 @@ _Static_assert(OPENCDR_MAX_PAYLOAD >= 16u + 4u * OPENCDR_WINDOW_CAP, "the window
 static _Alignas(8) uint8_t g_arena[OPENCDR_ARENA_BYTES];
 static uint32_t g_persist_top = OPENCDR_PREFIX;
 static uint32_t g_transient_top = OPENCDR_TRANSIENT_START;
+static uint32_t g_transient_peak;
 static uint32_t g_free_persist[OPENCDR_CLASSES];
 static uint32_t g_free_transient[OPENCDR_CLASSES];
 static uint32_t g_persist_depth;
@@ -81,6 +92,9 @@ static lean_object *block_alloc(size_t payload) {
         }
         b = *top;
         *top += total;
+        if (!persist && *top > g_transient_peak) {
+            g_transient_peak = *top;
+        }
         *(uint32_t *)(g_arena + b) = cls;
     }
     return (lean_object *)(g_arena + b + OPENCDR_PREFIX);

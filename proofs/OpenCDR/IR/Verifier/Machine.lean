@@ -14,7 +14,6 @@ The whole memory of the verifier is the 64-byte `State`, unpacked into named wor
 
 namespace OpenCDR.IR.Verifier
 
-open OpenCDR.IR.Text (Tables)
 
 def phaseBegin : UInt64 := 0
 def phaseHeader : UInt64 := 1
@@ -138,10 +137,10 @@ def headerStep (m : Machine) (p : VParams) (tag blen : UInt64) (fr : List UInt8)
          lastMeta := 0 }
 
 /-- One `Meta` frame; the document's `meta_count` of them follow the first header. -/
-def metaStep (T : Tables) (p : VParams) (m : Machine) (tag : UInt64) (fr : List UInt8) (len : UInt64) :
+def metaStep (L : Lookups) (p : VParams) (m : Machine) (tag : UInt64) (fr : List UInt8) (len : UInt64) :
     Option Machine := do
   need (decide (tag = tagMeta) && ltW m.metaDone m.metaCount)
-  let id ← metaFrameOk T fr len m.lastMeta
+  let id ← metaFrameOk L fr len m.lastMeta
   -- the field's bit must be in the mask (#181): bit `id − 1`; the `1 ≤ id` test is local
   need (leW 1 id && decide (((p.metaMask >>> (id - 1)) &&& 1) = 1))
   let done := m.metaDone + 1
@@ -172,7 +171,7 @@ def endStep (m : Machine) (tag blen : UInt64) : Option Machine := do
 /-- One step: `len` is the frame length, `win` the window (the first `min(len, 4096)` bytes). The
 frame's tag and body length are read from the window first; every control frame must lie wholly
 inside the window, and only the first `len` window bytes are read. -/
-def stepMachine (T : Tables) (p : VParams) (m : Machine) (len : UInt64) (win : List UInt8) :
+def stepMachine (L : Lookups) (p : VParams) (m : Machine) (len : UInt64) (win : List UInt8) :
     Option Machine := do
   let tag ← u32At win 0
   let blen ← u32At win 4
@@ -183,7 +182,7 @@ def stepMachine (T : Tables) (p : VParams) (m : Machine) (len : UInt64) (win : L
     let fr ← takeExact win len
     if decide (m.phase = phaseBegin) then beginStep m fr
     else if decide (m.phase = phaseHeader) then headerStep m p tag blen fr
-    else if decide (m.phase = phaseMeta) then metaStep T p m tag fr len
+    else if decide (m.phase = phaseMeta) then metaStep L p m tag fr len
     else if decide (m.phase = phaseStart) then startStep m tag blen fr
     else if decide (m.phase = phaseEnd) then endStep m tag blen
     else none

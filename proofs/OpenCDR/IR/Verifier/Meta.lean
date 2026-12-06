@@ -12,7 +12,6 @@ signed `Int` or `Nat` appears.
 
 namespace OpenCDR.IR.Verifier
 
-open OpenCDR.IR.Text (Tables)
 
 inductive MetaKind where
   | text (cap : UInt64)
@@ -102,10 +101,10 @@ def altitudeOk (z : UInt64) : Bool :=
   leW 1147483648 (biased32 z) && leW (biased32 z) 3147483648
 
 /-- The value of a `Meta` frame `fr` (`len` bytes, id at 8) against its field's kind. -/
-def metaValueOk (T : Tables) (fr : List UInt8) (len : UInt64) : MetaKind → Option Unit
+def metaValueOk (L : Lookups) (fr : List UInt8) (len : UInt64) : MetaKind → Option Unit
   | .text cap => do
       let n ← u16At fr 10
-      need (leW 1 n && leW n cap && decide (len = 12 + n) && textOk T (dropW fr 12))
+      need (leW 1 n && leW n cap && decide (len = 12 + n) && textOk L (dropW fr 12))
   | .dateTime => do
       need (decide (len = 17))
       let y ← u16At fr 10
@@ -140,11 +139,11 @@ def metaValueOk (T : Tables) (fr : List UInt8) (len : UInt64) : MetaKind → Opt
 
 /-- One `Meta` frame, given the previous field id (`last`): ids strictly ascend and each is a known
 field whose value is valid. Returns the field id. -/
-def metaFrameOk (T : Tables) (fr : List UInt8) (len last : UInt64) : Option UInt64 := do
+def metaFrameOk (L : Lookups) (fr : List UInt8) (len last : UInt64) : Option UInt64 := do
   let id ← u16At fr 8
   need (ltW last id)
   let kind ← metaKind id
-  metaValueOk T fr len kind
+  metaValueOk L fr len kind
   pure id
 
 end OpenCDR.IR.Verifier

@@ -4,6 +4,7 @@ import OpenCDR.Audit
 import OpenCDR.Verifier
 import OpenCDR.IR.Text
 import OpenCDR.IR.Tables.V1
+import OpenCDR.IR.Verifier.TreeBridge
 
 /-!
 # The audits refuse what they must (non-vacuity of T3 and of the independence boundary)
@@ -130,5 +131,92 @@ def coverBreakpoints : List Nat :=
 example : coverBreakpoints.all (fun c =>
     hardOrContext c == OpenCDR.IR.Text.inRanges OpenCDR.IR.Text.invisibleRanges c) = true := by
   decide +kernel
+
+/-! ## The range trees answer as the list functions (#245, TreeBridge.lean)
+
+The bridge is lookup-level and lives in `TreeBridge.lean`, which imports no table. The instances at
+the shipped tables and the depth facts are here, where `Tables.v1` may be imported. They relate, for
+each tree of `Lookups.ofTables Tables.v1`: `allowed` to `inSorted`, `emojiVsBases` to `inSorted`,
+`ccc` to `cccOf`, `joining` to `joiningOf`, and `hardDeny` to `inAny hardDenyRanges`. -/
+
+open OpenCDR.IR.Verifier
+
+theorem v1_allowed_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.allowed,
+    r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_emoji_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.emojiVsBases,
+    r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_ccc_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.ccc,
+    r.2.1 < 18446744073709551616 := by decide +kernel
+
+theorem v1_joining_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.joining,
+    r.2.1 < 18446744073709551616 := by decide +kernel
+
+theorem hardDeny_sorted : OpenCDR.IR.Text.sortedRanges hardDenyRanges = true := by decide +kernel
+
+theorem hardDeny_fits : ∀ r ∈ hardDenyRanges, r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_allowed_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).allowed c =
+      inSorted OpenCDR.IR.Text.Tables.v1.allowed c :=
+  lookups_allowed _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_allowed_fits c
+
+theorem v1_emoji_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).emojiVsBases c =
+      inSorted OpenCDR.IR.Text.Tables.v1.emojiVsBases c :=
+  lookups_emoji _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_emoji_fits c
+
+theorem v1_ccc_bridge (c : UInt64) :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).ccc.find c =
+      cccOf OpenCDR.IR.Text.Tables.v1.ccc c :=
+  lookups_ccc _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_ccc_fits c
+
+theorem v1_joining_bridge (c : UInt64) :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).joining.find c =
+      joiningOf OpenCDR.IR.Text.Tables.v1.joining c :=
+  lookups_joining _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_joining_fits c
+
+theorem v1_hardDeny_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).hardDeny c =
+      inAny hardDenyRanges c :=
+  lookups_hardDeny _ hardDeny_sorted hardDeny_fits c
+
+/-- The shipped trees are shallow (measured depth 10, 9, 10 and 8 at #245). -/
+theorem v1_allowed_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).allowed.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_ccc_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).ccc.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_joining_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).joining.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_emoji_depth :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).emojiVsBases.depth ≤ 12 := by
+  decide +kernel
+
+#assert_standard_axioms OpenCDR.IR.Text.Tables.v1_wellFormed
+#assert_standard_axioms v1_allowed_bridge
+#assert_standard_axioms v1_emoji_bridge
+#assert_standard_axioms v1_ccc_bridge
+#assert_standard_axioms v1_joining_bridge
+#assert_standard_axioms v1_hardDeny_bridge
+
+/-! ## The verifier modules do not reach the spec or the shipped tables (ADR-0004 decision 2)
+
+Every module of the verifier folder and the verifier itself is checked: none imports the spec
+(`Spec`), the spec's text (`Text`) or the generated tables (`Tables.V1`). -/
+
+#assert_imports_exclude OpenCDR.IR.Verifier.Bytes [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Layout [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Utf8 [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.RangeTree [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Predicate [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Lookups [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Meta [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Machine [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.TreeBridge [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
 
 end OpenCDR.IR.AuditCases

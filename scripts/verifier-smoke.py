@@ -23,11 +23,17 @@ Groups, run in order on the same instance (the host's one-instance-per-document 
         Begin is refused, state untouched; `keep` with mask 1 and each of bytes 26..31 set on its own
         refuses Begin; Meta ids 0, 15 and 65535 are refused under the full mask, state untouched. Each
         refusal has a positive control on the same stream.
-  (vi)  the fuel families (#179, the F3 gate of docs/design/ir-proofs.md, 4,000,000 fuel per step):
-        the largest text value (field 6, 1024 bytes) in one Meta step, for the worst families of the
-        linear table scans (4-byte scalars at high code points, combining marks, joining controls,
-        variation selectors on an emoji base), and a 4,096-byte frame refused by its length. Each
-        prints its verdict and fuel; the gate is reported, not enforced, here.
+  (vi)  the fuel families (#179, the F3 gate of docs/design/ir-proofs.md section 6, 4,000,000 fuel per
+        step): the largest text value (field 6, 1024 bytes) in one Meta step, for the families that
+        exercise every table lookup (ASCII, 4-byte scalars at high code points, combining marks, joining
+        controls, variation selectors on an emoji base), and a 4,096-byte frame refused by its length.
+        Each prints its verdict and fuel. The F3 gate is enforced on the worst family, on the first call
+        of a fresh instance (the module's initialisers build the range trees inside it), and on the
+        largest call of the whole run.
+  (vii) the transient arena (runtime/runtime.c): the transient high-water of the ASCII and the refused
+        4,096-byte frames, each on a fresh instance, and the whole run's arena use (persistent top plus
+        transient peak), read from the link map beside the module. Both are gated against the arena
+        fractions of docs/design/ir-proofs.md section 6 (F5).
 Exit 0 only if every group passes. `--survival` runs only (i) without failing on a trap and prints
 how many distinct lengths survived before the first trap.
 
@@ -41,6 +47,8 @@ untouched-state checks.
 
 from __future__ import annotations
 
+import os
+import re
 import struct
 import sys
 
@@ -116,6 +124,18 @@ def header_with(meta_count: int) -> bytes:
 
 FULL = 0x3FFF  # every field of the closed table (bits 0-13)
 
+# The arena (mirrors runtime/runtime.c: OPENCDR_ARENA_BYTES and OPENCDR_PERSISTENT_BYTES; the transient region is
+# the rest). Read by group (vii) only.
+ARENA_BYTES = 512 * 1024
+PERSISTENT_BYTES = 128 * 1024
+TRANSIENT_BYTES = ARENA_BYTES - PERSISTENT_BYTES
+TRANSIENT_GATE = (
+    3 * TRANSIENT_BYTES // 4
+)  # the transient peak of one frame, at most 75 % of its region
+WHOLE_GATE = (
+    ARENA_BYTES // 2
+)  # persistent top plus transient peak, at most 50 % of the arena
+
 
 def meta_text(field: int) -> bytes:
     """A Meta frame carrying the text value "A" under field id `field` (any id, valid or not)."""
@@ -134,6 +154,7 @@ class Verifier:
     """One module instance; the host's view: params, state and window bytes at fixed offsets."""
 
     def __init__(self, path: str) -> None:
+        self.path = path
         cfg = Config()
         cfg.consume_fuel = True
         self.engine = Engine(cfg)
@@ -391,8 +412,9 @@ def masks(v: Verifier) -> None:
 
 # --- (vi): fuel families (#179, the F3 gate: 4,000,000 fuel per step, docs/design/ir-proofs.md §6) ---
 
-# The F3 gate is reported only: a worst step above it is printed as "exceeds F3 gate: tracked by #245" and never
-# fails the build while #245 (the tree lookup) is open.
+# The F3 gate (#245), enforced: no step may spend more than FUEL_GATE, and neither may the first call of a fresh
+# instance, which runs the module's initialisers (the balanced range trees are built there) and is the first call
+# of every document.
 FUEL_GATE = 4_000_000
 MAX_TEXT = 1024  # field 6's cap (metaKind in proofs/OpenCDR/IR/Verifier/Meta.lean)
 
@@ -422,7 +444,11 @@ def fuel_families() -> list[tuple[str, bytes]]:
     vs16 = ("❤️" * 170).encode()  # emoji base with VS16, 170 pairs (1020 bytes)
     padded = bytes(4096 - 8 - 4 - MAX_TEXT)
     refused = frame(0x0102, struct.pack("<HH", 6, MAX_TEXT) + emoji[:MAX_TEXT] + padded)
+    ascii = (
+        b"a" * MAX_TEXT
+    )  # 1,024 one-byte scalars: every code point walks every lookup
     return [
+        ("1,024 one-byte scalars (ASCII 'a', field 6)", text_frame(6, ascii)),
         ("4-byte scalars U+1F600..1F64F (emoji)", text_frame(6, emoji)),
         ("4-byte scalars U+20000.. (CJK ext B)", text_frame(6, cjk_b)),
         ("4-byte scalars U+30000.. (CJK ext G)", text_frame(6, cjk_g)),
@@ -434,8 +460,22 @@ def fuel_families() -> list[tuple[str, bytes]]:
     ]
 
 
+def init_fuel(path: str) -> int:
+    """(vi): the first call of a fresh instance (Begin): the module's initialisers run inside it."""
+    fresh = Verifier(path)
+    fresh.set_params(params_with(KEEP, FULL))
+    fresh.set_state(ZERO_STATE)
+    expect(fresh.step(BEGIN) == 0, "fresh instance: Begin refused")
+    return fresh.last_fuel
+
+
 def fuel(v: Verifier) -> None:
-    """(vi): one Meta step per family on the same instance; the verdict and the step's fuel."""
+    """(vi): one Meta step per family on the same instance; the verdict and the step's fuel. Enforces the F3
+    gate on the worst step and on the first call of a fresh instance."""
+    init = init_fuel(v.path)
+    print(
+        f"fuel: first call of a fresh instance (module initialisers, range trees): fuel={init}"
+    )
     v.set_params(params_with(KEEP, FULL))
     print("fuel: baseline, refused 16-byte frame, fuel=", end="")
     v.set_state(ZERO_STATE)
@@ -452,9 +492,101 @@ def fuel(v: Verifier) -> None:
         if v.last_fuel > worst:
             worst_name, worst = name, v.last_fuel
     print(f"fuel: worst family: {worst_name} fuel={worst} F3 gate={FUEL_GATE}")
-    if worst > FUEL_GATE:
-        # A report, not a failure: the tree lookup that brings Meta under the gate is #245.
-        print("fuel: exceeds F3 gate: tracked by #245 (reported, not enforced)")
+    print(
+        f"fuel: worst call: max(first call {init}, worst family {worst}) = {max(init, worst)}"
+    )
+    expect(
+        worst <= FUEL_GATE,
+        f"F3 gate exceeded: the worst Meta step ({worst_name}) spent {worst:,} fuel, above the "
+        f"{FUEL_GATE:,} limit. Make the Meta step cheaper, or escalate per docs/design/ir-proofs.md "
+        "section 6 (F3) before changing FUEL_GATE.",
+    )
+    expect(
+        init <= FUEL_GATE,
+        "F3 gate exceeded: the first call of a fresh instance (module initialisers and range trees) "
+        f"spent {init:,} fuel, above the {FUEL_GATE:,} limit. Make the module initialisation cheaper, or "
+        "escalate per docs/design/ir-proofs.md section 6 (F3) before changing FUEL_GATE.",
+    )
+
+
+def arena_symbols(path: str) -> dict[str, int]:
+    """The linear-memory addresses of the runtime's arena words, from the link map beside the module."""
+    link_map = os.path.join(os.path.dirname(os.path.abspath(path)), "link.map")
+    if not os.path.exists(link_map):
+        raise Failure(
+            f"the arena check needs {link_map} beside the module (the build writes it)"
+        )
+    wanted = {"g_persist_top", "g_transient_peak"}
+    found: dict[str, int] = {}
+    with open(link_map, encoding="utf-8") as fh:
+        for line in fh:
+            tokens = line.split()
+            if (
+                len(tokens) == 4
+                and tokens[3] in wanted
+                and re.fullmatch(r"[0-9a-f]+", tokens[0])
+            ):
+                found[tokens[3]] = int(tokens[0], 16)
+    missing = wanted - found.keys()
+    expect(not missing, f"the link map does not name {sorted(missing)}")
+    return found
+
+
+def read_u32(v: Verifier, at: int) -> int:
+    return struct.unpack("<I", v.mem.read(v.store, at, at + 4))[0]
+
+
+def transient_used(path: str, data: bytes) -> int:
+    """(vii): the transient bytes one frame's calls use, on a fresh instance (its own high-water)."""
+    symbols = arena_symbols(path)
+    fresh = Verifier(path)
+    fresh.set_params(params_with(KEEP, FULL))
+    fresh.set_state(ZERO_STATE)
+    expect(fresh.step(BEGIN) == 0, "transient check: Begin refused")
+    expect(fresh.step(header_with(1)) == 0, "transient check: header refused")
+    fresh.step(data)
+    return read_u32(fresh, symbols["g_transient_peak"]) - PERSISTENT_BYTES
+
+
+def transient(v: Verifier) -> None:
+    """(vii): the transient high-water of the two largest frames, and the whole run's arena use."""
+    symbols = arena_symbols(v.path)
+    named: dict[str, bytes | None] = {
+        "1,024 one-byte scalars (ASCII 'a', field 6)": None,
+        "4096-byte frame, text length 1024 (refused)": None,
+    }
+    for name, data in fuel_families():
+        if name in named:
+            named[name] = data
+    expect(
+        all(data is not None for data in named.values()),
+        "transient check: a named family is missing",
+    )
+    for name, data in named.items():
+        used = transient_used(v.path, data)
+        print(
+            f"transient: {name}: transient peak {used:,} bytes of {TRANSIENT_BYTES:,}"
+        )
+        expect(
+            used <= TRANSIENT_GATE,
+            f"arena gate exceeded: the transient peak of {name} is {used:,} bytes, above the "
+            f"{TRANSIENT_GATE:,} limit (75 % of the transient region). Reduce the per-frame copies, or "
+            "escalate per docs/design/ir-proofs.md section 6 (F5) before changing the arena size.",
+        )
+    persist = read_u32(v, symbols["g_persist_top"])
+    peak = read_u32(v, symbols["g_transient_peak"]) - PERSISTENT_BYTES
+    whole = persist + peak
+    print(
+        f"arena: persistent top {persist:,} bytes; transient peak over the run {peak:,} bytes of "
+        f"{TRANSIENT_BYTES:,}; whole high-water {whole:,} of {ARENA_BYTES:,} bytes "
+        f"({100 * whole / ARENA_BYTES:.1f} %)"
+    )
+    expect(
+        whole <= WHOLE_GATE,
+        f"arena gate exceeded: the whole high-water of the run is {whole:,} bytes, above the "
+        f"{WHOLE_GATE:,} limit (50 % of the arena). Reduce the persistent trees or the per-frame "
+        "copies, or escalate per docs/design/ir-proofs.md section 6 (F5) before changing the arena size.",
+    )
 
 
 def main(argv: list[str]) -> int:
@@ -481,6 +613,7 @@ def main(argv: list[str]) -> int:
         (f"(iv) {CYCLES} refused cycles", cycles),
         ("(v) metadata field mask (#181)", masks),
         ("(vi) fuel families (#179, F3 gate)", fuel),
+        ("(vii) transient arena and whole high-water (F5)", transient),
     ]
     for name, fn in groups:
         try:
@@ -492,6 +625,16 @@ def main(argv: list[str]) -> int:
             print(f"verifier-smoke: FAIL {name}: {err}", file=sys.stderr)
             return 1
         print(f"verifier-smoke: ok {name}")
+    # The F3 gate over the whole run: the largest fuel of any call on this instance (the first call, which
+    # runs the module's initialisers, included), not only the families printed above.
+    if v.max_fuel > FUEL_GATE:
+        print(
+            f"verifier-smoke: FAIL F3 gate: F3 gate exceeded: the largest call of the smoke run spent "
+            f"{v.max_fuel:,} fuel, above the {FUEL_GATE:,} limit. Make the Meta step cheaper, or escalate per "
+            "docs/design/ir-proofs.md section 6 (F3) before changing FUEL_GATE.",
+            file=sys.stderr,
+        )
+        return 1
     print(f"verifier-smoke: OK max_fuel_per_call={v.max_fuel}")
     return 0
 

@@ -143,7 +143,8 @@ def hardDenyBreakpoints : List Nat :=
     ++ (List.range 18).map (fun p => p * 0x10000 + 0xFFFE)
 
 example : hardDenyBreakpoints.all (fun c =>
-    OpenCDR.IR.Verifier.hardDeny (UInt64.ofNat c) == OpenCDR.IR.Text.hardDeny c) = true := by
+    OpenCDR.IR.Verifier.hardDeny (OpenCDR.IR.Verifier.Lookups.ofTables fixture) (UInt64.ofNat c)
+      == OpenCDR.IR.Text.hardDeny c) = true := by
   decide +kernel
 
 /-! ### Accepted: each canonical v1 shape, and the boundaries -/

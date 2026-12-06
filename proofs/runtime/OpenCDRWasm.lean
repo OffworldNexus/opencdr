@@ -9,8 +9,10 @@ the C glue (`runtime/glue.c`) can build: `RawParams` and `State` as constructor 
 as a `ByteArray`. The glue owns the fixed memory layout and the four wasm exports. Nothing here
 decides acceptance; the verifier does.
 
-`tablesFor` is the generated `Tables.v1` (#132: the pinned UCD 18.0.0 tables of the text predicate,
-ADR-0004 decision 9). The module built from it is the shipped verifier's table set.
+`lookupsFor` is the balanced range trees of the generated `Tables.v1` (#132: the pinned UCD 18.0.0
+tables of the text predicate, ADR-0004 decision 9; #245: `Lookups.ofTables`). It is a closed term, so
+the module builds the trees once, at initialisation, and every step reads them. The module built from
+it is the shipped verifier's table set.
 -/
 
 namespace OpenCDR.Wasm
@@ -20,14 +22,14 @@ open OpenCDR.IR
 -- tables: generated
 -- (scripts/verifier-build.sh reads this line; the module is dist/verifier/verifier.wasm)
 
-/-- The generated Unicode tables of the text predicate (`Tables.v1`, UCD 18.0.0). -/
-def tablesFor (_ : Unit) : OpenCDR.IR.Text.Tables :=
-  OpenCDR.IR.Text.Tables.v1
+/-- The range trees of the generated Unicode tables of the text predicate (`Tables.v1`, UCD 18.0.0). -/
+def lookupsFor (_ : Unit) : OpenCDR.IR.Verifier.Lookups :=
+  OpenCDR.IR.Verifier.Lookups.ofTables OpenCDR.IR.Text.Tables.v1
 
 @[export opencdr_lean_step]
 def stepExport (raw : RawParams) (s : State) (len : UInt64) (w : ByteArray) : Option State :=
   if h : w.size ≤ CONTROL_WINDOW then
-    OpenCDR.Verifier.step (tablesFor ()) raw s len ⟨w, h⟩
+    OpenCDR.Verifier.step (lookupsFor ()) raw s len ⟨w, h⟩
   else none
 
 @[export opencdr_lean_finish]

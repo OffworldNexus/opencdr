@@ -24,10 +24,12 @@ mod tests;
 /// The verifier's memory: its declared memory is fixed at 1 MiB (ADR-0003).
 const MEMORY_BYTES: usize = vm::SMALL_MODULE_MEMORY_BYTES;
 /// The fuel one verifier call may spend: the one named budget of a verifier call, shared by every call of the
-/// verifier (`verify_step` and `verify_end`). It is an interim budget: 64 M is 2.1 times the measured worst accepted
-/// `Meta` step (30,359,361 fuel: a 1,024-byte author text of 4-byte scalars, `scripts/verifier-smoke.py` group vi).
-/// It is re-derived after #245 (the tree lookup), which changes that cost.
-pub(crate) const VERIFIER_CALL_FUEL: u64 = 64_000_000;
+/// verifier (`verify_step` and `verify_end`). Measured by `scripts/verifier-smoke.py` group vi (#245): the worst
+/// accepted `Meta` step is 2,539,271 fuel (family "1,024 one-byte scalars", a 1,024-byte ASCII author text), and the
+/// first call of an instance, which runs the module's initialisers and builds the range trees, is 3,255,649 fuel.
+/// Two times the worst step is 5,078,542, and the first call plus the worst step is 5,794,920; the next power of two
+/// at or above both is 8,388,608 (2^23).
+pub(crate) const VERIFIER_CALL_FUEL: u64 = 8_388_608;
 
 /// The verifier's verdict on one step or on the end of the stream. Only `Accepted` lets a frame on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
