@@ -40,7 +40,7 @@ Memory ceiling, fuel/deadline, IR bytes, output bytes, dimension/pixel/page caps
 
 - **Default: nothing survives.** EXIF, XMP, IPTC, ICC, comments, text chunks, thumbnails, MakerNote, GPS, document info, embedded files, anything trailing the image data: dropped.
 - **Orientation is always applied** (pixels rotated/mirrored), and the output carries the normalised orientation. This is correctness, not metadata.
-- **Opt-in keeps only what matters**, from an allow-list the architect owns (camera make/model, lens, exposure settings, capture time, GPS position, … ), each field typed, range-checked, charset-limited and length-capped, parsed by one metadata parser (`opencdr-meta`) that reads only the directories it needs.
+- **Opt-in keeps only what matters**, from an allow-list the architect owns (camera make/model, lens, exposure settings, capture time, GPS position, … ), each field typed, range-checked, charset-limited and length-capped, parsed by one metadata parser (`opencdr-metadata`) that reads only the directories it needs.
 - **Two modes:** `keep` (allow-listed fields written into the output by the encoder) and `external` (returned beside the output as typed data, e.g. JSON; the output file stays clean). Metadata travels through the IR as the same dumb, bounded frames as everything else.
 
 ## 5. Real-world CVE regression mandate
