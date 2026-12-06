@@ -1,10 +1,16 @@
 import OpenCDR.IR.Abi
 import OpenCDR.Audit
 
+import OpenCDR.Verifier
+import OpenCDR.IR.Text
+import OpenCDR.IR.Tables.V1
+import OpenCDR.IR.Verifier.TreeBridge
+
 /-!
 # The audits refuse what they must (non-vacuity of T3 and of the independence boundary)
 
-Imports the ABI only, like the verifier will. Each failing command is pinned with `#guard_msgs`.
+Imports the ABI and the shipped verifier (the verifier itself imports neither the spec nor `Text`).
+Each failing command is pinned with `#guard_msgs`.
 -/
 
 namespace OpenCDR.IR.AuditCases
@@ -13,6 +19,24 @@ open OpenCDR.IR
 
 -- The ABI model does not reach the spec: a verifier importing it cannot reuse a spec definition.
 #assert_imports_exclude OpenCDR.IR.Abi [OpenCDR.IR.Spec, OpenCDR.IR.Text]
+
+/-! ## The shipped verifier (ADR-0004 decisions 2-4) -/
+
+-- It imports neither the spec nor the spec's text module: the independence is checked, not claimed.
+-- The verifier reaches neither the spec nor the generated tables: `build` takes the table as a parameter.
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+
+/-! The primitives its compiled code may call, each a `lean.h` operation on words or on the window's
+array representation. None turns a word into a `Nat` (the `forbidden` list refuses those roads):
+`ByteArray.data` and `Array.toList` (the window as a list); `UInt8.ofNat` and `UInt8.decEq` (the
+`Begin` frame's byte literals and comparison); `UInt8.toUInt64` (widening a byte); `UInt64.ofNat`
+(word literals and table constants); `UInt64.decEq` (equality, written `decide (a = b)`);
+`add sub mul div mod land lor xor shiftLeft shiftRight` (word arithmetic and the borrow of `ltW`). -/
+-- One entry point covers the whole verifier: `build` is `⟨step T, finish⟩`, so the walk reaches
+-- `step` and `finish` through it.
+#assert_verifier_subset OpenCDR.Verifier.build allowing [ByteArray.data, Array.toList, UInt8.ofNat,
+  UInt8.decEq, UInt8.toUInt64, UInt64.ofNat, UInt64.decEq, UInt64.add, UInt64.sub, UInt64.mul,
+  UInt64.div, UInt64.mod, UInt64.land, UInt64.lor, UInt64.xor, UInt64.shiftLeft, UInt64.shiftRight]
 
 def acceptAll : VerifierAbi := ⟨fun _ s _ _ => some s, fun _ _ => true⟩
 #assert_verifier_subset acceptAll
@@ -85,5 +109,114 @@ def readsParams : VerifierAbi :=
 /-- error: native_decide is refused in proofs/ (ADR-0004) -/
 #guard_msgs in
 example : (10 : Nat) < 20 := by native_decide
+
+/-! ## The hard-deny list and the context set cover exactly the generated invisible set (IMG-4)
+
+`hardDenyRanges` is the spec's fixed list; `invisibleRanges` is the UCD set of Cc, Cf, Zl, Zp and
+Default_Ignorable_Code_Point (generated, checked exhaustively by `make tables-check`). Every set here is
+piecewise constant, changing only at a range start or just after a range end, so agreement at each
+breakpoint is agreement at every code point. -/
+
+/-- The context set of `okAt` (`Text.lean`): ZWNJ, ZWJ, LRM, RLM, ALM, LRI, RLI, FSI, PDI, VS15, VS16. -/
+def contextCps : List Nat :=
+  [0x200C, 0x200D, 0x200E, 0x200F, 0x061C, 0x2066, 0x2067, 0x2068, 0x2069, 0xFE0E, 0xFE0F]
+
+def hardOrContext (c : Nat) : Bool :=
+  OpenCDR.IR.Text.inRanges OpenCDR.IR.Text.hardDenyRanges c || contextCps.contains c
+
+def coverBreakpoints : List Nat :=
+  0 :: ((OpenCDR.IR.Text.hardDenyRanges ++ OpenCDR.IR.Text.invisibleRanges).flatMap
+    fun r => [r.1, r.2 + 1]) ++ contextCps.flatMap fun c => [c, c + 1]
+
+example : coverBreakpoints.all (fun c =>
+    hardOrContext c == OpenCDR.IR.Text.inRanges OpenCDR.IR.Text.invisibleRanges c) = true := by
+  decide +kernel
+
+/-! ## The range trees answer as the list functions (#245, TreeBridge.lean)
+
+The bridge is lookup-level and lives in `TreeBridge.lean`, which imports no table. The instances at
+the shipped tables and the depth facts are here, where `Tables.v1` may be imported. They relate, for
+each tree of `Lookups.ofTables Tables.v1`: `allowed` to `inSorted`, `emojiVsBases` to `inSorted`,
+`ccc` to `cccOf`, `joining` to `joiningOf`, and `hardDeny` to `inAny hardDenyRanges`. -/
+
+open OpenCDR.IR.Verifier
+
+theorem v1_allowed_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.allowed,
+    r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_emoji_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.emojiVsBases,
+    r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_ccc_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.ccc,
+    r.2.1 < 18446744073709551616 := by decide +kernel
+
+theorem v1_joining_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.joining,
+    r.2.1 < 18446744073709551616 := by decide +kernel
+
+theorem hardDeny_sorted : OpenCDR.IR.Text.sortedRanges hardDenyRanges = true := by decide +kernel
+
+theorem hardDeny_fits : ∀ r ∈ hardDenyRanges, r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_allowed_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).allowed c =
+      inSorted OpenCDR.IR.Text.Tables.v1.allowed c :=
+  lookups_allowed _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_allowed_fits c
+
+theorem v1_emoji_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).emojiVsBases c =
+      inSorted OpenCDR.IR.Text.Tables.v1.emojiVsBases c :=
+  lookups_emoji _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_emoji_fits c
+
+theorem v1_ccc_bridge (c : UInt64) :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).ccc.find c =
+      cccOf OpenCDR.IR.Text.Tables.v1.ccc c :=
+  lookups_ccc _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_ccc_fits c
+
+theorem v1_joining_bridge (c : UInt64) :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).joining.find c =
+      joiningOf OpenCDR.IR.Text.Tables.v1.joining c :=
+  lookups_joining _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_joining_fits c
+
+theorem v1_hardDeny_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).hardDeny c =
+      inAny hardDenyRanges c :=
+  lookups_hardDeny _ hardDeny_sorted hardDeny_fits c
+
+/-- The shipped trees are shallow (measured depth 10, 9, 10 and 8 at #245). -/
+theorem v1_allowed_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).allowed.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_ccc_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).ccc.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_joining_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).joining.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_emoji_depth :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).emojiVsBases.depth ≤ 12 := by
+  decide +kernel
+
+#assert_standard_axioms OpenCDR.IR.Text.Tables.v1_wellFormed
+#assert_standard_axioms v1_allowed_bridge
+#assert_standard_axioms v1_emoji_bridge
+#assert_standard_axioms v1_ccc_bridge
+#assert_standard_axioms v1_joining_bridge
+#assert_standard_axioms v1_hardDeny_bridge
+
+/-! ## The verifier modules do not reach the spec or the shipped tables (ADR-0004 decision 2)
+
+Every module of the verifier folder and the verifier itself is checked: none imports the spec
+(`Spec`), the spec's text (`Text`) or the generated tables (`Tables.V1`). -/
+
+#assert_imports_exclude OpenCDR.IR.Verifier.Bytes [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Layout [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Utf8 [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.RangeTree [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Predicate [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Lookups [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Meta [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Machine [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.TreeBridge [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
 
 end OpenCDR.IR.AuditCases

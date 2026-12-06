@@ -1,0 +1,10 @@
+[package]
+name = "wt_host"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+wasmtime = { version = "=51.0.1", default-features = false, features = ["std", "runtime", "cranelift", "gc-null"] }
+
+[workspace]

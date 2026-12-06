@@ -1,0 +1,235 @@
+//! RES-3: the resource model is plain data and evaluates without invented constants. A constant no
+//! measurement has supplied is reported, never assumed; the IR byte total agrees with the real
+//! writer; band terms stay flat in height; and an overflow is an error, never a wrap or a panic.
+//! Unit values in these tests check the shape of formulas. They are not measurements.
+
+use opencdr_ir::{AnimFrame, ColorSpace, Document, Layout, Page, serialise};
+use opencdr_policy::Orientation;
+use opencdr_policy::resource::{
+    Calibration, Constant, DocFeatures, Env, ModelError, PageFeatures, Quantity, evaluate,
+    png_model,
+};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+fn document(pages: Vec<PageFeatures>, in_bytes_per_pixel: u64) -> DocFeatures {
+    DocFeatures {
+        input_bytes: 0,
+        metadata_bytes: 0,
+        control_bytes: 0,
+        in_bytes_per_pixel,
+        bytes_per_pixel: 3,
+        pages,
+    }
+}
+
+fn page(width: u32, height: u32, frames: u32) -> PageFeatures {
+    PageFeatures {
+        in_width: width,
+        in_height: height,
+        width,
+        height,
+        frames,
+    }
+}
+
+fn unit_calibration() -> Calibration {
+    Constant::ALL
+        .into_iter()
+        .fold(Calibration::unmeasured(), |calibration, constant| {
+            calibration.with(constant, 1)
+        })
+}
+
+#[test]
+fn res_3_png_decoder_reports_the_first_constant_it_needs_and_invents_none() -> TestResult {
+    let doc = document(vec![page(100, 10, 1)], 3);
+    let calibration = Calibration::unmeasured();
+    let env = Env {
+        doc: &doc,
+        calibration: &calibration,
+    };
+    let terms = png_model(false, Orientation::Normal);
+    match evaluate(&terms, Quantity::DecoderMemory, &env) {
+        Err(ModelError::Unmeasured(constant)) => assert_eq!(constant.symbol(), "c_g"),
+        other => return Err(format!("expected an unmeasured constant, got {other:?}").into()),
+    }
+    Ok(())
+}
+
+#[test]
+fn res_3_host_buffer_and_verifier_need_no_measurement() -> TestResult {
+    let doc = document(vec![page(100, 10, 1)], 3);
+    let calibration = Calibration::unmeasured();
+    let env = Env {
+        doc: &doc,
+        calibration: &calibration,
+    };
+    let terms = png_model(false, Orientation::Normal);
+    assert_eq!(evaluate(&terms, Quantity::HostBuffer, &env), Ok(524_296));
+    assert_eq!(
+        evaluate(&terms, Quantity::VerifierMemory, &env),
+        Ok(1_048_576)
+    );
+    Ok(())
+}
+
+#[test]
+fn res_3_ir_bytes_agree_with_the_writer_byte_for_byte() -> TestResult {
+    let samples_a = vec![0_u8; 180_000];
+    let samples_b = vec![0_u8; 15_000];
+    let document_ir = Document {
+        metadata: Vec::new(),
+        pages: vec![
+            Page {
+                width: 300,
+                height: 200,
+                layout: Layout::Rgb8,
+                color_space: ColorSpace::Srgb,
+                loop_count: 0,
+                frames: vec![AnimFrame {
+                    delay_ms: 0,
+                    samples: samples_a,
+                }],
+            },
+            Page {
+                width: 100,
+                height: 50,
+                layout: Layout::Rgb8,
+                color_space: ColorSpace::Srgb,
+                loop_count: 0,
+                frames: vec![
+                    AnimFrame {
+                        delay_ms: 0,
+                        samples: samples_b.clone(),
+                    },
+                    AnimFrame {
+                        delay_ms: 0,
+                        samples: samples_b,
+                    },
+                ],
+            },
+        ],
+    };
+    let written = serialise(&document_ir)?.len();
+    let doc = document(vec![page(300, 200, 1), page(100, 50, 2)], 3);
+    let calibration = Calibration::unmeasured();
+    let env = Env {
+        doc: &doc,
+        calibration: &calibration,
+    };
+    let modelled = evaluate(
+        &png_model(false, Orientation::Normal),
+        Quantity::IrBytes,
+        &env,
+    )?;
+    // Begin 16, End 8; page A: ImageHeader 36 + one frame (12 + Rows 8 + 180,000);
+    // page B: ImageHeader 36 + two frames of (12 + Rows 8 + 15,000).
+    assert_eq!(modelled, 210_156);
+    assert_eq!(u64::try_from(written)?, modelled);
+    Ok(())
+}
+
+#[test]
+fn res_3_ir_bytes_grow_with_height_and_with_pages() -> TestResult {
+    let calibration = Calibration::unmeasured();
+    let total = |doc: &DocFeatures| -> Result<u64, ModelError> {
+        let env = Env {
+            doc,
+            calibration: &calibration,
+        };
+        evaluate(
+            &png_model(false, Orientation::Normal),
+            Quantity::IrBytes,
+            &env,
+        )
+    };
+    let short = total(&document(vec![page(64, 100, 1)], 3))?;
+    let tall = total(&document(vec![page(64, 101, 1)], 3))?;
+    let two_pages = total(&document(vec![page(64, 100, 1), page(64, 100, 1)], 3))?;
+    assert!(tall > short);
+    assert!(two_pages > short);
+    Ok(())
+}
+
+#[test]
+fn res_3_band_terms_stay_flat_in_height_and_grow_with_width() -> TestResult {
+    let calibration = unit_calibration();
+    let memory = |doc: &DocFeatures, interlaced: bool| -> Result<u64, ModelError> {
+        let env = Env {
+            doc,
+            calibration: &calibration,
+        };
+        evaluate(
+            &png_model(interlaced, Orientation::Normal),
+            Quantity::DecoderMemory,
+            &env,
+        )
+    };
+    let short = memory(&document(vec![page(100, 10, 1)], 3), false);
+    let tall = memory(&document(vec![page(100, 20, 1)], 3), false);
+    assert_eq!(
+        short, tall,
+        "a non-interlaced band does not grow with height"
+    );
+    let wide = memory(&document(vec![page(200, 10, 1)], 3), false);
+    assert!(wide? > short?, "a wider band needs more memory");
+    let adam7_short = memory(&document(vec![page(100, 10, 1)], 3), true)?;
+    let adam7_tall = memory(&document(vec![page(100, 20, 1)], 3), true)?;
+    assert!(adam7_tall > adam7_short, "Adam7 holds the input's pixels");
+    Ok(())
+}
+
+#[test]
+fn res_3_the_adr_formulas_are_the_rendered_expressions() {
+    let formulas: Vec<String> = png_model(true, Orientation::Rotate90Clockwise)
+        .iter()
+        .map(|term| term.formula())
+        .collect();
+    assert!(
+        formulas
+            .iter()
+            .any(|formula| formula == "c_png + 2 × b_in × W_in")
+    );
+    assert!(
+        formulas
+            .iter()
+            .any(|formula| formula == "c_g + k_acc × C × W")
+    );
+    assert!(formulas.iter().any(|formula| formula == "b_in × P_in"));
+    assert!(formulas.iter().any(|formula| formula == "C × P"));
+}
+
+#[test]
+fn res_3_the_process_bound_is_the_documented_sum_and_needs_every_term() -> TestResult {
+    let bounded = opencdr_policy::Limits {
+        max_input_bytes: Some(10),
+        max_output_bytes: Some(20),
+        max_memory: Some(1_000),
+        ..opencdr_policy::Limits::default()
+    };
+    // 4 x max_memory + max_input_bytes + max_output_bytes + 8 + 524,288.
+    assert_eq!(bounded.process_bytes(), Some(528_326));
+    let unset = opencdr_policy::Limits {
+        max_input_bytes: Some(10),
+        ..opencdr_policy::Limits::default()
+    };
+    assert_eq!(unset.process_bytes(), None);
+    Ok(())
+}
+
+#[test]
+fn res_3_a_quantity_that_overflows_is_an_error_not_a_panic() {
+    let calibration = unit_calibration();
+    let doc = document(vec![page(u32::MAX, u32::MAX, u32::MAX)], 3);
+    let env = Env {
+        doc: &doc,
+        calibration: &calibration,
+    };
+    let fuel = evaluate(
+        &png_model(false, Orientation::Normal),
+        Quantity::FuelEncode,
+        &env,
+    );
+    assert_eq!(fuel, Err(ModelError::Overflow));
+}

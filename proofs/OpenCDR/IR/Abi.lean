@@ -4,7 +4,7 @@ import OpenCDR.IR.Wire
 # The verifier's ABI and the host's threading (ADR-0001 decision 6)
 
 What the host does, modelled exactly: it admits a frame only if `8 ≤ len ≤ MAX_FRAME_BYTES`
-(checked import, before the verifier), gives the verifier the 24 parameter bytes, the 64-byte state
+(checked import, before the verifier), gives the verifier the 32 parameter bytes, the 64-byte state
 it returned last time (64 zero bytes at first) and the first `min(len, CONTROL_WINDOW)` frame bytes,
 and accepts the document iff every step returns `0` and `opencdr_verify_end` returns `0`.
 
@@ -29,15 +29,20 @@ structure State where
 /-- The host's initial state: 64 zero bytes. -/
 def State.zero : State := ⟨0, 0, 0, 0, 0, 0, 0, 0⟩
 
-/-- The 24 parameter bytes as three little-endian `u64` words (the glue's only reading of them). -/
+/-- The parameter bytes the host writes (ADR-0001 decision 6, as amended by #181): 32. -/
+def PARAMS_BYTES : Nat := 32
+
+/-- The 32 parameter bytes as four little-endian `u64` words (the glue's only reading of them). -/
 structure RawParams where
   w0 : UInt64
   w1 : UInt64
   w2 : UInt64
+  w3 : UInt64
   deriving DecidableEq, Repr
 
 def RawParams.ofBytes (b : List UInt8) : RawParams :=
-  ⟨UInt64.ofNat (field b 0 8), UInt64.ofNat (field b 8 8), UInt64.ofNat (field b 16 8)⟩
+  ⟨UInt64.ofNat (field b 0 8), UInt64.ofNat (field b 8 8), UInt64.ofNat (field b 16 8),
+    UInt64.ofNat (field b 24 8)⟩
 
 /-- The frame bytes the verifier may read: never more than `CONTROL_WINDOW`. -/
 structure Window where

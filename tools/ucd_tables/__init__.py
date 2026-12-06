@@ -1,0 +1,1 @@
+"""The Unicode table generator's parts: `sources` (the pinned UCD files), `derive` (the tables and the invisible set), `render_rust` and `render_lean` (the two outputs). `tools/gen_ucd_tables.py` is the command line."""

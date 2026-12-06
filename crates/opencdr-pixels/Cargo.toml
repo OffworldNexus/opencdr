@@ -1,0 +1,16 @@
+[package]
+name = "opencdr-pixels"
+description = "OpenCDR pixel arithmetic shared by every decoder: integer-only depth and channel conversions, background compositing and the streaming area-average resampler (ADR-0002 decision 3, design §4.5)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# No dependency: the arithmetic is the whole crate, and every decoder links it, so it stays free of I/O and of
+# any codec. `alloc` supplies the resampler's buffers, which it reserves fallibly.
+[dependencies]
