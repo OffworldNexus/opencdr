@@ -43,4 +43,4 @@ A gate that has no implementation yet prints `NOT WIRED` and `make wiring` fails
 
 ## 4. Mutation testing (`cargo mutants`) and fuzzing at gates
 
-At epic and milestone gates touching `opencdr-ir`, `opencdr-policy`, `opencdr-meta` or a verifier rule, run `TMPDIR=$HOME/.cache/opencdr-mutants cargo mutants -p <crate>` (scratch on disk, never tmpfs `/tmp`), target **>= 85 %** killed, and close meaningful non-equivalent survivors in coarse grouped slices (never one issue per mutant). `make fuzz` smoke-runs every fuzz target for a fixed short budget; crashes are minimized into `corpus/fuzz/<crate>/` and fixed with a critical test.
+At epic and milestone gates touching `opencdr-ir`, `opencdr-policy`, `opencdr-metadata` or a verifier rule, run `TMPDIR=$HOME/.cache/opencdr-mutants cargo mutants -p <crate>` (scratch on disk, never tmpfs `/tmp`), target **>= 85 %** killed, and close meaningful non-equivalent survivors in coarse grouped slices (never one issue per mutant). `make fuzz` smoke-runs every fuzz target for a fixed short budget; crashes are minimized into `corpus/fuzz/<crate>/` and fixed with a critical test.
