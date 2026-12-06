@@ -6,6 +6,13 @@ name: CI
 #
 # Gates that are not wired yet print `NOT WIRED` and pass; `make wiring` is the release-time check that
 # none is left. Runners are pinned, never `*-latest`.
+#
+# The host tests load the verifier module (`dist/verifier/verifier.wasm`, built from the generated tables), which `make rs-test`
+# builds with Lean (elan) and the pinned wasi-sdk when it is missing. Two caches keep that build out of
+# the common run: `verifier-tools` (elan and the wasi-sdk archive; restored by the toolchain pins with a
+# prefix fallback) and `verifier-output` (the module and its input stamp `dist/verifier/.inputs.sha256`; exact
+# key only). Make decides staleness from the stamp's content, never from timestamps, and the build starts from a
+# copy of proofs/ without `.lake`, so a restored pair is trusted only for the exact inputs its key names.
 
 on:
   push:
@@ -30,6 +37,7 @@ jobs:
   fast-check:
     name: 'fast-check: guard, fmt, clippy, rustdoc, tests, lint, hosts'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,11 +51,39 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Cache the verifier toolchains (elan, wasi-sdk)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ~/.cache/opencdr/verifier
+          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
+          restore-keys: |
+            verifier-tools-${{ runner.os }}-
+      - name: Cache the verifier module (exact key only)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/verifier
+          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+      - name: Cache the guest test modules (exact key only)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/guests
+          key: guests-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/guests-build.sh') }}
+      - name: Cache the embedded modules (dist/modules; exact key only, the same content key as the guests and verifier)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/modules
+          key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/guests-build.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'proofs/**', 'proofs/runtime/**') }}
       - run: make fast-check
 
   check:
     name: 'check: deny, CVE corpus, budgets, host conformance, fuzz smoke, docs'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,4 +100,30 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Cache the verifier toolchains (elan, wasi-sdk)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ~/.cache/opencdr/verifier
+          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh') }}
+          restore-keys: |
+            verifier-tools-${{ runner.os }}-
+      - name: Cache the verifier module (exact key only)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/verifier
+          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasm_check.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+      - name: Cache the pinned UCD files (tables-check; separate from the verifier caches)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/opencdr/ucd
+          key: ucd-18.0.0-${{ hashFiles('tools/gen_ucd_tables.py', 'tools/ucd_tables/**') }}
+      - name: Cache the embedded modules (dist/modules; exact key only, the same content key as fast-check)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/modules
+          key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/guests-build.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'proofs/**', 'proofs/runtime/**') }}
       - run: make check

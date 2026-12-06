@@ -1,7 +1,7 @@
 # ADR-0004: IR v1 proofs: spec, theorem list, trusted base and the `make proofs` gate
 
-- Status: Accepted (strategist, 2026-12-05, with the edits recorded on #86; the owner may override any of decisions 4, 7, 8 and 9 there)
-- Date: 2026-12-05
+- Status: Accepted (strategist, 2026-12-05, with the edits recorded on #86; the owner may override any of decisions 4, 7, 8 and 9 there; amended by #181, strategist, 2026-12-06)
+- Date: 2026-12-05; amended 2026-12-06 (#181)
 - Issue: #86 (epic #83); fills the proof hook of [ADR-0002](ADR-0002-image-ir.md) §8
 - Design: [ir-proofs.md](../design/ir-proofs.md) (detail, slots, mutants, fallback measures, review resolution); Lean in `proofs/`
 - Inputs: `lean-ir-proofs.md` and its spike (on branch `83-lean-ir-proofs` only); owner decisions on #86 (guardrail), #105 (option 1A), #3 (text predicate), #125 and #128 (layouts, pages, `BAND_BYTES`)
@@ -18,7 +18,7 @@ A new ADR rather than an ADR-0002 section: trusted base, gate and fallback conce
 
 | Id | Lean name | Statement | Rules out | Relied on by | Evidence | Status |
 |---|---|---|---|---|---|---|
-| T1 | `Sound` | the host accepted ⇒ the 24 parameter bytes are a valid `p` and `SafeIR P p frames` | any stream the encoder cannot safely consume (unknown tags, lying geometry, wrong band lengths, out-of-range metadata, text outside the predicate, trailing frames, wrapped `u32`) | the security argument of `images-ir.md` §5; encoders sizing buffers from the header; `images-ir.md` §3 R7, R9 | proof over abstract tables + Rust reference differential | obligation; proof at #87 |
+| T1 | `Sound` | the host accepted ⇒ the 32 parameter bytes (`PARAMS_BYTES`, #181) are a valid `p` and `SafeIR P p frames` | any stream the encoder cannot safely consume (unknown tags, lying geometry, wrong band lengths, out-of-range metadata, a field outside `meta_fields`, text outside the predicate, trailing frames, wrapped `u32`) | the security argument of `images-ir.md` §5; encoders sizing buffers from the header; `images-ir.md` §3 R7, R9 | proof over abstract tables + Rust reference differential | obligation; proof at #87 |
 | T2 | `Complete` | `SafeIR P p frames` ⇒ accepted | a verifier refusing honest images, and a vacuous T1 (reject-all satisfies T1) | honest decoders; the differential oracle; R8 | proof + kernel cases | obligation; proof at #87 |
 | T3 | `#assert_verifier_subset` | every loop the compiled step can run is structural on the window, a literal table or a byte value; no 16/32/64-bit value or byte reader becomes a `Nat` | algorithmic denial of service through declared fields or `frame_len` | ADR-0003 `fuel_verify` (constant per call) | environment audit + measured worst-case fuel | audit works (`AuditCases.lean`) |
 | T4 | `canonical` | `docOk P p d` ⇒ `parse (serialise d) = some d` | two readings of one byte stream; two byte forms of one document | the encoder's stream reader (differential against `parse`); R8; `safeIRb_iff` | proof (spec only) | `sorry` (slice 1) |
@@ -104,6 +104,13 @@ Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The indep
   Both checks are exact for NFC and refuse in the rare doubtful case (a precomposed starter followed by a `Maybe` mark). They need one pair table, the existing `ccc` table and one set of decomposable starters. The exhaustive differential against an independent normaliser checks them (`ir-proofs.md` §4). A full NFC check in the verifier (option c) is rejected: it means more trusted code and more tables for no extra text.
 - **Hard deny:** every `Cc`, `Cf`, `Zl`, `Zp` and `Default_Ignorable_Code_Point` of UCD 18.0.0 is denied in the spec itself, independent of the generated tables (the context set excepted).
 - **Kept:** the ZWNJ joining context, and Q4 default (a).
+
+## Amendments
+
+**2026-12-06, #181** (owner decision on #180, option A; accepted by the strategist, 2026-12-06). `VerifierParams` gains the `meta_fields` mask and grows to 32 bytes (ADR-0001 decision 6, ADR-0002 #181 amendment). Nothing proved changes: T1 and T2 are still obligations (#87); T5 does not read the params, and T4's `docOk` only gains a hypothesis.
+
+- Decision 3: T1 quantifies over `PARAMS_BYTES = 32` parameter bytes; `RawParams` (the host model, `Abi.lean`) is four `u64` words. The trusted-base item "the host core's match with `Abi.lean`" now includes the 32-byte params and the window offsets 0, 32 and 96.
+- Decision 6: the kernel cases gain the mask cases and the mutants of `ir-proofs.md` §2.1 and §5; the differential smoke and the F6 hostile values include the fourth params word.
 
 ## Rejected alternatives
 

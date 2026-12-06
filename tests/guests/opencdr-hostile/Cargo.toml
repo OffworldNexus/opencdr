@@ -1,0 +1,22 @@
+[package]
+name = "opencdr-hostile"
+description = "OpenCDR hostile test decoder (test artefact, never shipped): one real wasm module that plays a compromised decoder, selected by the scenario byte (WALL-1, WALL-2)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+# This crate lives under `tests/guests`, outside the shipped `crates/*`: it is a workspace member for the tests and the
+# guest build only, and nothing shipped depends on it.
+[dependencies]
+opencdr-core = { path = "../../../crates/opencdr-core" }
+opencdr-ir = { path = "../../../crates/opencdr-ir" }
+opencdr-guest = { path = "../../../crates/opencdr-guest" }

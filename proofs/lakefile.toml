@@ -10,3 +10,9 @@ name = "OpenCDR"
 # other than propext, Classical.choice and Quot.sound. Not a default target until #87 lands.
 [[lean_lib]]
 name = "Gate"
+
+# The verifier's wasm module (#166): `@[export]` wrappers in runtime/, built only by
+# scripts/verifier-build.sh (`make verifier`). Not a default target.
+[[lean_lib]]
+name = "OpenCDRWasm"
+srcDir = "runtime"

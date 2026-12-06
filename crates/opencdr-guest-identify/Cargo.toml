@@ -1,0 +1,24 @@
+[package]
+name = "opencdr-guest-identify"
+description = "OpenCDR identify guest: names the input's format from its first 256 bytes, with no capability"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+
+[dev-dependencies]
+# Dev only: the cross-check that every id this guest returns is a row of the policy's format table.
+opencdr-policy = { path = "../opencdr-policy" }
+# Dev only: the one builder of the identify module for wasm32, shared with the host's tests.
+opencdr-testkit = { path = "../opencdr-testkit" }

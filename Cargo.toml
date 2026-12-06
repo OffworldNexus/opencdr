@@ -1,11 +1,8 @@
-# OpenCDR Rust workspace.
-#
-# `members` is empty on purpose: Cargo rejects a `crates/*` glob that matches nothing, so the
-# first epic that creates a crate also changes this line to `members = ["crates/*"]`
-# (`docs/knowledge/LESSONS.md`). Until then every Rust gate in the Makefile is a no-op that says so.
+# OpenCDR Rust workspace. `members` globs `crates/*`; each crate inherits the package fields and
+# the lints below with `[lints] workspace = true` (`docs/knowledge/LESSONS.md`).
 [workspace]
 resolver = "3"
-members = []
+members = ["crates/*", "tests/guests/*", "hosts/python", "hosts/node"]
 
 [workspace.package]
 version = "0.0.0"
@@ -33,9 +30,24 @@ arithmetic_side_effects = "warn"
 cast_possible_truncation = "warn"
 cast_sign_loss = "warn"
 
+# The zlib state is miniz_oxide's and the Adler-32 is adler2's: the 256 MiB flood test (opencdr-zlib) runs both on
+# every byte, so both are optimised in the dev and test profiles.
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.adler2]
+opt-level = 3
+
 # Hostile-input defaults: an arithmetic overflow is a trap (contained), never silent wraparound, and
 # a panic aborts the VM instead of unwinding through guest state. Neither is an error-handling
 # strategy: the typed rejection path must be reachable first (skill `security-invariants`).
+# The profile of the shipped bindings (the Python extension and the Node addon) and of the e2e gate: release code
+# generation, but `panic = "unwind"`, so a panic in the host is caught by `opencdr::guarded` and returned as
+# `internal-error` (SEC 1). The CLI, the guests and the verifier keep `release` (abort).
+[profile.host]
+inherits = "release"
+panic = "unwind"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

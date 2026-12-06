@@ -14,8 +14,9 @@ letters, two combining marks and one emoji base). It is **not** `Tables.v1`: it 
 predicate's logic. The negative cases state `safeIRb … = false`; `safeIRb_iff` turns each into
 `¬ SafeIR …` once `canonical` is proved.
 
-#87 adds the same cases (and more) evaluated on the verifier itself, and the differential suite
-runs every case here against the Rust reference verifier.
+The same kinds of input are run through the shipped verifier in `OpenCDR.IR.VerifierCases` (#165),
+which also checks that the verifier agrees with `safeIRb` on each. The proofs that the verifier is
+sound and complete (T1, T2) are #87, and the differential against the Rust reference is slice 4.
 -/
 
 namespace OpenCDR.IR.Cases
@@ -103,7 +104,9 @@ def still (width height layout : Nat) (rows : List (List UInt8)) (cs : Nat := 1)
   ⟨[], [⟨width, height, layout, cs, 1, 0, [⟨0, rows⟩]⟩]⟩
 
 /-- sRGB, no animation, no metadata, one page, no alpha twin, 16 × 16 and 256 pixels at most. -/
-def params (layout : Nat) : Params := ⟨16, 16, 1, layout, false, .none, false, false, 256⟩
+def params (layout : Nat) : Params :=
+  { maxWidth := 16, maxHeight := 16, colorSpace := 1, layout := layout, animation := false,
+    metaMode := .none, pages := false, alphaTwin := false, maxPixels := 256, metaMask := 0 }
 
 /-- An `ImageHeader` written field by field, independently of `headerFrame`: width, height,
 layout, frame count, meta count, page count (colour space 1 sRGB and loop count 0, as every
@@ -143,7 +146,8 @@ def retag (t : Nat) (f : Frame) : Frame := u32 t ++ f.drop 4
 
 def g := serialise gray8
 def withMeta (m : List MetaEntry) : Doc := { gray8 with metadata := m }
-def pk : Params := { params 3 with metaMode := .keep }
+/-- Metadata kept (`keep`) with every field of the closed table in the mask (`0x3FFF`, bits 0–13). -/
+def pk : Params := { params 3 with metaMode := .keep, metaMask := 0x3FFF }
 
 -- Grammar and framing: unknown tag; a frame after `End`; `End` missing; repeated header;
 -- `Rows` before `FrameStart`; wrong `ir_version` in `Begin`.
@@ -303,6 +307,16 @@ example : safeIRb withRec2020 { params 1 with colorSpace := 4 }
 example : (List.range 10).filter (fun l => ({ params l with colorSpace := 4 } : Params).ok withRec2020)
     = [5, 6, 7, 8] := by decide
 
+/-! ## The metadata field mask (#181): spec side; the verifier's cases are in `VerifierCases` -/
+
+-- A mask bit admits exactly its field (camera make is field 1); a zero mask under `keep` admits none
+-- (the mode and the mask must agree); the mask does not apply under `none`, where it must be zero.
+example : safeIRb P { pk with metaMask := 1 } (serialise (withMeta [make])) = true := by decide
+example : safeIRb P { pk with metaMask := 2 } (serialise (withMeta [make])) = false := by decide
+example : safeIRb P { pk with metaMask := 0 } (serialise (withMeta [make])) = false := by decide
+example : safeIRb P { params 3 with metaMask := 1 } (serialise gray8) = false := by decide
+example : (params 3).bytes.length = PARAMS_BYTES := by decide
+
 /-! ## The obligations are not trivially met -/
 
 def acceptAll : VerifierAbi := ⟨fun _ s _ _ => some s, fun _ _ => true⟩
@@ -313,7 +327,7 @@ theorem serialise_two_frames (d : Doc) : 2 ≤ (serialise d).length := by
 /-- A verifier that accepts everything is not sound: it accepts a lone frame of 8 bytes. -/
 example (T : Tables) : ¬ Sound (Profile.v1 T) acceptAll := by
   intro h
-  obtain ⟨p, _, d, _, hd⟩ := h (List.replicate 24 0) [List.replicate 8 0] rfl
+  obtain ⟨p, _, d, _, hd⟩ := h (List.replicate 32 0) [List.replicate 8 0] rfl
     ⟨State.zero, by decide, rfl⟩
   have := serialise_two_frames d
   rw [hd] at this
