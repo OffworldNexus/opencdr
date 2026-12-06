@@ -62,27 +62,27 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
 
 ## One key, one name everywhere
 
-Each key has the same name on the CLI, in `policy.toml`, as a Python keyword (`snake_case`), as a Node option (`camelCase`) and as a Rust builder method ending in `.build()` (`Result<Policy, UsageError>`). Flags override the file. A usage error (an unknown key or value, a missing `kind`, duplicate names, more than 8 alternatives, `quality` or `lossless` set with an output they do not apply to: `png`, `tiff`, or the TIFF that `kind = "pages"` implies, `--or` with `--policy`) stops before any input is read, exits `2`, names the valid choices and is not a rejection. `Rejected` and `UsageError` implement `std::error::Error`, so `?` works in the Rust examples. Every cap is finite; frames and pages have no cap of their own.
+Each key has the same name on the CLI, in `policy.toml`, as a Python keyword (`snake_case`), as a Node option (`camelCase`) and as a Rust builder method ending in `.build()` (`Result<Policy, UsageError>`). Flags override the file. A usage error (an unknown key or value, a missing `kind`, duplicate names, more than 8 alternatives, `quality` set explicitly with `png`, `tiff` or `lossless` (or the TIFF that `kind = "pages"` implies), `lossless` with any output but `webp`, `max_output_bytes` above 4 GiB with a TIFF output, `keep` or `external` metadata without `metadata_groups`, `metadata_groups` with `metadata = "none"`, an empty or repeated group, `--or` with `--policy`) stops before any input is read, exits `2`, names the valid choices and is not a rejection. `Rejected` and `UsageError` implement `std::error::Error`, so `?` works in the Rust examples. Every cap is finite; frames and pages have no cap of their own.
 
 | Key | CLI | Default | Values | Rejection code (key) |
 |---|---|---|---|---|
 | `name` | `--name photo` | the 1-based position | text, unique in the list | usage error on duplicates |
 | `kind` | `--kind image` | none: required | `image` (one still), `pages` (every page, multi-page output), `animation` (every frame, animated output); a still under `animation` is written as a one-frame WebP or PNG, under `pages` as a one-page TIFF; more kinds later | `kind-not-allowed`, `pages-not-allowed`, `animation-not-allowed` (`kind`) |
 | `input_formats` | `--input-formats png,jpeg` | every format the kind supports | `png`, `jpeg`, `gif`, `webp`, `bmp`, `tiff` | `format-not-allowed` (`input_formats`) |
-| `max_dimensions` | `--max-dimensions 2000x2000` | generated | `WxH`, the box each page is fitted to; a page's frames share its size | `dimensions-exceeded` under `reject` |
+| `max_dimensions` | `--max-dimensions 2000x2000` | generated | `WxH`, the box each page is fitted to; a page's frames share its size; never above the target's side limit (16,383 lossy WebP, 16,384 lossless WebP, 65,535 otherwise), so a larger box is fitted to that limit | `dimensions-exceeded` under `reject` (`limit` is the side that applied) |
 | `max_pixels` | `--max-pixels 4000000` | generated | output pixels of one page | `pixels-exceeded` under `reject` |
 | `oversize` | `--oversize fit` | `fit` | `fit`, `reject` | the two codes above |
-| `channels` | `--channels rgba` | `auto` | `auto` (alpha if the source has it, else RGB), `gray`, `gray-alpha`, `rgb`, `rgba` | `output-not-available` (gray with WebP) |
-| `bit_depth` | `--bit-depth 16` | `8` | `8`, `16` | `output-not-available` (16 with WebP) |
+| `channels` | `--channels rgba` | `auto` | `auto` (alpha if the source has it and the target holds it, else RGB; JPEG is RGB, alpha composited onto `background`), `gray`, `gray-alpha`, `rgb`, `rgba` | `output-not-available` (`gray`, `gray-alpha` with WebP; `rgba`, `gray-alpha` with JPEG) |
+| `bit_depth` | `--bit-depth 16` | `8` | `8`, `16` | `output-not-available` (16 with WebP or JPEG; 16 with PNG or TIFF is offered only after its 16-bit decode test, TIFF also after its writer's gate; change: an offered output at 8 bits, `--bit-depth 8` where that output is offered) |
 | `color_space` | `--color-space display-p3` | `srgb` | `srgb`, `display-p3`; reserved: `adobe-rgb`, `rec2020`, `rec2100-pq`, `rec2100-hlg`, `linear-srgb`, `linear-rec2020` (usage error until enabled) | `output-not-available` |
-| `tone_mapping` | `--tone-mapping none` | `none` | `none` only; HDR input is refused in this release | `output-not-available` (HDR source, SDR target) |
+| `tone_mapping` | `--tone-mapping reinhard` | `bt2408` | `bt2408`, `reinhard`, `clip`, `none` (refuses: it never means "skip"); applies to an HDR (PQ or HLG) source with an SDR target (every output format); an SDR source ignores it | `output-not-available` under `none` (`key: tone_mapping`, `allowed: [bt2408, reinhard, clip]`); the decoder reports the mapping applied (`tone_mapping_applied`, reported by the decoder, not verified) |
 | `background` | `--background #ffffff` | `#ffffff` | `#RRGGBB`, or `reject` | `alpha-not-allowed` under `reject` |
-| `metadata` | `--metadata keep` | `none` | `none`, `keep`, `external` (CLI: with `--metadata-out <file>`) | none |
-| `output_format` | `--output-format png` | by kind: `image` webp, `pages` tiff, `animation` webp | `webp` (lossy; animated for `animation`), `png`, `tiff` | `output-not-available` (`output_format`) |
-| `lossless`, `quality` | `--lossless`, `--quality 85` | `false`, `70` | `lossless` selects lossless WebP; `quality` (1 to 100) is lossy WebP only | usage error with `png`, `tiff` or the TIFF `kind = "pages"` implies (`lossless`, `quality`); `quality` with `lossless` |
-| `max_input_bytes`, `max_ir_bytes`, `max_output_bytes` | `--max-input-bytes`, `--max-ir-bytes`, `--max-output-bytes` | generated | size with unit; `max_ir_bytes` bounds pages and frames too | `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` |
-| `max_memory`, `max_fuel` | `--max-memory`, `--max-fuel` | generated, per VM | size with unit; `max_fuel` in CPU units, not seconds | `memory-exceeded`, `fuel-exceeded` |
-| `max_time` | `--max-time 10s` | generated | wall-clock backstop, per attempt | `time-exceeded` |
+| `metadata` | `--metadata keep` | `none` | `none`, `keep`, `external` (CLI: `external` with `--metadata-out <file>`) | none |
+| `metadata_groups` | `--metadata-groups camera,gps` | empty | comma list, each group once: `camera` (make, model), `lens` (model), `author` (artist, copyright, description), `capture-time` (time, UTC offset), `exposure` (exposure time, f-number, ISO, focal length), `gps` (position, altitude); `keep` writes only the named groups | usage error (`key: metadata_groups`): `keep` or `external` without groups, groups with `metadata = "none"`, an empty or repeated group |
+| `output_format` | `--output-format png` | by kind: `image` webp, `pages` tiff, `animation` webp | `webp` (lossy; animated for `animation`), `png`, `jpeg` (baseline, still only, 8-bit `gray` or `rgb`, no alpha, no animation, no pages), `tiff` (multi-page, in-house writer); each offered only once its encoder passes its trust gate. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available` | `output-not-available` (`key: output_format`, `allowed` empty until a gate passes; also when the output cannot hold the `kind`) |
+| `lossless`, `quality` | `--lossless`, `--quality 85` | `false`, `70` (`75` for JPEG) | `lossless` selects lossless WebP (`image-webp`), offered only once that encoder passes its trust gate, else `output-not-available`; `quality` 1 to 100 applies to lossy WebP (offered only once `webp-lossy` passes its gate, `output-not-available` until then) and JPEG (IJG scale); scales are encoder-specific, so `Disarmed.encoder` names the encoder and its version | usage error: `quality` with `png`, `tiff` or `lossless` (the TIFF `kind = "pages"` implies included); `lossless` with any output but `webp` |
+| `max_input_bytes`, `max_ir_bytes`, `max_output_bytes` | `--max-input-bytes`, `--max-ir-bytes`, `--max-output-bytes` | generated | size with unit; `max_ir_bytes` bounds pages and frames too; with a TIFF output (explicit, or implied by `kind = "pages"`) `max_output_bytes` above 4 GiB is a usage error, and a TIFF target applies at most 4 GiB − 1 MiB (4,293,918,720) | `input-bytes-exceeded`, `ir-bytes-exceeded`, `output-bytes-exceeded` (at the TIFF ceiling: another `output_format`) |
+| `max_memory`, `max_fuel`, `max_time` | `--max-memory`, `--max-fuel`, `--max-time 10s` | generated; memory and fuel per VM, time per attempt | size with unit; `max_fuel` in CPU units, not seconds; `max_time` is a wall-clock backstop | `memory-exceeded`, `fuel-exceeded`, `time-exceeded` |
 
 ## Alternatives in order
 
@@ -111,15 +111,15 @@ output_format = "tiff"
 max_output_bytes = "4MiB"
 ```
 
-The same `scan` command on `bundle.tif`, a three-page TIFF, is refused by both alternatives. TIFF output has not passed its trust gate, so `scan` is `output-not-available` in this release.
+The same `scan` command on `bundle.tif`, a three-page TIFF, is refused by both alternatives. The in-house TIFF writer has not passed its trust gate, so `scan` is `output-not-available` in this release.
 
 ```console
 $ opencdr disarm bundle.tif -o clean --kind image --max-dimensions 2000x2000 --name photo --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
 error[no-alternative-accepted]: none of the 2 alternatives accepts this input
   1 photo: pages-not-allowed: the input has several pages, kind = image
-    change: kind = "pages" with a multi-page output (TIFF, once it ships)
+    change: kind = "pages" with a multi-page output (TIFF, once its writer passes its gate)
   2 scan: output-not-available: output_format tiff is not available in this release
-    change: none in this release: TIFF output has not passed its trust gate
+    change: none in this release: the in-house TIFF writer has not passed its trust gate
 ```
 
 ## Where next
