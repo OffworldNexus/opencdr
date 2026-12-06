@@ -1,0 +1,114 @@
+# Licence data for tools/notices.py (issue #97). The licence policy itself is deny.toml; this file holds the
+# owner's decisions (#70 licences: Apache-2.0, usable in closed-source commercial projects; #3 C codecs) as
+# data. The generator reads it; it decides nothing on its own, and a value that is not here is not inferred.
+
+# The sentence the IJG (libjpeg) licence asks products to carry in their documentation.
+ijg_sentence = "This software is based in part on the work of the Independent JPEG Group."
+
+# The ONE list of shipped target triples. `make deny` and `make notices` read it via `notices.py triples`.
+shipped_triples = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+  "wasm32-unknown-unknown",
+]
+
+# Elections: a crate whose manifest offers a choice, elected to one alternative (decision #70). `from` must
+# equal the manifest `license` exactly; if the manifest changes, the generator stops (exit 3) until re-reviewed.
+[[election]]
+crate = "ittapi"
+from = "GPL-2.0-only OR BSD-3-Clause"
+elected = "BSD-3-Clause"
+decision = "#70"
+
+[[election]]
+crate = "ittapi-sys"
+from = "GPL-2.0-only OR BSD-3-Clause"
+elected = "BSD-3-Clause"
+decision = "#70"
+
+[[election]]
+crate = "r-efi"
+from = "MIT OR Apache-2.0 OR LGPL-2.1-or-later"
+elected = "MIT"
+decision = "#70"
+
+# Components: non-Cargo code compiled into a shipped WASM guest. Texts live in tools/notices/components/<id>/
+# and are copied verbatim. `accepted` lists licence ids that deny.toml does not allow but the owner accepted for
+# this C component (cargo-deny cannot see C code). `ijg = true` makes the IJG attribution sentence appear.
+[[component]]
+id = "libwebp"
+name = "libwebp"
+version = "1.6.0"
+spdx = "BSD-3-Clause"
+source = "https://chromium.googlesource.com/webm/libwebp"
+files = ["COPYING", "PATENTS"]
+decision = "#3"
+
+[[component]]
+id = "libjpeg-turbo"
+name = "libjpeg-turbo"
+version = "3.2.1"
+# LICENSE.md covers the SIMD files too, which are under the zlib licence.
+spdx = "IJG AND BSD-3-Clause AND Zlib"
+source = "https://github.com/libjpeg-turbo/libjpeg-turbo"
+files = ["LICENSE.md", "README.ijg"]
+ijg = true
+decision = "#3"
+
+# zlib 1.4 is taken from upstream master (1995-2026); the exact pin is confirmed by the C-guest epic.
+[[component]]
+id = "zlib"
+name = "zlib"
+version = "1.4"
+spdx = "Zlib"
+source = "https://github.com/madler/zlib"
+files = ["LICENSE"]
+decision = "#3"
+
+[[component]]
+id = "wasi-libc"
+name = "wasi-libc"
+version = "wasi-sdk-34"
+spdx = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+source = "https://github.com/WebAssembly/wasi-libc"
+files = [
+  "LICENSE",
+  "LICENSE-APACHE",
+  "LICENSE-APACHE-LLVM",
+  "LICENSE-MIT",
+  "fts_musl-fts_COPYING",
+  "libc-bottom-half_cloudlibc_LICENSE",
+  "libc-top-half_musl_COPYRIGHT",
+  "dlmalloc-NOTICE.txt",
+]
+accepted = ["CC0-1.0"]
+decision = "#70"
+parts = [
+  { path = "dlmalloc (malloc.c)", spdx = "CC0-1.0" },
+  { path = "emmalloc", spdx = "MIT" },
+  { path = "cloudlibc", spdx = "BSD-2-Clause" },
+  { path = "musl", spdx = "MIT" },
+  { path = "musl fts", spdx = "BSD-3-Clause" },
+]
+
+# Packages: the shipped artefacts to notice. `roots` names the workspace crates whose dependency graph ships
+# (empty = every workspace member). `components` lists the component ids the artefact links. Both start empty
+# until the crate, wheel and npm package they describe exist.
+[[package]]
+name = "wheel"
+roots = []
+components = []
+
+[[package]]
+name = "npm"
+roots = []
+components = []
+
+[[package]]
+name = "crate"
+roots = []
+components = []

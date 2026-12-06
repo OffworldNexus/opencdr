@@ -8,7 +8,9 @@
 A checkout made with `GIT_LFS_SKIP_SMUDGE=1`, or without `git lfs install`, holds a ~130-byte pointer
 text where the real bytes belong, so tests fail confusingly or pass on nothing. This tool checks every
 file that `.gitattributes` marks `filter=lfs` under the given paths. Hidden directories are checked too;
-only `.git` is skipped. It fails on the first pointer it finds and never prints file bytes.
+only `.git` is skipped. A zero-byte file is a placeholder with no payload (such as a committed
+`corpus/.gitkeep`), so it is not checked and does not count as an input. It fails on the first pointer it
+finds and never prints file bytes.
 
 Pointer detection is lenient on purpose (it also catches legacy headers); strict validation of a
 pointer is `parse_pointer` in tools/lfs_git.py, which is what guard.py uses.
@@ -17,9 +19,9 @@ Run: `uv run --no-project tools/lfs_check.py tests/inputs`
 Fix: `git lfs install --local && git lfs pull`
 
 Exit codes: 0 every Git LFS file holds real bytes; 2 usage error (no path, or an unknown option, which
-is named); 3 a pointer file was found; 4 nothing to check (a path is missing or empty, or no file under
-the paths is Git LFS-tracked); 5 a file could not be read; 6 git could not report the LFS attributes
-(not a Git work tree, or git is missing). Exit 1 is not used.
+is named); 3 a pointer file was found; 4 nothing to check (a path is missing, empty or holds only
+zero-byte placeholders, or no file under the paths is Git LFS-tracked); 5 a file could not be read; 6 git
+could not report the LFS attributes (not a Git work tree, or git is missing). Exit 1 is not used.
 
 Importable: `scan(paths)` returns a `Report` or raises `NothingToCheck`.
 """
@@ -34,7 +36,7 @@ from pathlib import Path, PurePosixPath
 
 from lfs_git import GitError, lfs_filtered, looks_like_pointer, parse_argv, printable
 
-VERSION = "3"
+VERSION = "4"
 POINTER_HEAD_BYTES = 1024
 GIT_DIR = ".git"
 FIX = "git lfs install --local && git lfs pull"
@@ -70,15 +72,18 @@ def is_pointer(path: Path) -> bool:
 
 
 def _files_under(path: Path) -> list[Path]:
+    """The files under `path` that hold a payload: zero-byte placeholders are not inputs."""
     if path.is_file():
-        return [path]
-    if not path.is_dir():
+        found = [path]
+    elif path.is_dir():
+        found = [
+            child
+            for child in path.rglob("*")
+            if child.is_file() and GIT_DIR not in child.relative_to(path).parts
+        ]
+    else:
         return []
-    return [
-        child
-        for child in path.rglob("*")
-        if child.is_file() and GIT_DIR not in child.relative_to(path).parts
-    ]
+    return [candidate for candidate in found if candidate.stat().st_size > 0]
 
 
 def lfs_files(cwd: Path, files: Sequence[Path]) -> list[Path]:
@@ -94,7 +99,7 @@ def scan(paths: Sequence[Path], cwd: Path | None = None) -> Report:
     for path in paths:
         found = _files_under(path)
         if not found:
-            msg = f"no files under '{path}' (missing or empty)"
+            msg = f"no files under '{path}' (missing, empty or only zero-byte placeholders)"
             raise NothingToCheck(msg)
         files.update(found)
     tracked = lfs_files(base, sorted(files))
