@@ -88,12 +88,7 @@ fn img_11_decision_8_status_table_maps_every_row_to_its_stable_code() {
             NO_FLAGS,
             Some((Code::AlphaNotAllowed, Some("background"))),
         ),
-        (
-            10,
-            Source::Other,
-            NO_FLAGS,
-            Some((Code::OutputNotAvailable, Some("tone_mapping"))),
-        ),
+        (10, Source::Other, NO_FLAGS, Some((Code::InvalidIr, None))),
         (
             11,
             Source::Tiff,
@@ -149,12 +144,13 @@ fn img_11_decision_8_status_11_names_raw_only_from_the_tiff_decoder() -> TestRes
 }
 
 #[test]
-fn img_11_decision_8_status_10_names_tone_mapping_with_no_target() -> TestResult {
+fn img_11_decision_8_status_10_is_invalid_ir_in_0_1_x() -> TestResult {
     let DecodeOutcome::Refused(rejected) = decoder_outcome(10, Source::Other, NO_FLAGS) else {
         return Err("status 10 must refuse".into());
     };
+    assert_eq!(rejected.code(), Code::InvalidIr);
+    assert_eq!(rejected.key(), None);
     assert!(rejected.allowed().is_empty());
-    assert_eq!(rejected.change(), "none in this release");
     Ok(())
 }
 

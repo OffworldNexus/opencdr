@@ -73,8 +73,9 @@ fn expected(scenario: &Scenario) -> Result<Expected, String> {
             id => Err(format!("scenario {id} is a limit with no expected record")),
         },
         Source::Status => match scenario.id {
-            // Status 10 under the default `tone_mapping = none` is refused by name (ADR-0002 decision 3).
-            49 => Ok((Code::OutputNotAvailable, Some("tone_mapping"))),
+            // Status 10 is `invalid-ir` in 0.1.x: no honest decoder returns it, since an HDR source is refused as
+            // status 12 in the pre-scan (ADR-0002 decision 3 as amended by #258).
+            49 => Ok((Code::InvalidIr, None)),
             41 => Ok((Code::MalformedInput, None)),
             42 => Ok((Code::UnsupportedInput, None)),
             43 => Ok((Code::DimensionsExceeded, Some("max_dimensions"))),

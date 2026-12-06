@@ -59,7 +59,7 @@ pub struct Disarmed {
     pub source_color_space: Option<SourceColour>,
     /// Whether the input had no colour information and was read as sRGB.
     pub source_color_assumed: bool,
-    /// The tone mapping the decoder applied, if any.
+    /// The tone mapping the decoder applied, if any. Always absent in 0.1.x, where no mapping runs (owner decision #258).
     pub tone_mapping_applied: Option<Mapping>,
     /// The gamut mapping the decoder applied, if any.
     pub gamut_mapping_applied: Option<Gamut>,

@@ -92,10 +92,38 @@ spelled_enum! {
 }
 
 spelled_enum! {
-    /// The tone mapping of HDR input. Only `none` exists until tone mapping is specified.
+    /// The tone mapping of HDR input. In 0.1.x only `none` is enabled: HDR input is not supported (owner decision
+    /// #258), so the HDR mappings are reserved and a usage error.
     pub enum ToneMapping {
         /// No tone mapping: HDR input is refused for an SDR target.
         None = "none",
+    }
+}
+
+/// The tone-mapping spellings reserved in 0.1.x (owner decision #258): enabled with HDR, and a usage error until then.
+pub const RESERVED_TONE_MAPPINGS: &[&str] = &["bt2408", "reinhard", "clip"];
+
+/// What a `tone_mapping` spelling is in this build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToneName {
+    /// A tone mapping this build enables.
+    Enabled(ToneMapping),
+    /// A tone mapping reserved in 0.1.x (#258).
+    Reserved,
+    /// Not a tone mapping this build knows.
+    Unknown,
+}
+
+/// Reads a `tone_mapping` spelling.
+#[must_use]
+pub fn tone_mapping(text: &str) -> ToneName {
+    if let Some(mapping) = ToneMapping::parse(text) {
+        return ToneName::Enabled(mapping);
+    }
+    if RESERVED_TONE_MAPPINGS.contains(&text) {
+        ToneName::Reserved
+    } else {
+        ToneName::Unknown
     }
 }
 

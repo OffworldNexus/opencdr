@@ -85,7 +85,7 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario { id: 46, name: "status_6", source: Source::Status, rule: "status 6 is internal-error" },
     Scenario { id: 47, name: "status_7", source: Source::Status, rule: "status 7 names the kind" },
     Scenario { id: 48, name: "status_8", source: Source::Status, rule: "status 8 names background" },
-    Scenario { id: 49, name: "status_10", source: Source::Status, rule: "status 10 is refused by name under tone_mapping = none" },
+    Scenario { id: 49, name: "status_10", source: Source::Status, rule: "status 10 is invalid-ir in 0.1.x: no honest decoder returns it" },
     Scenario { id: 50, name: "status_11", source: Source::Status, rule: "status 11 is internal-error outside the TIFF decoder" },
     Scenario { id: 51, name: "status_12", source: Source::Status, rule: "status 12 is unsupported-color" },
     Scenario { id: 52, name: "status_13", source: Source::Status, rule: "an unassigned status is internal-error" },

@@ -24,7 +24,8 @@ pub mod decoder {
     pub const ALPHA_REFUSED: i32 = 8;
     /// Done, with the background applied (the decoder reports it; the host does not verify it).
     pub const DONE_BACKGROUND_APPLIED: i32 = 9;
-    /// An HDR source, and `tone_mapping = none`.
+    /// An HDR source under `tone_mapping = none`. In 0.1.x no honest decoder returns it (an HDR source is `12`), so
+    /// the host maps it to `invalid-ir` (owner decision #258).
     pub const HDR_NEEDS_TONE_MAPPING: i32 = 10;
     /// Camera RAW refused. Valid from the TIFF decoder only; any other decoder returning it is an
     /// internal error on the host.

@@ -351,7 +351,7 @@ fn wall_2_every_decoder_status_is_classified_by_the_policy_table() -> TestResult
         (6, Code::InternalError),
         (7, Code::PagesNotAllowed),
         (8, Code::AlphaNotAllowed),
-        (10, Code::OutputNotAvailable),
+        (10, Code::InvalidIr),
     ];
     for (status, code) in rows {
         let host = host(

@@ -83,7 +83,7 @@ pub enum DecodeOutcome {
 /// low byte of `0` or `9`, with the colour report word in bits 8 to 23 (checked later). Otherwise: `1` malformed;
 /// `2` unsupported input; `3` and `4` dimensions and pixels over the cap; `5` animated and `7` multi-page, each
 /// `invalid-ir` when the attempt's flag already permits that shape, else refused with `key: kind`; `6` internal;
-/// `8` alpha refused; `10` tone mapping needed; `11` camera RAW, from the TIFF decoder only; `12` unsupported
+/// `8` alpha refused; `10` tone mapping needed (`invalid-ir` in 0.1.x, #258); `11` camera RAW, from the TIFF decoder only; `12` unsupported
 /// colour description. A non-success status with any bit of 8 to 31 set, a negative one included, is
 /// `internal-error`, as is anything else.
 #[must_use]
@@ -131,9 +131,9 @@ pub fn decoder_outcome(
         decoder::ALPHA_REFUSED => {
             refused(Rejected::new(Code::AlphaNotAllowed).with_key(key::BACKGROUND))
         }
-        decoder::HDR_NEEDS_TONE_MAPPING => {
-            refused(Rejected::new(Code::OutputNotAvailable).with_key(key::TONE_MAPPING))
-        }
+        // In 0.1.x no honest decoder returns `10`: an HDR source is refused as `12` in the pre-scan, so this is a
+        // broken guest contract, not a rejection that could name reserved values (ADR-0002 decision 3, #258).
+        decoder::HDR_NEEDS_TONE_MAPPING => refused(Rejected::new(Code::InvalidIr)),
         decoder::CAMERA_RAW_REFUSED if source == Source::Tiff => {
             refused(Rejected::new(Code::UnsupportedFormat).with_input_format("raw"))
         }

@@ -128,7 +128,7 @@ pub const HELP: &[(&str, &str, &str)] = &[
     ),
     (BIT_DEPTH, "8 | 16", "8"),
     (COLOR_SPACE, "srgb | display-p3", "srgb"),
-    (TONE_MAPPING, "bt2408 | reinhard | clip | none", "bt2408"),
+    (TONE_MAPPING, "none", "none"),
     (BACKGROUND, "#RRGGBB | reject", "#ffffff"),
     (
         METADATA,

@@ -15,7 +15,10 @@ use crate::layout::ColorSpace;
 use crate::meta_fields::MetaFields;
 use crate::params::VerifierParams;
 
-/// Options bits 34 to 39, which are bits 2 to 7 of the word's fifth byte: reserved, zero.
+/// Options bits 34 to 39, which are bits 2 to 7 of the word's fifth byte. Bits 34 to 36 are the tone-mapping code,
+/// of which only `0` is valid in 0.1.x (`1` to `3` are reserved for HDR, owner decision #258; `4` to `7` are unknown),
+/// and bits 37 to 39 are reserved. Any bit of the byte set is `ReservedOptionBits`, which a decoder reports as
+/// status `6`.
 const OPTION_RESERVED_BYTE: u8 = 0b1111_1100;
 /// Options bit 32 (bit 0 of the fifth byte): reject a page over its box instead of fitting it.
 const OPTION_OVERSIZE_REJECT: u8 = 0b0000_0001;
@@ -25,7 +28,7 @@ const OPTION_BACKGROUND_REJECT: u8 = 0b0000_0010;
 const BACKGROUND_MAX: u32 = 0x00FF_FFFF;
 
 /// The decoder's options: bits 0 to 15 the verifier's flags, bits 16 to 31 the colour space, bit 32
-/// oversize reject, bit 33 background reject, bits 34 to 39 reserved (zero), bits 40 to 63 the
+/// oversize reject, bit 33 background reject, bits 34 to 36 the tone-mapping code (`0` only in 0.1.x), bits 37 to 39 reserved (zero), bits 40 to 63 the
 /// background colour `0xRRGGBB`. The field mask is not in the word: it is the decoder's sixth argument
 /// (see [`DecoderArgs`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

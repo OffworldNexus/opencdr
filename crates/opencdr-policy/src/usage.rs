@@ -29,6 +29,8 @@ pub enum UsageReason {
     UnsupportedInputFormat,
     /// A colour space reserved until an ADR enables it.
     ReservedValue,
+    /// A tone mapping reserved in 0.1.x (owner decision #258): only `none` is enabled.
+    ToneMappingReserved,
     /// A list with no alternative.
     NoAlternatives,
     /// A list of more than eight alternatives.
@@ -65,6 +67,7 @@ impl UsageReason {
             Self::EmptyInputFormats => "input_formats names no format",
             Self::UnsupportedInputFormat => "this build does not decode that format",
             Self::ReservedValue => "reserved until an ADR enables it",
+            Self::ToneMappingReserved => "reserved in 0.1.x",
             Self::NoAlternatives => "a policy list needs at least one alternative",
             Self::TooManyAlternatives => "a policy list holds at most eight alternatives",
             Self::DuplicateName => "alternative names must be unique in the list",

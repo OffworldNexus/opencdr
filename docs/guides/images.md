@@ -106,9 +106,7 @@ By default the output keeps the source's alpha if it has one, else RGB, at 8 bit
 PQ and HLG input is not supported in 0.1.x and is refused as `unsupported-color`: re-export as sRGB or Display P3. A gain-map (Ultra HDR) JPEG is read as its SDR base image, and the gain map is dropped as opaque metadata. In 0.1.x `--tone-mapping` accepts only `none`, and any other value is a usage error:
 
 ```console
-error[usage]: tone_mapping = bt2408 is reserved in 0.1.x
-  key: tone_mapping  valid: [none]
-  change: --tone-mapping none
+error[usage]: tone_mapping: reserved in 0.1.x (got "bt2408"); valid: none
 ```
 
 ## Metadata and orientation

@@ -55,11 +55,17 @@ fn col_7_an_icc_profile_is_refused_even_beside_srgb() -> TestResult {
 }
 
 #[test]
-fn col_7_a_display_p3_or_pq_cicp_is_refused_and_an_srgb_one_is_accepted() -> TestResult {
+fn col_7_pq_hlg_and_display_p3_cicp_are_refused_and_an_srgb_one_is_accepted() -> TestResult {
+    // HDR input is not supported in 0.1.x (owner decision #258): PQ (9, 16) and HLG (9, 18) are status 12 before any IR.
     let pq = pngs::chunk(b"cICP", &[9, 16, 0, 1]);
     ensure(
         refused(&with_chunks(&[pq]), Attempt::new(Layout::Rgba8))? == DecodeError::Colour,
         "a PQ cICP must be refused with status 12",
+    )?;
+    let hlg = pngs::chunk(b"cICP", &[9, 18, 0, 1]);
+    ensure(
+        refused(&with_chunks(&[hlg]), Attempt::new(Layout::Rgba8))? == DecodeError::Colour,
+        "an HLG cICP must be refused with status 12",
     )?;
     let p3 = pngs::chunk(b"cICP", &[12, 13, 0, 1]);
     ensure(
