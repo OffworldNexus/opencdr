@@ -272,6 +272,7 @@ external-reference * => @ext L04 : stylesheet-pi
 external-reference * => @ext : url xxe-file unc v5-linked-profile-http-url v5-linked-profile-local-path
     v5-linked-profile-posix-path v5-linked-profile-traversal v5-linked-profile-unc file-path
     https-remote-resource xinclude xxe-http
+positive-path webp => W21 : class-webp-odd-dimension-edge
 identify jp2 => X04 : signature-box-jp2 signature-box-jpx signature-box-jpm signature-box-jph
     signature-box-only signature-box-truncated-11-bytes jp2-brand-in-ftyp-at-offset-4
 identify j2k => X04 : codestream-soc-siz codestream-soc-then-eoc codestream-cod-before-siz
