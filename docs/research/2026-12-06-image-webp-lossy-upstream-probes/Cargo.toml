@@ -1,0 +1,15 @@
+# Probe crate for docs/research/2026-12-06-image-webp-lossy-upstream.md (not an OpenCDR crate).
+# No Cargo.lock is committed (same as the neighbouring probe directories). The three
+# crates are pinned exactly, so a fresh resolution gets the same versions.
+[package]
+name = "webp-lossy-upstream-probes"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+image-webp = "=0.2.5"
+byteorder-lite = "=0.1.0" # image-webp's dependency, pinned here
+quick-error = "=2.0.1"    # image-webp's dependency, pinned here
