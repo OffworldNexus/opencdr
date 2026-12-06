@@ -6,8 +6,8 @@
 
 use opencdr_ir::{ColorSpace, Layout};
 use opencdr_policy::{
-    AttemptParams, Background, BitDepth, Channels, Code, Format, Kind, MetaFields, MetaGroup,
-    MetaMode, MetadataMode, Oversize, Policy,
+    AttemptParams, Background, BitDepth, Channels, Code, Format, Kind, MetaGroup, MetaMode,
+    MetadataMode, Oversize, Policy,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -56,6 +56,7 @@ fn attempt(
 fn keep_camera() -> Result<AttemptParams, Box<dyn std::error::Error>> {
     Ok(Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Png)
         .channels(Channels::Rgb)
         .max_dimensions(2000, 2000)
         .metadata(MetadataMode::Keep)
@@ -68,6 +69,7 @@ fn keep_camera() -> Result<AttemptParams, Box<dyn std::error::Error>> {
 fn img_9_the_policy_words_are_the_spec_golden_words() -> TestResult {
     let plain = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Png)
         .channels(Channels::Rgb)
         .max_dimensions(2048, 2048)
         .build()?
@@ -80,10 +82,11 @@ fn img_9_the_policy_words_are_the_spec_golden_words() -> TestResult {
         0,
         "no mask under mode none"
     );
-    assert_eq!(plain.encoder().to_u64(), 0, "lossy WebP, no metadata");
+    assert_eq!(plain.encoder().to_u64(), 1, "PNG is lossless, no metadata");
 
     let twin = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Png)
         .max_dimensions(2000, 2000)
         .build()?
         .attempt_params()?;
@@ -140,15 +143,15 @@ fn img_9_keep_with_camera_carries_the_mask_into_the_verifier_and_the_decoder() -
     );
     assert_eq!(
         kept.encoder().to_u64(),
-        2,
-        "keep writes the metadata into the output"
+        3,
+        "PNG is lossless; keep writes the metadata into the output"
     );
     Ok(())
 }
 
 #[test]
 fn img_9_auto_sets_the_twin_only_on_an_rgb_base() -> TestResult {
-    let auto8 = attempt(Kind::Image, Format::Webp, Channels::Auto, BitDepth::Eight)?;
+    let auto8 = attempt(Kind::Image, Format::Png, Channels::Auto, BitDepth::Eight)?;
     assert_eq!(auto8.verifier().flags().layout(), Layout::Rgb8);
     assert!(auto8.verifier().flags().alpha_optional());
 
@@ -176,15 +179,17 @@ fn img_9_auto_sets_the_twin_only_on_an_rgb_base() -> TestResult {
 }
 
 #[test]
-fn img_9_display_p3_reaches_the_verifier_and_the_decoder() -> TestResult {
-    let p3 = Policy::builder()
+fn img_9_display_p3_is_refused_until_an_output_holds_it() -> TestResult {
+    let refusal = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Png)
         .color_space(ColorSpace::DisplayP3)
         .build()?
-        .attempt_params()?;
-    assert_eq!(p3.verifier().color_space(), ColorSpace::DisplayP3);
-    assert_eq!(p3.decoder().color_space(), ColorSpace::DisplayP3);
-    assert_eq!((p3.decoder().to_u64() >> 16) & 0xFFFF, 2);
+        .attempt_params()
+        .err()
+        .ok_or("PNG must not hold Display P3 in this build")?;
+    assert_eq!(refusal.code(), Code::OutputNotAvailable);
+    assert_eq!(refusal.key(), Some("color_space"));
     Ok(())
 }
 
@@ -198,23 +203,18 @@ fn img_9_metadata_modes_and_their_masks_are_set_together() -> TestResult {
         keep.encoder().write_metadata(),
         "keep writes into the output"
     );
-
-    let external = Policy::builder()
+    let refusal = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Png)
         .channels(Channels::Rgb)
         .metadata(MetadataMode::External)
         .metadata_groups([MetaGroup::Camera])
         .build()?
-        .attempt_params()?;
-    assert_eq!(external.verifier().flags().metadata(), MetaMode::External);
-    assert_eq!(external.verifier().meta_fields().to_wire(), 0x0003);
-    assert!(
-        !external.encoder().write_metadata(),
-        "external returns the fields typed, beside a clean file"
-    );
-
-    let none = attempt(Kind::Image, Format::Webp, Channels::Rgb, BitDepth::Eight)?;
-    assert_eq!(none.verifier().meta_fields(), MetaFields::NONE);
+        .attempt_params()
+        .err()
+        .ok_or("external metadata must be refused: no sidecar in this release")?;
+    assert_eq!(refusal.code(), Code::OutputNotAvailable);
+    assert_eq!(refusal.key(), Some("metadata"));
     Ok(())
 }
 
@@ -222,6 +222,7 @@ fn img_9_metadata_modes_and_their_masks_are_set_together() -> TestResult {
 fn img_9_background_and_oversize_reach_the_decoder_options() -> TestResult {
     let reject = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Png)
         .channels(Channels::Rgb)
         .background(Background::Reject)
         .oversize(Oversize::Reject)
@@ -233,6 +234,7 @@ fn img_9_background_and_oversize_reach_the_decoder_options() -> TestResult {
 
     let colour = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Png)
         .channels(Channels::Rgb)
         .background(Background::Colour(0x0012_3456))
         .build()?

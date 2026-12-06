@@ -6,7 +6,7 @@
 
 use opencdr_core::report::{Report, ReportWord};
 use opencdr_ir::ColorSpace;
-use opencdr_policy::{Code, Kind, Mapping, MetaGroup, MetadataMode, Policy, ReportRule};
+use opencdr_policy::{Code, Format, Kind, Mapping, MetaGroup, MetadataMode, Policy, ReportRule};
 
 type TestResult = Result<(), String>;
 
@@ -86,7 +86,8 @@ fn col_6_any_drop_under_metadata_none_is_invalid_ir() -> TestResult {
 fn col_6_the_policy_checks_the_drops_against_its_own_mask() -> TestResult {
     let author = Policy::builder()
         .kind(Kind::Image)
-        .metadata(MetadataMode::External)
+        .output_format(Format::Png)
+        .metadata(MetadataMode::Keep)
         .metadata_groups([MetaGroup::Author])
         .build()
         .map_err(|error| format!("the policy does not build: {error:?}"))?

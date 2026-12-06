@@ -5,7 +5,7 @@
 
 use opencdr_policy::{
     Code, DecodeOutcome, FORMAT_TABLE, Format, Kind, LimitValue, Oversize, PageCaps, Permits,
-    Policy, Reason, Rejected, Source, decoder_outcome, fit_page, identify_refusal, pixel_count,
+    Policy, Reason, Rejected, Source, fit_page, identify_refusal, pixel_count,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -22,7 +22,11 @@ fn dx_2_every_code_has_a_distinct_stable_string_and_the_exit_status_of_the_chart
         assert!(!repeated, "{string} is listed twice");
     }
     for code in Code::ALL {
-        let expected = if code == Code::InternalError { 4 } else { 3 };
+        let expected = match code {
+            Code::InternalError => 4,
+            Code::Usage => 2,
+            _ => 3,
+        };
         assert_eq!(code.exit_status(), expected, "{code:?}");
     }
 }
@@ -30,6 +34,10 @@ fn dx_2_every_code_has_a_distinct_stable_string_and_the_exit_status_of_the_chart
 #[test]
 fn dx_2_every_rejection_says_what_and_what_to_change_once() {
     for code in Code::ALL {
+        if code == Code::Usage {
+            // A usage error renders its own text (`Rejected::usage`), tested below.
+            continue;
+        }
         let rejected = Rejected::new(code);
         assert!(!rejected.what().is_empty(), "{code:?} has no what");
         assert!(!rejected.change().is_empty(), "{code:?} has no change");
@@ -293,4 +301,37 @@ fn dx_2_an_echo_is_short_printable_ascii_only() -> TestResult {
         .ok_or("cmyk must be a usage error")?;
     assert_eq!(printable.echoed(), Some("cmyk"));
     Ok(())
+}
+
+/// The box the status tests fit a page into: the largest the policy can name, so a status names no tighter limit.
+const CAPS: opencdr_policy::PageCaps = opencdr_policy::PageCaps {
+    max_width: 65_535,
+    max_height: 65_535,
+    max_pixels: 4_294_967_296,
+};
+
+/// The decoder status table with the page box of [`CAPS`].
+fn decoder_outcome(
+    status: i32,
+    source: opencdr_policy::Source,
+    permits: opencdr_policy::Permits,
+) -> opencdr_policy::DecodeOutcome {
+    opencdr_policy::decoder_outcome(status, source, permits, CAPS)
+}
+
+#[test]
+fn dx_2_a_usage_error_of_a_slice_renders_as_usage_with_exit_2() {
+    let error = opencdr_policy::UsageError::new(
+        opencdr_policy::UsageReason::TooManyAlternatives,
+        None,
+        &[],
+    );
+    let rejected = Rejected::usage(&error);
+    assert_eq!(rejected.code(), Code::Usage);
+    assert_eq!(rejected.code().exit_status(), 2);
+    assert!(
+        rejected.render().starts_with("error[usage]: "),
+        "{}",
+        rejected.render()
+    );
 }

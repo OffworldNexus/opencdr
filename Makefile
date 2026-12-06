@@ -14,6 +14,10 @@ UVX ?= uvx --offline
 CARGO ?= cargo
 
 CRATES := $(wildcard crates/*/Cargo.toml)
+# The embedded modules of the `opencdr` crate (scripts/modules-build.sh). Defined here, before the Rust targets that
+# depend on them: make expands a rule's prerequisites when it reads the rule.
+MODULES_STAMP := dist/modules/.inputs.sha256
+MODULES_BUILT := dist/modules/.built
 PY_HOST := $(wildcard hosts/python/pyproject.toml)
 NODE_HOST := $(wildcard hosts/node/package.json)
 PY_PATHS := tools scripts corpus $(if $(PY_HOST),hosts/python)
@@ -32,7 +36,7 @@ define gate
 endef
 
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
-        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests deny notices coverage mutants \
+        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants \
         py-format py-lint host-test cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
         docs-check docs-serve tables-check
@@ -61,10 +65,10 @@ rs-format: ## Format the Rust workspace
 rs-fmt: ## Check Rust formatting
 	$(call rs,$(CARGO) fmt --all -- --check)
 
-rs-lint: ## Clippy with warnings denied
+rs-lint: $(if $(CRATES),$(MODULES_BUILT)) ## Clippy with warnings denied
 	$(call rs,$(CARGO) clippy --workspace --all-targets --locked -- -D warnings)
 
-rs-doc: ## rustdoc with warnings denied
+rs-doc: $(if $(CRATES),$(MODULES_BUILT)) ## rustdoc with warnings denied
 	$(call rs,RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked)
 
 # The verifier module the host tests load. It is rebuilt only when the content of its inputs changed (the Lean
@@ -102,13 +106,25 @@ $(GUESTS_BUILT): $(GUESTS_STAMP)
 guests: $(GUESTS_STAMP) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
 	bash scripts/guests-build.sh && touch $(GUESTS_BUILT)
 
-rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT)) ## Run every Rust test (building the verifier and the guest modules first when missing or stale), and fail if any test is #[ignore]d
+# The modules the `opencdr` crate embeds (dist/modules: identify, verifier, png-decode, png-encode, and pins.rs). The
+# crate's `include_bytes!` needs them, so every Rust target that compiles it depends on MODULES_BUILT. The stamp hashes
+# the four embedded modules and the script (scripts/modules-build.sh --inputs-sha256), so the copy runs only when a
+# module's content changed. It depends on the verifier and the guests, which the stamp hashes, so they build first.
+$(MODULES_STAMP): FORCE $(VERIFIER_WASM) $(GUESTS_BUILT)
+	+@mkdir -p $(dir $@) && bash scripts/modules-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(MODULES_BUILT): $(MODULES_STAMP) $(VERIFIER_WASM) $(GUESTS_BUILT)
+	bash scripts/modules-build.sh && touch $@
+
+modules: $(MODULES_BUILT) ## Embed the modules the opencdr crate links into dist/modules (every Rust gate does this first)
+
+rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT) $(MODULES_BUILT)) ## Run every Rust test (building the verifier, the guest modules and the embedded modules first when missing or stale), and fail if any test is #[ignore]d
 	$(call rs,$(CARGO) test --workspace --locked)
 	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
 
-rs-test-light: $(if $(CRATES),$(GUESTS_BUILT)) ## Quick local loop: every crate's tests except opencdr-host (the guest modules, not the verifier); not part of fast-check
-	$(call rs,$(CARGO) test --workspace --exclude opencdr-host --locked)
-	@echo "rs-test-light: opencdr-host was NOT run (its tests load $(VERIFIER_WASM)); make rs-test runs the full suite"
+rs-test-light: $(if $(CRATES),$(GUESTS_BUILT)) ## Quick local loop: every crate's tests except opencdr-host and opencdr (the guest modules, not the verifier); not part of fast-check
+	$(call rs,$(CARGO) test --workspace --exclude opencdr-host --exclude opencdr --exclude opencdr-cli --locked)
+	@echo "rs-test-light: opencdr-host, opencdr and opencdr-cli were NOT run (they load $(VERIFIER_WASM) or the embedded modules); make rs-test runs the full suite"
 
 # The deny body. Make expands it only in the has-crates branch below, so `$(SHIPPED_TRIPLES)` (a `uv` call) never runs without crates.
 DENY_RUN = if ! command -v cargo-deny >/dev/null; then echo "cargo-deny is not installed: cargo install cargo-deny --locked" >&2; exit 1; fi; t_list='$(SHIPPED_TRIPLES)'; if [ -z "$$t_list" ]; then echo "no shipped triples: 'tools/notices.py triples' printed none (is uv installed?)" >&2; exit 1; fi; $(CARGO) deny check || exit 1; for t in $$t_list; do $(CARGO) deny --target "$$t" check || exit 1; done

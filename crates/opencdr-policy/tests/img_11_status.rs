@@ -4,8 +4,7 @@
 //! against the same table.
 
 use opencdr_policy::{
-    Code, DecodeOutcome, EarlierFact, Kind, Permits, Source, decoder_outcome, encoder_outcome,
-    fact_of, skip_refusal,
+    Code, DecodeOutcome, EarlierFact, Kind, Permits, Source, encoder_outcome, fact_of, skip_refusal,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -217,4 +216,20 @@ fn img_11_an_animated_fact_skips_every_kind_but_animation_and_camera_raw_skips_a
         assert_eq!(raw.input_format(), Some("raw"));
     }
     Ok(())
+}
+
+/// The box the status tests fit a page into: the largest the policy can name, so a status names no tighter limit.
+const CAPS: opencdr_policy::PageCaps = opencdr_policy::PageCaps {
+    max_width: 65_535,
+    max_height: 65_535,
+    max_pixels: 4_294_967_296,
+};
+
+/// The decoder status table with the page box of [`CAPS`].
+fn decoder_outcome(
+    status: i32,
+    source: opencdr_policy::Source,
+    permits: opencdr_policy::Permits,
+) -> opencdr_policy::DecodeOutcome {
+    opencdr_policy::decoder_outcome(status, source, permits, CAPS)
 }

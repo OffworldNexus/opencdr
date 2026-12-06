@@ -71,6 +71,17 @@ impl AttemptParams {
     pub const fn encoder(&self) -> EncoderOptions {
         self.encoder
     }
+
+    /// The box the attempt's pages are fitted to: the caps a decoder's `dimensions-exceeded` and `pixels-exceeded`
+    /// statuses name as their limit.
+    #[must_use]
+    pub const fn page_caps(&self) -> opencdr_core::PageCaps {
+        opencdr_core::PageCaps {
+            max_width: self.verifier.max_width(),
+            max_height: self.verifier.max_height(),
+            max_pixels: self.verifier.max_pixels(),
+        }
+    }
 }
 
 impl Policy {

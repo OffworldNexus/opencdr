@@ -7,8 +7,8 @@ Every outcome that is not `Disarmed`: its code, its key, its exit status and the
     ```console
     $ uv tool install opencdr
     $ opencdr disarm photo.heic -o clean --kind image
-    error[unsupported-format]: the input is HEIC, which OpenCDR recognises but does not decode
-      change: none in OpenCDR; the sender must send JPEG or PNG
+    error[unsupported-format]: the input is heic, which OpenCDR recognises but does not read yet
+      change: ask the sender for a JPEG or PNG copy; on an iPhone, choose "Most Compatible"; no OpenCDR setting changes this
     $ echo $?
     3
     ```
@@ -50,7 +50,7 @@ Every outcome that is not `Disarmed`: its code, its key, its exit status and the
     use opencdr::{disarm, Kind, Policy};
     let policy = Policy::builder().kind(Kind::Image).build()?;
     if let Err(r) = disarm(&std::fs::read("photo.heic")?, &policy) {
-        println!("{} {:?}", r.code, r.input_format);
+        println!("{} {:?}", r.code(), r.input_format());
     }
     ```
 
@@ -71,15 +71,14 @@ flowchart LR
 | Exit | Meaning |
 |---|---|
 | 0 | `Disarmed`: the fresh file was written |
-| 2 | Usage error: a bad key or value, a missing `kind`, duplicate names, `quality` set explicitly with `png`, `tiff` or `lossless` (the TIFF `kind = "pages"` implies included), `lossless` with any output but `webp`, `max_output_bytes` above 4 GiB with a TIFF output, `keep` or `external` metadata without `metadata_groups` (or groups with `none`), an empty or repeated group, or `--or` with `--policy`; names the valid choices and stops before any input is read |
+| 1 | `I/O error`: the input or the output could not be read or written; nothing was replaced |
+| 2 | Usage error: a bad key or value, an existing `-o` file without `--force`, a missing `kind`, duplicate names, `quality` set explicitly with `png`, `tiff` or `lossless` (the TIFF `kind = "pages"` implies included), `lossless` with any output but `webp`, `max_output_bytes` above 4 GiB with a TIFF output, `keep` or `external` metadata without `metadata_groups` (or groups with `none`), an empty or repeated group, or `--or` with `--policy`; names the valid choices and stops before any input is read |
 | 3 | `Rejected`: every code below except `internal-error` |
 | 4 | `internal-error` |
 
 ```console
 $ opencdr disarm upload.bin -o clean.png --kind image --quality 85 --output-format png
-error[usage]: quality applies to lossy WebP and JPEG, not png
-  key: quality  valid: webp (lossy), jpeg
-  change: remove --quality, or choose --output-format webp or jpeg
+error[usage]: quality: quality applies to lossy WebP and JPEG, not this output; valid: webp (lossy), jpeg
 $ echo $?
 2
 ```

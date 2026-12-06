@@ -10,14 +10,15 @@ use crate::key;
 use crate::kind::Kind;
 use crate::policy::Policy;
 use crate::rejected::Rejected;
-use crate::value::{BitDepth, Channels};
+use crate::value::{BitDepth, Channels, MetadataMode};
 
 impl Format {
-    /// Whether this build writes the format as an output. TIFF stays off until its encoder passes
-    /// the trust gate (ADR-0002 decision 7), so every `pages` alternative is refused until then.
+    /// Whether this build writes the format as an output: PNG only. WebP, JPEG and TIFF each stay off
+    /// until their encoder passes its trust gate (ADR-0002 decision 7), so a request for them is
+    /// `output-not-available`, and `allowed` names PNG.
     #[must_use]
     pub const fn enabled(self) -> bool {
-        !matches!(self, Self::Tiff)
+        matches!(self, Self::Png)
     }
 
     /// The default output of a kind: WebP for an image and an animation, TIFF for pages.
@@ -35,7 +36,8 @@ impl Format {
     pub const fn holds_kind(self, kind: Kind) -> bool {
         !matches!(
             (self, kind),
-            (Self::Webp | Self::Png, Kind::Pages) | (Self::Tiff, Kind::Animation)
+            (Self::Webp | Self::Png | Self::Jpeg, Kind::Pages)
+                | (Self::Tiff | Self::Jpeg, Kind::Animation)
         )
     }
 
@@ -105,10 +107,6 @@ pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
             .with_kind(kind),
         );
     }
-    if !output.enabled() {
-        let allowed = enabled_that(|other| other.holds_kind(kind) && other.holds(channels, depth));
-        return Some(not_available(key::OUTPUT_FORMAT, allowed).with_kind(kind));
-    }
     if !output.holds_depth(depth) {
         let allowed = enabled_that(|other| other.holds(channels, depth));
         return Some(not_available(key::BIT_DEPTH, allowed).with_value(depth.name()));
@@ -119,6 +117,20 @@ pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
     if !output.holds_channels(channels) {
         let allowed = enabled_that(|other| other.holds(channels, depth));
         return Some(not_available(key::CHANNELS, allowed).with_value(channels.name()));
+    }
+    // The release gate comes after the capability table: a request the output cannot hold names that reason, and an
+    // output that holds it but is not released names the released outputs that do.
+    if !output.enabled() {
+        let allowed = enabled_that(|other| other.holds_kind(kind) && other.holds(channels, depth));
+        return Some(not_available(key::OUTPUT_FORMAT, allowed).with_kind(kind));
+    }
+    if policy.metadata() == MetadataMode::External {
+        // No sidecar is written in this release: the fields are refused, never dropped without a word.
+        return Some(
+            Rejected::new(Code::OutputNotAvailable)
+                .with_key(key::METADATA)
+                .with_value("external"),
+        );
     }
     None
 }

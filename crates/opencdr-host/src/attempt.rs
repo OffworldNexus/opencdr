@@ -19,6 +19,7 @@ use opencdr_policy::{
 
 use crate::config::EncoderInfo;
 use crate::disarm::PageInfo;
+use crate::error::HostError;
 use crate::host::Host;
 use crate::link::{CloseOnExit, Event, Link, Turn, Yield};
 use crate::outcome::{
@@ -123,8 +124,11 @@ impl Host {
         let deadline = Instant::now()
             .checked_add(budgets.max_time)
             .ok_or_else(internal_rejection)?;
-        let mut verifier =
-            VerifierVm::new(self, plan.attempt, deadline).map_err(|_| internal_rejection())?;
+        let mut verifier = match VerifierVm::new(self, plan.attempt, deadline) {
+            Ok(verifier) => verifier,
+            Err(HostError::DeadlinePassed) => return Err(time_rejection(&budgets)),
+            Err(_) => return Err(internal_rejection()),
+        };
         let flags = plan.attempt.verifier().flags();
         let permits = Permits {
             animation: flags.animation(),
@@ -278,7 +282,13 @@ fn drive(
                 if let (None, Ok(status)) = (end.record, end.status) {
                     *fact = fact_of(status, Source::of(ctx.input), ctx.permits);
                 }
-                let word = decoder_verdict(end, ctx.input, ctx.permits, &ctx.budgets)?;
+                let word = decoder_verdict(
+                    end,
+                    ctx.input,
+                    ctx.permits,
+                    ctx.attempt.page_caps(),
+                    &ctx.budgets,
+                )?;
                 // A decoder that returned success without End closed the stream early.
                 if !link.ended() {
                     return Err(Box::new(Rejected::new(Code::InvalidIr)));

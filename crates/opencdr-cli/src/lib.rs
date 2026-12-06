@@ -1,0 +1,23 @@
+//! The `opencdr` command, as a library so its rules run in tests over injected streams. `main` is the composition root:
+//! it reads the environment and the terminals once and calls [`run`]. Nothing else in this crate reads either.
+//!
+//! The command never writes an image to a terminal, never colours a pipe, reads no input before its usage is checked,
+//! and prints every rejection as the policy renders it, which names no input byte.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod args;
+mod budget;
+mod disarm;
+mod dispatch;
+mod exit;
+mod help;
+mod input;
+mod output;
+mod policies;
+mod streams;
+mod usage_style;
+
+pub use dispatch::{VERSION, run};
+pub use streams::{Env, Streams, Terminal};

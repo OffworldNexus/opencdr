@@ -117,6 +117,7 @@ pub struct Rejected {
     value: Option<&'static str>,
     output: Option<Format>,
     reasons: Vec<Reason>,
+    usage: Option<String>,
 }
 
 impl Rejected {
@@ -134,6 +135,7 @@ impl Rejected {
             value: None,
             output: None,
             reasons: Vec::new(),
+            usage: None,
         }
     }
 
@@ -163,6 +165,15 @@ impl Rejected {
     pub fn no_alternative(reasons: Vec<Reason>) -> Self {
         let mut rejected = Self::new(Code::NoAlternativeAccepted);
         rejected.reasons = reasons;
+        rejected
+    }
+
+    /// The usage error of a policy list that is not valid (a slice of policies, `Code::Usage`): its full text, which
+    /// already starts `error[usage]:`, and the exit status `2`.
+    #[must_use]
+    pub fn usage(error: &crate::usage::UsageError) -> Self {
+        let mut rejected = Self::new(Code::Usage);
+        rejected.usage = Some(error.to_string());
         rejected
     }
 
@@ -365,6 +376,9 @@ impl Rejected {
     /// The multi-line rendering every surface prints, in the shape of `docs/policy.md`.
     #[must_use]
     pub fn render(&self) -> String {
+        if self.code == Code::Usage {
+            return self.usage.clone().unwrap_or_default();
+        }
         let mut text = format!("error[{}]: {}", self.code, self.what());
         if self.code == Code::NoAlternativeAccepted {
             for reason in &self.reasons {
@@ -401,13 +415,19 @@ impl Rejected {
                 )
             }
             (Some(key::OUTPUT_FORMAT), Some(output)) => match self.kind {
-                Some(kind) => format!(
+                Some(kind) if !output.holds_kind(kind) => format!(
                     "output_format {} cannot hold kind = {}",
                     output.name(),
                     kind.name()
                 ),
-                None => format!("output_format {} cannot hold this request", output.name()),
+                _ => format!(
+                    "output_format {} is not available in this release",
+                    output.name()
+                ),
             },
+            (Some(key::METADATA), _) => {
+                "metadata external is not written in this release".to_owned()
+            }
             (Some(key::OUTPUT_FORMAT), None) => {
                 "output_format is not available in this release".to_owned()
             }
@@ -441,6 +461,7 @@ impl Rejected {
             Some(key::BIT_DEPTH) => options.push("--bit-depth 8".to_owned()),
             Some(key::CHANNELS) => options.push("--channels rgb".to_owned()),
             Some(key::COLOR_SPACE) => options.push("--color-space srgb".to_owned()),
+            Some(key::METADATA) => options.push("--metadata none".to_owned()),
             _ => {}
         }
         options.extend(

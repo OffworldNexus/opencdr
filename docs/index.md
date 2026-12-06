@@ -4,7 +4,7 @@
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
+    $ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2048x2048 --output-format png
     $ opencdr budget image 4000x3000
     ```
 

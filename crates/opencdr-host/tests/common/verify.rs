@@ -7,14 +7,15 @@ use opencdr_host::{Host, Verdict, VerifierVm};
 use opencdr_ir::{AnimFrame, ColorSpace, Document, Layout, MetaField, MetaValue, Page, serialise};
 use opencdr_policy::{AttemptParams, MetaGroup, MetaGroups, MetadataMode};
 
-/// The attempt parameters of a policy that keeps the fields of `group` (External, so the encoder writes nothing).
+/// The attempt parameters of a policy that keeps the fields of `group` (Keep: the verifier checks the same field mask that external would).
 ///
 /// # Errors
 ///
 /// A message when the policy cannot be built or its parameters refused.
 pub fn group_params(group: MetaGroup) -> Result<AttemptParams, String> {
     let policy = super::builder(opencdr_policy::Kind::Image)
-        .metadata(MetadataMode::External)
+        .output_format(opencdr_policy::Format::Png)
+        .metadata(MetadataMode::Keep)
         .metadata_groups(MetaGroups::default().with(group).iter())
         .build()
         .map_err(|error| format!("{error:?}"))?;

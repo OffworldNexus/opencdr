@@ -7,7 +7,7 @@ What memory, fuel and intermediate data an image needs, as formulas of its width
     ```console
     $ uv tool install opencdr
     $ opencdr budget image 4000x3000
-    $ opencdr disarm upload.bin -o clean.webp --kind image --max-memory 256MiB
+    $ opencdr disarm upload.bin -o clean.png --kind image --max-memory 256MiB --output-format png
     ```
 
 === "Python"

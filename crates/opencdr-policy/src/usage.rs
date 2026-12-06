@@ -60,7 +60,7 @@ impl UsageReason {
         match self {
             Self::UnknownKey => "unknown policy key",
             Self::DuplicateKey => "a policy key is given twice",
-            Self::MissingKind => "kind is required in every alternative",
+            Self::MissingKind => "required in every alternative",
             Self::UnknownValue => "not one of the valid choices",
             Self::EmptyInputFormats => "input_formats names no format",
             Self::UnsupportedInputFormat => "this build does not decode that format",
@@ -70,7 +70,7 @@ impl UsageReason {
             Self::DuplicateName => "alternative names must be unique in the list",
             Self::InvalidName => "an alternative name uses characters outside its rule",
             Self::QualityWithLossless => "quality cannot be set together with lossless",
-            Self::QualityWithOutput => "quality applies only to lossy WebP",
+            Self::QualityWithOutput => "quality applies to lossy WebP and JPEG, not this output",
             Self::LosslessWithOutput => "lossless applies only to WebP",
             Self::EmptyMetadataGroups => "metadata_groups names no group",
             Self::RepeatedGroup => "a group is named more than once",

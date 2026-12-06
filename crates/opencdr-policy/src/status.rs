@@ -6,10 +6,13 @@
 use opencdr_core::report::ReportWord;
 use opencdr_core::status::{decoder, encoder};
 
+use opencdr_core::PageCaps;
+
 use crate::code::Code;
 use crate::formats::Format;
 use crate::key;
 use crate::kind::Kind;
+use crate::limit::LimitValue;
 use crate::rejected::Rejected;
 
 impl Source {
@@ -84,7 +87,12 @@ pub enum DecodeOutcome {
 /// colour description. A non-success status with any bit of 8 to 31 set, a negative one included, is
 /// `internal-error`, as is anything else.
 #[must_use]
-pub fn decoder_outcome(status: i32, source: Source, permits: Permits) -> DecodeOutcome {
+pub fn decoder_outcome(
+    status: i32,
+    source: Source,
+    permits: Permits,
+    caps: PageCaps,
+) -> DecodeOutcome {
     if ReportWord::is_success(status) {
         return DecodeOutcome::Success(status);
     }
@@ -94,12 +102,20 @@ pub fn decoder_outcome(status: i32, source: Source, permits: Permits) -> DecodeO
     match status {
         decoder::MALFORMED_INPUT => refused(Rejected::new(Code::MalformedInput)),
         decoder::UNSUPPORTED_INPUT => refused(Rejected::new(Code::UnsupportedInput)),
-        decoder::DIMENSIONS_EXCEEDED => {
-            refused(Rejected::new(Code::DimensionsExceeded).with_key(key::MAX_DIMENSIONS))
-        }
-        decoder::PIXELS_EXCEEDED => {
-            refused(Rejected::new(Code::PixelsExceeded).with_key(key::MAX_PIXELS))
-        }
+        // Before any IR, so no page size is known: the limit (the box, or the pixel cap) is what the refusal names.
+        decoder::DIMENSIONS_EXCEEDED => refused(
+            Rejected::new(Code::DimensionsExceeded)
+                .with_key(key::MAX_DIMENSIONS)
+                .with_limit(LimitValue::Dimensions {
+                    width: caps.max_width,
+                    height: caps.max_height,
+                }),
+        ),
+        decoder::PIXELS_EXCEEDED => refused(
+            Rejected::new(Code::PixelsExceeded)
+                .with_key(key::MAX_PIXELS)
+                .with_limit(LimitValue::Pixels(caps.max_pixels)),
+        ),
         decoder::ANIMATED_INPUT if permits.animation => refused(Rejected::new(Code::InvalidIr)),
         decoder::ANIMATED_INPUT => refused(
             Rejected::new(Code::AnimationNotAllowed)

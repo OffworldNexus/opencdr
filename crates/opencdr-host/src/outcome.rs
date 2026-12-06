@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use opencdr_policy::{
-    Code, DecodeOutcome, Format, LimitValue, Permits, Rejected, Source, decoder_outcome,
+    Code, DecodeOutcome, Format, LimitValue, PageCaps, Permits, Rejected, Source, decoder_outcome,
     encoder_outcome, key,
 };
 
@@ -148,6 +148,7 @@ pub(crate) fn decoder_verdict(
     end: VmEnd,
     input: Format,
     permits: Permits,
+    caps: PageCaps,
     budgets: &Budgets,
 ) -> Result<i32, Failure> {
     if let Some(record) = end.record {
@@ -156,7 +157,7 @@ pub(crate) fn decoder_verdict(
     let status = end
         .status
         .map_err(|kind| trap_rejection(kind, Role::Decoder, budgets))?;
-    match decoder_outcome(status, Source::of(input), permits) {
+    match decoder_outcome(status, Source::of(input), permits, caps) {
         DecodeOutcome::Success(word) => Ok(word),
         DecodeOutcome::Refused(rejected) => Err(Box::new(rejected)),
     }

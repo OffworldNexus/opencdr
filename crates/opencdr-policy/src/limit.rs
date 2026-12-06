@@ -36,11 +36,35 @@ impl fmt::Display for LimitValue {
                     write!(f, "{millis} ms")
                 }
             }
-            Self::Fuel(units) => write!(f, "{units} fuel units"),
+            Self::Fuel(units) => write_fuel(f, units),
             Self::Pixels(pixels) => write!(f, "{pixels} pixels"),
             Self::Dimensions { width, height } => write!(f, "{width}x{height}"),
         }
     }
+}
+
+/// Fuel as `2^36 units (68,719,476,736)` when it is a power of two, else `N units` with the count grouped.
+fn write_fuel(f: &mut fmt::Formatter<'_>, units: u64) -> fmt::Result {
+    if units.is_power_of_two() {
+        write!(f, "2^{} units ({})", units.trailing_zeros(), grouped(units))
+    } else {
+        write!(f, "{} units", grouped(units))
+    }
+}
+
+/// A count with a comma between each group of three digits: `68,719,476,736`.
+#[must_use]
+pub fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let mut out = String::with_capacity(digits.len().saturating_add(digits.len() / 3));
+    let len = digits.len();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && len.checked_sub(index).is_some_and(|left| left % 3 == 0) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 /// Bytes in the largest binary unit they fill exactly, else as a plain count.

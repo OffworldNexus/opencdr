@@ -102,9 +102,16 @@ impl VerifierVm {
         let end = instance
             .get_typed_func::<(), i32>(&mut store, "opencdr_verify_end")
             .map_err(|_| instantiate)?;
-        let base = window_of
-            .call(&mut store, ())
-            .map_err(|_| HostError::VerifierWindow)?;
+        // The window call runs guest code under the deadline. The deadline can pass between `arm` and here, when the
+        // thread is descheduled (the budget is measured in milliseconds): an epoch trap then is the deadline, and it is
+        // reported as such, never as a window fault.
+        let base = window_of.call(&mut store, ()).map_err(|error| {
+            if matches!(vm::trap_kind(&error), TrapKind::Interrupted) {
+                HostError::DeadlinePassed
+            } else {
+                HostError::VerifierWindow
+            }
+        })?;
         let window = usize::try_from(base).map_err(|_| HostError::VerifierWindow)?;
         let window_end = window
             .checked_add(WINDOW_BYTES)

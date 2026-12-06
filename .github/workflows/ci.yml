@@ -72,6 +72,12 @@ jobs:
           path: |
             dist/guests
           key: guests-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/guests-build.sh') }}
+      - name: Cache the embedded modules (dist/modules; exact key only, the same content key as the guests and verifier)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/modules
+          key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/guests-build.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'proofs/**', 'proofs/runtime/**') }}
       - run: make fast-check
 
   check:
@@ -114,4 +120,10 @@ jobs:
         with:
           path: ~/.cache/opencdr/ucd
           key: ucd-18.0.0-${{ hashFiles('tools/gen_ucd_tables.py', 'tools/ucd_tables/**') }}
+      - name: Cache the embedded modules (dist/modules; exact key only, the same content key as fast-check)
+        uses: actions/cache@v4
+        with:
+          path: |
+            dist/modules
+          key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/guests-build.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'proofs/**', 'proofs/runtime/**') }}
       - run: make check

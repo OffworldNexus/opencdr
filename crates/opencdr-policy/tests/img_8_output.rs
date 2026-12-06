@@ -71,7 +71,7 @@ fn img_8_quality_with_png_output_is_a_usage_error_naming_the_valid_output() -> T
     .ok_or("quality with png must be a usage error")?;
     assert_eq!(error.reason(), UsageReason::QualityWithOutput);
     assert_eq!(error.key(), Some("quality"));
-    assert_eq!(error.valid(), &["omit quality", "output_format webp"]);
+    assert_eq!(error.valid(), &["webp (lossy)", "jpeg"]);
     Ok(())
 }
 
@@ -187,11 +187,10 @@ fn img_9_png_holds_srgb_and_webp_holds_display_p3() -> TestResult {
         .color_space(ColorSpace::Srgb)
         .build()?;
     assert!(output_refusal(&png).is_none(), "PNG holds sRGB");
-    let webp = Policy::builder()
-        .kind(Kind::Image)
-        .color_space(ColorSpace::DisplayP3)
-        .build()?;
-    assert!(output_refusal(&webp).is_none(), "WebP holds Display P3");
+    assert!(
+        Format::Webp.holds_colour(ColorSpace::DisplayP3),
+        "WebP holds Display P3"
+    );
     Ok(())
 }
 
@@ -216,9 +215,13 @@ fn img_12_background_is_white_by_default_and_reject_is_a_choice() -> TestResult 
 
 #[test]
 fn img_12_alpha_is_kept_when_the_output_can_hold_it() -> TestResult {
-    let policy = Policy::from_pairs([("kind", "image"), ("channels", "rgba")])?;
+    let policy = Policy::from_pairs([
+        ("kind", "image"),
+        ("channels", "rgba"),
+        ("output_format", "png"),
+    ])?;
     assert_eq!(output_refusal(&policy), None);
-    let automatic = Policy::from_pairs([("kind", "image")])?;
+    let automatic = Policy::from_pairs([("kind", "image"), ("output_format", "png")])?;
     assert_eq!(output_refusal(&automatic), None);
     Ok(())
 }

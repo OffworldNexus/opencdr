@@ -109,6 +109,9 @@ pub enum HostError {
     /// A verifier instance could not be created: the module is missing its window, or the window does
     /// not fit its memory.
     VerifierWindow,
+    /// The attempt's deadline passed while the verifier was being set up. This is `time-exceeded`, the same as
+    /// the deadline passing at any later point, never a host fault.
+    DeadlinePassed,
     /// A verifier instance could not be instantiated.
     Instantiate {
         /// The role of the module.
@@ -161,6 +164,9 @@ impl fmt::Display for HostError {
                 fault.name()
             ),
             Self::VerifierWindow => f.write_str("the verifier's window does not fit its memory"),
+            Self::DeadlinePassed => {
+                f.write_str("the attempt's deadline passed during the verifier's setup")
+            }
             Self::Instantiate { role } => {
                 write!(f, "the {} module could not be instantiated", role.name())
             }

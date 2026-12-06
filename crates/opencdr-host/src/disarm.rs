@@ -20,7 +20,8 @@ use std::sync::Arc;
 use opencdr_ir::ColorSpace;
 use opencdr_policy::{
     Alternative, Alternatives, EarlierFact, Format, Gamut, Mapping, Matched, Policy, Reason,
-    Rejected, SourceColour, identify_refusal, input_bytes_refusal, row_for_id, skip_refusal,
+    Rejected, SourceColour, UsageError, identify_refusal, input_bytes_refusal, row_for_id,
+    skip_refusal,
 };
 
 use crate::attempt::{AttemptOutcome, Plan, Route};
@@ -81,23 +82,46 @@ pub struct PageInfo {
 /// list of one). Rust has no overloading, so the two spellings share this trait.
 pub trait AsAlternatives {
     /// The list of alternatives, in the order they are tried.
-    fn as_alternatives(&self) -> Cow<'_, Alternatives>;
+    ///
+    /// # Errors
+    ///
+    /// The usage error of a slice that is not a valid list (no policy, more than eight, or two of one effective
+    /// name). A list built with [`Alternatives::new`] or a single policy never fails.
+    fn as_alternatives(&self) -> Result<Cow<'_, Alternatives>, UsageError>;
 }
 
 impl AsAlternatives for Alternatives {
-    fn as_alternatives(&self) -> Cow<'_, Alternatives> {
-        Cow::Borrowed(self)
+    fn as_alternatives(&self) -> Result<Cow<'_, Alternatives>, UsageError> {
+        Ok(Cow::Borrowed(self))
     }
 }
 
 impl AsAlternatives for Policy {
-    fn as_alternatives(&self) -> Cow<'_, Alternatives> {
-        Cow::Owned(Alternatives::one(self.clone()))
+    fn as_alternatives(&self) -> Result<Cow<'_, Alternatives>, UsageError> {
+        Ok(Cow::Owned(Alternatives::one(self.clone())))
+    }
+}
+
+impl AsAlternatives for [Policy] {
+    fn as_alternatives(&self) -> Result<Cow<'_, Alternatives>, UsageError> {
+        Alternatives::new(self.to_vec()).map(Cow::Owned)
+    }
+}
+
+impl<const N: usize> AsAlternatives for [Policy; N] {
+    fn as_alternatives(&self) -> Result<Cow<'_, Alternatives>, UsageError> {
+        self.as_slice().as_alternatives()
+    }
+}
+
+impl AsAlternatives for Vec<Policy> {
+    fn as_alternatives(&self) -> Result<Cow<'_, Alternatives>, UsageError> {
+        self.as_slice().as_alternatives()
     }
 }
 
 impl<T: AsAlternatives + ?Sized> AsAlternatives for &T {
-    fn as_alternatives(&self) -> Cow<'_, Alternatives> {
+    fn as_alternatives(&self) -> Result<Cow<'_, Alternatives>, UsageError> {
         (**self).as_alternatives()
     }
 }
@@ -131,7 +155,9 @@ impl Host {
         input: &[u8],
         alternatives: impl AsAlternatives,
     ) -> Result<Disarmed, Box<Rejected>> {
-        let list = alternatives.as_alternatives();
+        let list = alternatives
+            .as_alternatives()
+            .map_err(|error| Box::new(Rejected::usage(&error)))?;
         #[cfg(any(test, feature = "testkit"))]
         self.counters.reset_run();
         // The one copy of the document of this call, shared by every alternative's attempt.

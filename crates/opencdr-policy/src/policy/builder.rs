@@ -399,7 +399,7 @@ fn check_output_conflicts(
             if implied_tiff {
                 &["omit quality: pages are written as TIFF"]
             } else {
-                &["omit quality", "output_format webp"]
+                &["webp (lossy)", "jpeg"]
             },
         ));
     }
