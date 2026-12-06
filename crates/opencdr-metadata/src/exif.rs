@@ -7,8 +7,8 @@
 
 use opencdr_ir::{META_FIELD_COUNT, MetaEntry, MetaField, MetaFields, MetaValue};
 
-use crate::MetadataError;
 use crate::fields;
+use crate::{MetaRead, MetadataError};
 
 /// The most entries one IFD may hold. A larger count is a malformed block.
 const MAX_ENTRIES: u16 = 512;
@@ -64,28 +64,91 @@ enum Ifd {
     Exif,
 }
 
-/// Reads the fields `mask` permits from an EXIF block, in ascending field order, one per field.
-pub(crate) fn read(block: &[u8], mask: MetaFields) -> Result<Vec<MetaEntry>, MetadataError> {
+/// Reads the fields `mask` permits from an EXIF block: the entries in ascending field order, one per field, and how
+/// many permitted fields the block carries that were not emitted (their value failed its rule).
+pub(crate) fn read(block: &[u8], mask: MetaFields) -> Result<MetaRead, MetadataError> {
     let tiff = block.strip_prefix(EXIF_PREFIX).unwrap_or(block);
     let order = byte_order(tiff)?;
     let image_offset = usize::try_from(u32_at(tiff, 4, order).ok_or(MetadataError::Malformed)?)
         .map_err(|_| MetadataError::Malformed)?;
     let image = read_ifd(tiff, image_offset, order)?;
-    let mut slots: Vec<Option<MetaEntry>> = (0..=META_FIELD_COUNT).map(|_| None).collect();
-    collect(tiff, &image, Ifd::Image, order, mask, &mut slots);
-    // A sub-IFD that cannot be read is dropped with its fields; IFD0 is the document's own
-    // structure, so a failure there is an error.
+    let mut fields = Fields::new(mask);
+    collect(tiff, &image, Ifd::Image, order, &mut fields);
+    // A sub-IFD that cannot be read is dropped with its fields, and is not counted as dropped: nothing was read
+    // from it. IFD0 is the document's own structure, so a failure there is an error.
     if let Some(exif) = pointer(tiff, &image, TAG_EXIF_IFD, order)
         .and_then(|offset| read_ifd(tiff, offset, order).ok())
     {
-        collect(tiff, &exif, Ifd::Exif, order, mask, &mut slots);
+        collect(tiff, &exif, Ifd::Exif, order, &mut fields);
     }
     if let Some(gps) = pointer(tiff, &image, TAG_GPS_IFD, order)
         .and_then(|offset| read_ifd(tiff, offset, order).ok())
     {
-        gps_fields(tiff, &gps, order, mask, &mut slots);
+        gps_fields(tiff, &gps, order, &mut fields);
     }
-    Ok(slots.into_iter().flatten().collect())
+    Ok(fields.finish())
+}
+
+/// The bit of a field in a [`Fields::carried`] mask.
+fn bit(field: MetaField) -> u16 {
+    1_u16 << field.code()
+}
+
+/// The fields of one block being read: the slot of each field (by its code), the permitted fields the block carries,
+/// and the mask they are read under.
+struct Fields {
+    mask: MetaFields,
+    slots: Vec<Option<MetaEntry>>,
+    /// Bit `code` is set for each permitted field the block carries in a readable directory.
+    carried: u16,
+}
+
+impl Fields {
+    fn new(mask: MetaFields) -> Self {
+        Self {
+            mask,
+            slots: (0..=META_FIELD_COUNT).map(|_| None).collect(),
+            carried: 0,
+        }
+    }
+
+    /// Notes that the block carries `field`, when the mask permits it.
+    fn carry(&mut self, field: MetaField) {
+        if self.mask.contains(field) {
+            self.carried |= bit(field);
+        }
+    }
+
+    /// Whether `field` already has its value (the first directory that carries it wins).
+    fn is_set(&self, field: MetaField) -> bool {
+        self.slots
+            .get(usize::from(field.code()))
+            .is_some_and(Option::is_some)
+    }
+
+    /// Stores `field`'s value when the value is within its rule and the field has none yet.
+    fn store(&mut self, field: MetaField, value: Option<MetaValue>) {
+        let Some(slot) = self.slots.get_mut(usize::from(field.code())) else {
+            return;
+        };
+        if slot.is_none() {
+            *slot = value.and_then(|value| MetaEntry::new(field, value).ok());
+        }
+    }
+
+    /// The result: the emitted entries in ascending field order, and the carried fields that were not emitted.
+    fn finish(self) -> MetaRead {
+        let mut emitted = 0_u16;
+        let mut entries = Vec::new();
+        for (code, slot) in self.slots.into_iter().enumerate() {
+            if let Some(entry) = slot {
+                emitted |= 1_u16 << code;
+                entries.push(entry);
+            }
+        }
+        let dropped = u8::try_from((self.carried & !emitted).count_ones()).unwrap_or(u8::MAX);
+        MetaRead { entries, dropped }
+    }
 }
 
 /// The EXIF `Orientation` of the image: the value of IFD0's tag `0x0112` when it is a SHORT or
@@ -145,42 +208,29 @@ fn pointer(tiff: &[u8], entries: &[Entry], tag: u16, order: Order) -> Option<usi
 
 /// Decodes every entry of one directory that the mask permits into the slot of its field. The first entry
 /// for a field wins, and a field that fails its rule leaves its slot empty.
-fn collect(
-    tiff: &[u8],
-    entries: &[Entry],
-    ifd: Ifd,
-    order: Order,
-    mask: MetaFields,
-    slots: &mut [Option<MetaEntry>],
-) {
+fn collect(tiff: &[u8], entries: &[Entry], ifd: Ifd, order: Order, fields: &mut Fields) {
     for entry in entries {
         let Some(field) = field_for_tag(ifd, entry.tag) else {
             continue;
         };
-        if !mask.contains(field) {
+        // A field outside the mask is ignored whole: never decoded, never emitted, never counted.
+        if !fields.mask.contains(field) {
             continue;
         }
-        let Some(slot) = slots.get_mut(usize::from(field.code())) else {
-            continue;
-        };
-        if slot.is_some() {
+        fields.carry(field);
+        if fields.is_set(field) {
             continue;
         }
         let value = decode(tiff, field, entry, order);
-        *slot = value.and_then(|value| MetaEntry::new(field, value).ok());
+        fields.store(field, value);
     }
 }
 
 /// The GPS directory: position and altitude are composites of several tags, so they are read
 /// together.
-fn gps_fields(
-    tiff: &[u8],
-    entries: &[Entry],
-    order: Order,
-    mask: MetaFields,
-    slots: &mut [Option<MetaEntry>],
-) {
+fn gps_fields(tiff: &[u8], entries: &[Entry], order: Order, fields: &mut Fields) {
     let find = |tag: u16| entries.iter().find(|entry| entry.tag == tag).copied();
+    let carries = |tags: &[u16]| tags.iter().any(|tag| find(*tag).is_some());
     let lat_ref = find(0x0001).and_then(|entry| ascii(tiff, &entry, order));
     let latitude = find(0x0002).and_then(|entry| rationals(tiff, &entry, order, 3));
     let lon_ref = find(0x0003).and_then(|entry| ascii(tiff, &entry, order));
@@ -190,23 +240,20 @@ fn gps_fields(
         None => Some(0),
     };
     let altitude = find(0x0006).and_then(|entry| single_rational(tiff, &entry, order));
-    if mask.contains(MetaField::GpsPosition) {
+    if carries(&[0x0001, 0x0002, 0x0003, 0x0004]) {
+        fields.carry(MetaField::GpsPosition);
+    }
+    if fields.mask.contains(MetaField::GpsPosition) && !fields.is_set(MetaField::GpsPosition) {
         let position =
             fields::gps_position(lat_ref.as_deref(), latitude, lon_ref.as_deref(), longitude);
-        store(slots, MetaField::GpsPosition, position);
+        fields.store(MetaField::GpsPosition, position);
     }
-    if mask.contains(MetaField::GpsAltitudeMm) {
+    if carries(&[0x0005, 0x0006]) {
+        fields.carry(MetaField::GpsAltitudeMm);
+    }
+    if fields.mask.contains(MetaField::GpsAltitudeMm) && !fields.is_set(MetaField::GpsAltitudeMm) {
         let altitude = altitude_ref.and_then(|reference| fields::altitude(reference, altitude));
-        store(slots, MetaField::GpsAltitudeMm, altitude);
-    }
-}
-
-fn store(slots: &mut [Option<MetaEntry>], field: MetaField, value: Option<MetaValue>) {
-    let Some(slot) = slots.get_mut(usize::from(field.code())) else {
-        return;
-    };
-    if slot.is_none() {
-        *slot = value.and_then(|value| MetaEntry::new(field, value).ok());
+        fields.store(MetaField::GpsAltitudeMm, altitude);
     }
 }
 

@@ -47,6 +47,9 @@ pub struct Disarmed {
     pub background_applied: bool,
     /// Whether the decoder fitted a page to its box (the result says it was resized).
     pub fitted: bool,
+    /// The metadata fields of the chosen groups that the decoder read and dropped because their value was not plain
+    /// text or out of range (its own account, checked only against the verified metadata count: `0` when none).
+    pub metadata_dropped: u8,
     /// The pages of the output, from the image headers the verifier accepted, in order.
     pub pages: Vec<PageInfo>,
     /// The output's colour space, from the verified image headers.
@@ -221,6 +224,7 @@ impl Host {
                     matched: alternative.matched(),
                     background_applied: report.background_applied,
                     fitted: report.fitted,
+                    metadata_dropped: report.metadata_dropped,
                     pages: done.pages,
                     color_space: done.color_space,
                     source_color_space: report.source_color_space,

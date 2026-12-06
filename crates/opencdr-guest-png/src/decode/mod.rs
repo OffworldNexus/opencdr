@@ -189,5 +189,6 @@ where
         mapping: Mapping::None,
         gamut: Gamut::None,
         fitted: plan.fitted,
+        dropped: exif.dropped,
     })
 }

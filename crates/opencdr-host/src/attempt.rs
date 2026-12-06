@@ -213,11 +213,13 @@ fn decode_call(attempt: &AttemptParams) -> DecodeCall {
     }
 }
 
-/// What the verified stream declared: its pages, and the colour space of its first header.
+/// What the verified stream declared: its pages, and the colour space and metadata count of its first header (the
+/// metadata belongs to the document and comes from the first page).
 #[derive(Default)]
 struct Seen {
     pages: Vec<PageInfo>,
     color_space: Option<ColorSpace>,
+    meta_count: Option<u32>,
 }
 
 /// What the scheduler collected on a clean run.
@@ -254,9 +256,10 @@ fn drive(
                     return Err(Box::new(Rejected::new(Code::InvalidIr)));
                 }
                 verifier_verdict(verifier.step(&frame), &ctx.budgets)?;
-                if let Some((page, color_space)) = header_of(&frame) {
+                if let Some((page, color_space, meta_count)) = header_of(&frame) {
                     seen.pages.push(page);
                     seen.color_space.get_or_insert(color_space);
+                    seen.meta_count.get_or_insert(meta_count);
                 }
                 let is_end = frame.get(..4) == Some(&TAG_END.to_le_bytes()[..]);
                 link.accept(frame, is_end);
@@ -303,9 +306,9 @@ fn drive(
     }
 }
 
-/// The page a frame declares, and the colour space its header names, if the frame is an image header. The verifier
-/// has accepted it, so it is canonical; any other frame is not a header.
-fn header_of(frame: &[u8]) -> Option<(PageInfo, ColorSpace)> {
+/// The page a frame declares, the colour space its header names and its metadata count, if the frame is an image
+/// header. The verifier has accepted it, so it is canonical; any other frame is not a header.
+fn header_of(frame: &[u8]) -> Option<(PageInfo, ColorSpace, u32)> {
     match Frame::read_expected(frame, TAG_HEADER, 0) {
         Ok((Frame::Header(header), _)) => Some((
             PageInfo {
@@ -314,6 +317,7 @@ fn header_of(frame: &[u8]) -> Option<(PageInfo, ColorSpace)> {
                 frames: header.frame_count,
             },
             header.color_space,
+            header.meta_count,
         )),
         _ => None,
     }
@@ -328,7 +332,8 @@ fn finish(
     seen: Seen,
 ) -> Result<Finished, Failure> {
     verifier_verdict(verifier.end(), &ctx.budgets)?;
-    let report = ctx.attempt.check_report(word)?;
+    let meta_count = seen.meta_count.ok_or_else(internal_rejection)?;
+    let report = ctx.attempt.check_report(word, meta_count)?;
     let color_space = seen.color_space.ok_or_else(internal_rejection)?;
     Ok(Finished {
         report,

@@ -90,7 +90,7 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario { id: 51, name: "status_12", source: Source::Status, rule: "status 12 is unsupported-color" },
     Scenario { id: 52, name: "status_13", source: Source::Status, rule: "an unassigned status is internal-error" },
     Scenario { id: 53, name: "status_negative", source: Source::Status, rule: "a negative status is internal-error" },
-    Scenario { id: 54, name: "success_reserved_bit_25", source: Source::Status, rule: "a success word's bits 25 to 31 are zero (a malformed status word is a decoder fault)" },
+    Scenario { id: 54, name: "success_reserved_bit_29", source: Source::Status, rule: "a success word's bits 29 to 31 are zero (a malformed status word is a decoder fault)" },
     Scenario { id: 55, name: "success_unassigned_source", source: Source::Status, rule: "a report field holds an assigned value (a malformed status word is a decoder fault)" },
     Scenario { id: 56, name: "success_mapping_contradicts_policy", source: Source::Report, rule: "the report agrees with the policy (checked after End)" },
     Scenario { id: 57, name: "success_without_end", source: Source::Report, rule: "a success status without End is invalid-ir" },
@@ -107,6 +107,10 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario { id: 68, name: "meta_count_allowed_payload_missing", source: Source::Verifier, rule: "the declared metadata count (14, the table's size) is delivered" },
     Scenario { id: 69, name: "meta_count_past_the_fields", source: Source::Verifier, rule: "at most 14 metadata fields (the closed table)" },
     Scenario { id: 70, name: "frame_count_two_payload_missing", source: Source::Verifier, rule: "the declared frame count is delivered before End (animation policy)" },
+    Scenario { id: 71, name: "dropped_fifteen_unassigned", source: Source::Status, rule: "a report's dropped field of 15 is unassigned (a decoder fault)" },
+    Scenario { id: 72, name: "dropped_three_on_three_field_mask", source: Source::Report, rule: "dropped plus the verified meta_count is at most the mask's field count (3 + 3 > 3)" },
+    Scenario { id: 73, name: "dropped_under_mode_none", source: Source::Report, rule: "no field is dropped under metadata = none (the mask is empty)" },
+    Scenario { id: 74, name: "reserved_bit_31_negative", source: Source::Status, rule: "a success word's bits 29 to 31 are zero, the sign bit included (a negative status is a decoder fault)" },
 ];
 
 /// The scenario with `id`, or `None` for an id the table does not name.

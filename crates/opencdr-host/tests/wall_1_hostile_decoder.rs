@@ -40,6 +40,10 @@ fn policy_for(scenario: u8) -> Result<Policy, String> {
         25 | 27 | 28 | 29 | 30 => builder(Kind::Image)
             .metadata(MetadataMode::External)
             .metadata_groups([MetaGroup::Camera]),
+        // The Author group is exactly three fields: the three emitted and a claim of three more dropped.
+        72 => builder(Kind::Image)
+            .metadata(MetadataMode::External)
+            .metadata_groups([MetaGroup::Author]),
         26 | 31 | 32 | 65..=69 => builder(Kind::Image)
             .metadata(MetadataMode::External)
             .metadata_groups(ALL_GROUPS),
@@ -72,7 +76,7 @@ fn expected(scenario: &Scenario) -> Result<Expected, String> {
             43 => Ok((Code::DimensionsExceeded, Some("max_dimensions"))),
             44 => Ok((Code::PixelsExceeded, Some("max_pixels"))),
             45 => Ok((Code::AnimationNotAllowed, Some("kind"))),
-            46 | 50 | 52 | 53 | 54 | 55 => Ok((Code::InternalError, None)),
+            46 | 50 | 52 | 53 | 54 | 55 | 71 | 74 => Ok((Code::InternalError, None)),
             47 => Ok((Code::PagesNotAllowed, Some("kind"))),
             48 => Ok((Code::AlphaNotAllowed, Some("background"))),
             51 => Ok((Code::UnsupportedColor, None)),

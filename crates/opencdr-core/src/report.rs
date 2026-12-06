@@ -10,7 +10,8 @@
 //! | 16–19 | `mapping` | [`Mapping`]: `0` none, `1` BT.2408, `2` Reinhard, `3` clip |
 //! | 20–23 | `gamut` | [`Gamut`]: `0` none, `1` desaturate |
 //! | 24 | `fitted` | `1` when a page was fitted to its box |
-//! | 25–31 | reserved | zero, the sign bit included |
+//! | 25–28 | `dropped` | `0` to `14`: the metadata fields the decoder read and did not emit (`15` is unassigned) |
+//! | 29–31 | reserved | zero, the sign bit included |
 //!
 //! This module is the one owner of the layout and of the rules that depend on it: what a success is
 //! ([`ReportWord::is_success`]), which statuses carry report bits ([`ReportWord::has_report_bits`]), which
@@ -35,8 +36,15 @@ pub const MAPPING_SHIFT: u32 = 16;
 pub const GAMUT_SHIFT: u32 = 20;
 /// The `fitted` bit.
 pub const FITTED_BIT: u32 = 1 << 24;
-/// Bits 25 to 31: they must be zero, and so must the sign bit.
-pub const RESERVED_BITS: u32 = 0xFE00_0000;
+/// The bit where the `dropped` field starts.
+pub const DROPPED_SHIFT: u32 = 25;
+/// The width of the `dropped` field, in bits.
+pub const DROPPED_MASK: u32 = 0xF;
+/// The most metadata fields a decoder can drop: one per field of the closed table (`META_FIELD_COUNT`). The value `15`
+/// is unassigned.
+pub const MAX_DROPPED: u8 = 14;
+/// Bits 29 to 31: they must be zero, and so must the sign bit.
+pub const RESERVED_BITS: u32 = 0xE000_0000;
 /// Bits 8 to 31: the bits a non-success status must leave clear.
 pub const REPORT_BITS: u32 = 0xFFFF_FF00;
 
@@ -195,17 +203,21 @@ pub struct Report {
     pub gamut: Gamut,
     /// Whether a page was fitted to its box.
     pub fitted: bool,
+    /// The metadata fields the decoder read from the input and did not emit, because their values failed the IR
+    /// predicate (`0` to [`MAX_DROPPED`]). The host checks it against the verified metadata count.
+    pub dropped: u8,
 }
 
 impl Report {
-    /// A plain success: no colour information, nothing converted, nothing fitted. This is what a status of `0`
-    /// means.
+    /// A plain success: no colour information, nothing converted, nothing fitted, nothing dropped. This is what a
+    /// status of `0` means.
     pub const PLAIN: Self = Self {
         background_applied: false,
         source: SourceColour::None,
         mapping: Mapping::None,
         gamut: Gamut::None,
         fitted: false,
+        dropped: 0,
     };
 }
 
@@ -215,7 +227,7 @@ impl Report {
 pub enum ReportError {
     /// The base byte is neither `0` nor `9`.
     Base,
-    /// A field holds a value the report does not assign.
+    /// A field holds a value the report does not assign (a `dropped` of `15`, for one).
     Unassigned,
     /// A reserved bit is set, the sign bit included.
     ReservedBits,
@@ -246,10 +258,10 @@ impl ReportWord {
     ///
     /// # Errors
     ///
-    /// [`ReportError::ReservedBits`] when a bit of 25 to 31 is set, the sign bit included;
+    /// [`ReportError::ReservedBits`] when a bit of 29 to 31 is set, the sign bit included;
     /// [`ReportError::Base`] when the base byte is neither `0` nor `9`; [`ReportError::Unassigned`] when a field
-    /// holds an unassigned value.
-    pub const fn decode(status: i32) -> Result<Report, ReportError> {
+    /// holds an unassigned value (a `dropped` of `15` included).
+    pub fn decode(status: i32) -> Result<Report, ReportError> {
         let word = status.cast_unsigned();
         if word & RESERVED_BITS != 0 {
             return Err(ReportError::ReservedBits);
@@ -266,18 +278,28 @@ impl ReportWord {
         let Some(gamut) = Gamut::from_code((word >> GAMUT_SHIFT) & 0xF) else {
             return Err(ReportError::Unassigned);
         };
+        let dropped = u8::try_from((word >> DROPPED_SHIFT) & DROPPED_MASK)
+            .ok()
+            .filter(|dropped| *dropped <= MAX_DROPPED)
+            .ok_or(ReportError::Unassigned)?;
         Ok(Report {
             background_applied: word & 0xFF == BASE_DONE_BACKGROUND,
             source,
             mapping,
             gamut,
             fitted: word & FITTED_BIT != 0,
+            dropped,
         })
     }
 
-    /// Encodes a report as the success status word a guest returns.
+    /// Encodes a report as the success status word a guest returns. `dropped` must be at most [`MAX_DROPPED`]: an
+    /// honest decoder counts each field at most once, so it can never reach `15`.
     #[must_use]
-    pub const fn encode(report: Report) -> i32 {
+    pub fn encode(report: Report) -> i32 {
+        debug_assert!(
+            report.dropped <= MAX_DROPPED,
+            "a dropped count above MAX_DROPPED"
+        );
         let base = if report.background_applied {
             BASE_DONE_BACKGROUND
         } else {
@@ -290,6 +312,7 @@ impl ReportWord {
         if report.fitted {
             word |= FITTED_BIT;
         }
+        word |= (u32::from(report.dropped) & DROPPED_MASK) << DROPPED_SHIFT;
         word.cast_signed()
     }
 }

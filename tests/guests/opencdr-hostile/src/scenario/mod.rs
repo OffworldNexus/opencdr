@@ -73,6 +73,7 @@ where
             mapping,
             gamut: Gamut::None,
             fitted: false,
+            dropped: 0,
         })
     };
     let with = |header: Header| header.frame();
@@ -301,8 +302,9 @@ where
         52 => 13,
         53 => -1,
         54 => {
+            // Bit 29 is reserved: bits 25 to 28 now carry `dropped`, so bit 25 alone is a valid drop of one.
             let _ = honest(&mut write, options);
-            1 << 25
+            1 << 29
         }
         55 => {
             let _ = honest(&mut write, options);
@@ -402,6 +404,51 @@ where
                 ..Header::still(2, 2, code)
             });
             stream(&mut write, &[&b, &header, &start, &data, &fin])
+        }
+        71 => {
+            // `dropped` = 15 is unassigned, whatever else the word holds.
+            let _ = honest(&mut write, options);
+            15_i32 << 25
+        }
+        72 => {
+            // Three fields of the Author group, all emitted, and a claim of three more dropped: 3 + 3 > the mask's 3.
+            let header = with(Header {
+                metas: 3,
+                ..Header::still(2, 2, code)
+            });
+            let artist = meta(4, &text(b"A"));
+            let copyright = meta(5, &text(b"C"));
+            let description = meta(6, &text(b"D"));
+            let _ = send_all(
+                &mut write,
+                &[
+                    &b,
+                    &header,
+                    &artist,
+                    &copyright,
+                    &description,
+                    &start,
+                    &data,
+                    &fin,
+                ],
+            );
+            ReportWord::encode(Report {
+                dropped: 3,
+                ..Report::PLAIN
+            })
+        }
+        73 => {
+            // A drop under `metadata = "none"`: the mask is empty, so the decoder may drop nothing.
+            let _ = honest(&mut write, options);
+            ReportWord::encode(Report {
+                dropped: 1,
+                ..Report::PLAIN
+            })
+        }
+        74 => {
+            // The sign bit alone: a negative status is a decoder fault.
+            let _ = honest(&mut write, options);
+            i32::MIN
         }
         _ => 6,
     }
