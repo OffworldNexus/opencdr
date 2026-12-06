@@ -35,3 +35,13 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 - **Long `cargo install` jobs started as `( … ) &` died silently** in two sessions at the same crate, with no `EXIT` line. Start them with `setsid -f bash -c '…; echo EXIT $? >> log'` and wait for `EXIT`.
 - **Pillow is not an exactness oracle for 16-bit RGB or RGBA TIFF** (it reads 8-bit values) and cannot open 16-bit gray-alpha. Verify those layouts with tifffile and libtiff (ImageMagick's `RGBA:` raw export; ImageMagick has no raw map for gray-alpha).
 - **`cargo geiger --forbid-only` judges the whole package.** A binary in the same package as a `#![forbid(unsafe_code)]` library makes the package report `?`. Put the library in its own crate for the gate, and read each `?` row before trusting a green count.
+
+## Hostile guest arguments and shared memory (#197)
+
+- **A blocked `memory.atomic.wait32` is stopped by V8 but not by the two wasmtime mechanisms tried (epoch, fuel).** Both stopped an ordinary loop in the same probe, yet a wait with timeout -1 ran until `timeout` killed it (Rust: defined memory in all three modes, imported memory with epoch and with fuel, one run each; wasmtime-py: defined memory). V8 stopped it with `Worker.terminate()` or a `vm` timeout. Neither epoch nor fuel bounds the wait on wasmtime, so refuse shared memory at `Config`.
+- **wasmtime-py 51.0.0 cannot link a `SharedMemory` import.** `wasmtime/_sharedmemory.py:78` wraps an existing pointer in `ctypes.pointer` again, so `Linker.define` and `Instance()` raise `TypeError: ... LP_LP_wasmtime_sharedmemory`. Issue bytecodealliance/wasmtime-py#318 is open and no newer release exists; the binding also has no defined-memory accessor, so a Python host cannot see a module-defined memory.
+
+## Image encoder probes (#207)
+
+- **Probe encoders at odd and even sizes on each axis.** A width sweep at height 1 makes every row odd, so pixel checks mean nothing for the even rows.
+- **Test panics in both the release profile and an overflow-checked build.** Cargo's release default has overflow checks off, so a panic that appears only in a checked build can be a silent wrap for downstream users.
