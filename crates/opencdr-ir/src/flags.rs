@@ -9,6 +9,7 @@
 
 use crate::error::IrError;
 use crate::layout::Layout;
+use crate::meta_fields::MetaFields;
 
 /// Flags bit 0: animated input is permitted.
 const FLAG_ANIMATION: u16 = 0b0000_0001;
@@ -154,5 +155,12 @@ impl VerifierFlags {
     #[must_use]
     pub const fn layout(self) -> Layout {
         self.layout
+    }
+
+    /// The mode/mask rule: the metadata field mask is empty exactly when the mode is `none`. Every
+    /// constructor that takes both (`VerifierParams`, `DecoderOptions`) calls this one check.
+    #[must_use]
+    pub fn metadata_mask_ok(self, mask: MetaFields) -> bool {
+        (self.metadata == MetaMode::None) == mask.is_empty()
     }
 }

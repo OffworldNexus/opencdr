@@ -5,6 +5,8 @@
     reason = "each suite uses a different subset of these builders"
 )]
 
+pub mod params;
+
 use std::error::Error;
 
 use opencdr_ir::{

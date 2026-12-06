@@ -4,7 +4,7 @@
 //! Hosts that take text (the CLI, `policy.toml`, a binding's pairs) use
 //! [`Policy::from_pairs`](crate::Policy::from_pairs), which ends in the same `build`.
 
-use opencdr_ir::{ColorSpace, MetaField};
+use opencdr_ir::{ColorSpace, MetaFields};
 
 use crate::formats::Format;
 use crate::kind::Kind;
@@ -160,23 +160,22 @@ impl Policy {
     }
 
     /// The metadata groups this policy keeps. Empty unless a group is named, and a group is only
-    /// accepted with a metadata mode that keeps something.
-    ///
-    /// The groups are applied by the decoder; the verifier does not yet enforce them (see issue
-    /// #180).
+    /// accepted with a metadata mode that keeps something. The shipped (Lean) verifier enforces which
+    /// fields may appear (see [`Policy::meta_fields`]): a `Meta` frame outside the mask is `invalid-ir`.
+    /// It is an upper bound: which in-mask fields are present is up to an honest decoder.
     #[must_use]
     pub const fn metadata_groups(&self) -> MetaGroups {
         self.metadata_groups
     }
 
-    /// The metadata fields a decoder may read and keep: the union of the chosen groups, in
-    /// ascending id order, each once. A host passes it to the metadata reader as its allow-list.
-    ///
-    /// The groups are applied by the decoder; the verifier does not yet enforce them (see issue
-    /// #180).
+    /// The metadata field mask of this policy: the union of the chosen groups, which becomes
+    /// `VerifierParams.meta_fields` and the decoder's sixth argument (#181). The shipped (Lean) verifier
+    /// enforces it: a `Meta` frame outside the mask is `invalid-ir`. It is an upper bound: which in-mask
+    /// fields are present is up to an honest decoder. (The Rust reference check lands with #133; the
+    /// proofs T1/T2 are #87.)
     #[must_use]
-    pub fn allowed_fields(&self) -> Vec<MetaField> {
-        self.metadata_groups.fields()
+    pub fn meta_fields(&self) -> MetaFields {
+        self.metadata_groups.mask()
     }
 
     /// The effective output: the explicit one, else the default of the kind.

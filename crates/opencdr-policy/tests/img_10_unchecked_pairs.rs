@@ -2,7 +2,10 @@
 //! policy-only `output-not-available`, and it names the targets that can hold the request. In a list,
 //! a refused alternative does not stop a valid one.
 
-use opencdr_policy::{Alternatives, Code, Format, Kind, Policy};
+use opencdr_ir::MetaField;
+use opencdr_policy::{
+    Alternatives, Code, Format, Kind, MetaFields, MetaGroup, MetadataMode, Policy,
+};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -45,5 +48,39 @@ fn img_10_a_list_yields_params_for_its_valid_alternative_only() -> TestResult {
     let params = photo.attempt_params()?;
     assert_eq!(params.verifier().max_width(), 65_535);
     assert!(params.verifier().flags().alpha_optional(), "auto channels");
+    Ok(())
+}
+
+#[test]
+fn img_10_each_alternative_of_a_list_carries_its_own_field_mask() -> TestResult {
+    let keep = |name: &str, group: MetaGroup| -> Result<Policy, Box<dyn std::error::Error>> {
+        Ok(Policy::builder()
+            .kind(Kind::Image)
+            .metadata(MetadataMode::Keep)
+            .metadata_groups([group])
+            .name(name)
+            .build()?)
+    };
+    let list = Alternatives::new(vec![
+        keep("camera", MetaGroup::Camera)?,
+        keep("gps", MetaGroup::Gps)?,
+        Policy::builder().kind(Kind::Image).name("plain").build()?,
+    ])?;
+    let masks: Vec<MetaFields> = list
+        .iter()
+        .map(|alternative| {
+            alternative
+                .attempt_params()
+                .map(|params| params.verifier().meta_fields())
+        })
+        .collect::<Result<_, _>>()?;
+    assert_eq!(
+        masks,
+        vec![
+            MetaFields::from_fields([MetaField::CameraMake, MetaField::CameraModel]),
+            MetaFields::from_fields([MetaField::GpsPosition, MetaField::GpsAltitudeMm]),
+            MetaFields::NONE,
+        ]
+    );
     Ok(())
 }

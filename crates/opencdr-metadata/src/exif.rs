@@ -2,13 +2,12 @@
 //!
 //! It walks IFD0, then the Exif and GPS sub-IFDs that IFD0 points to, once each: no recursion, so
 //! no loop is possible. Every offset is checked, every entry count is capped, and a value larger
-//! than [`MAX_VALUE_BYTES`] is never read. Only tags on the allow-list are decoded; every other
+//! than [`MAX_VALUE_BYTES`] is never read. Only tags the mask permits are decoded; every other
 //! entry is ignored. A field that fails its rule is dropped (see [`crate::fields`]).
 
-use opencdr_ir::{MetaEntry, MetaField, MetaValue};
+use opencdr_ir::{META_FIELD_COUNT, MetaEntry, MetaField, MetaFields, MetaValue};
 
 use crate::MetadataError;
-use crate::allow::{AllowList, FIELD_COUNT};
 use crate::fields;
 
 /// The most entries one IFD may hold. A larger count is a malformed block.
@@ -65,26 +64,26 @@ enum Ifd {
     Exif,
 }
 
-/// Reads the allow-listed fields of an EXIF block, in ascending field order, one per field.
-pub(crate) fn read(block: &[u8], allow: &AllowList) -> Result<Vec<MetaEntry>, MetadataError> {
+/// Reads the fields `mask` permits from an EXIF block, in ascending field order, one per field.
+pub(crate) fn read(block: &[u8], mask: MetaFields) -> Result<Vec<MetaEntry>, MetadataError> {
     let tiff = block.strip_prefix(EXIF_PREFIX).unwrap_or(block);
     let order = byte_order(tiff)?;
     let image_offset = usize::try_from(u32_at(tiff, 4, order).ok_or(MetadataError::Malformed)?)
         .map_err(|_| MetadataError::Malformed)?;
     let image = read_ifd(tiff, image_offset, order)?;
-    let mut slots: Vec<Option<MetaEntry>> = (0..=FIELD_COUNT).map(|_| None).collect();
-    collect(tiff, &image, Ifd::Image, order, allow, &mut slots);
+    let mut slots: Vec<Option<MetaEntry>> = (0..=META_FIELD_COUNT).map(|_| None).collect();
+    collect(tiff, &image, Ifd::Image, order, mask, &mut slots);
     // A sub-IFD that cannot be read is dropped with its fields; IFD0 is the document's own
     // structure, so a failure there is an error.
     if let Some(exif) = pointer(tiff, &image, TAG_EXIF_IFD, order)
         .and_then(|offset| read_ifd(tiff, offset, order).ok())
     {
-        collect(tiff, &exif, Ifd::Exif, order, allow, &mut slots);
+        collect(tiff, &exif, Ifd::Exif, order, mask, &mut slots);
     }
     if let Some(gps) = pointer(tiff, &image, TAG_GPS_IFD, order)
         .and_then(|offset| read_ifd(tiff, offset, order).ok())
     {
-        gps_fields(tiff, &gps, order, allow, &mut slots);
+        gps_fields(tiff, &gps, order, mask, &mut slots);
     }
     Ok(slots.into_iter().flatten().collect())
 }
@@ -144,21 +143,21 @@ fn pointer(tiff: &[u8], entries: &[Entry], tag: u16, order: Order) -> Option<usi
     usize::try_from(offset).ok()
 }
 
-/// Decodes every allow-listed entry of one directory into the slot of its field. The first entry
+/// Decodes every entry of one directory that the mask permits into the slot of its field. The first entry
 /// for a field wins, and a field that fails its rule leaves its slot empty.
 fn collect(
     tiff: &[u8],
     entries: &[Entry],
     ifd: Ifd,
     order: Order,
-    allow: &AllowList,
+    mask: MetaFields,
     slots: &mut [Option<MetaEntry>],
 ) {
     for entry in entries {
         let Some(field) = field_for_tag(ifd, entry.tag) else {
             continue;
         };
-        if !allow.contains(field) {
+        if !mask.contains(field) {
             continue;
         }
         let Some(slot) = slots.get_mut(usize::from(field.code())) else {
@@ -178,7 +177,7 @@ fn gps_fields(
     tiff: &[u8],
     entries: &[Entry],
     order: Order,
-    allow: &AllowList,
+    mask: MetaFields,
     slots: &mut [Option<MetaEntry>],
 ) {
     let find = |tag: u16| entries.iter().find(|entry| entry.tag == tag).copied();
@@ -191,12 +190,12 @@ fn gps_fields(
         None => Some(0),
     };
     let altitude = find(0x0006).and_then(|entry| single_rational(tiff, &entry, order));
-    if allow.contains(MetaField::GpsPosition) {
+    if mask.contains(MetaField::GpsPosition) {
         let position =
             fields::gps_position(lat_ref.as_deref(), latitude, lon_ref.as_deref(), longitude);
         store(slots, MetaField::GpsPosition, position);
     }
-    if allow.contains(MetaField::GpsAltitudeMm) {
+    if mask.contains(MetaField::GpsAltitudeMm) {
         let altitude = altitude_ref.and_then(|reference| fields::altitude(reference, altitude));
         store(slots, MetaField::GpsAltitudeMm, altitude);
     }

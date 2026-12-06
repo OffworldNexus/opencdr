@@ -124,10 +124,9 @@ impl PolicyBuilder {
 
     /// The metadata groups to keep, in any order. Each may be named once. `metadata` `keep` or
     /// `external` needs a non-empty list, and a list needs one of those modes;
-    /// [`PolicyBuilder::build`] checks both.
-    ///
-    /// The groups are applied by the decoder; the verifier does not yet enforce them (see issue
-    /// #180).
+    /// [`PolicyBuilder::build`] checks both. Their union is the field mask the shipped (Lean) verifier
+    /// enforces: a `Meta` frame outside it is `invalid-ir`. It is an upper bound: which in-mask fields are
+    /// present is up to an honest decoder.
     ///
     /// # Examples
     ///
@@ -140,7 +139,7 @@ impl PolicyBuilder {
     ///     .metadata(MetadataMode::Keep)
     ///     .metadata_groups([MetaGroup::Camera, MetaGroup::Gps])
     ///     .build()?;
-    /// assert_eq!(policy.allowed_fields().len(), 4);
+    /// assert_eq!(policy.meta_fields().iter().count(), 4);
     /// # Ok(())
     /// # }
     /// ```

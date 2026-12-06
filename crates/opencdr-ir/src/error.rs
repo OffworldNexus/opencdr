@@ -82,6 +82,13 @@ pub enum IrError {
     ReservedOptionBits,
     /// The background colour has bits above `0xRRGGBB`.
     BackgroundOutOfRange,
+    /// A metadata field mask has a bit outside ids 1 to 14: bits 14 and 15 of the parameters' word, or
+    /// any bit of the decoder's argument above 13, or a negative argument.
+    ReservedMetaFieldBits,
+    /// Bytes 26 to 31 of the verifier parameters are reserved and must be zero.
+    ReservedParamsBytes,
+    /// The metadata mode and the field mask disagree: the mask is zero exactly when the mode is `none`.
+    MetaModeMaskMismatch,
 }
 
 impl fmt::Display for IrError {
@@ -139,7 +146,16 @@ impl fmt::Display for IrError {
             Self::SamplesLength => f.write_str("a frame's samples do not match its page geometry"),
             Self::TooLarge => f.write_str("a length or count does not fit its wire field"),
             Self::Allocation => f.write_str("memory for a frame could not be reserved"),
-            Self::ParamsLength => f.write_str("the verifier parameters are not 24 bytes long"),
+            Self::ParamsLength => f.write_str("the verifier parameters are not 32 bytes long"),
+            Self::ReservedMetaFieldBits => {
+                f.write_str("the metadata field mask has a bit outside ids 1 to 14")
+            }
+            Self::ReservedParamsBytes => {
+                f.write_str("bytes 26 to 31 of the verifier parameters are not zero")
+            }
+            Self::MetaModeMaskMismatch => f.write_str(
+                "the metadata mode and the field mask disagree: a mask is zero exactly under mode none",
+            ),
             Self::SideOutOfRange => {
                 f.write_str("a side of the verifier parameters is 0 or above 65,535")
             }

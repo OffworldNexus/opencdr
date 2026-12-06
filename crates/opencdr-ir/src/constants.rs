@@ -16,8 +16,27 @@ pub const BAND_BYTES: u64 = 524_288;
 /// verifier's parameters (`proofs/OpenCDR/IR/Wire.lean`).
 pub const MAX_SIDE: u32 = 65_535;
 
-/// The byte length of `VerifierParams` v1 (ADR-0001 decision 6).
-pub const VERIFIER_PARAMS_BYTES: usize = 24;
+/// The byte length of `VerifierParams` v1 (ADR-0001 decision 6, #181): 24 bytes of fields, the
+/// `meta_fields` word at offset 24, and six zero bytes.
+pub const VERIFIER_PARAMS_BYTES: usize = 32;
+
+/// The number of metadata fields in the closed `MetaField` table (ids 1 to 14, one mask bit each).
+pub const META_FIELD_COUNT: usize = 14;
+
+/// The byte length of the verifier's state record (ADR-0001 decision 6).
+pub const VERIFIER_STATE_BYTES: usize = 64;
+
+/// Every frame other than `Rows` is at most this long and is seen whole by the verifier.
+pub const CONTROL_WINDOW: usize = 4_096;
+
+/// The offset of the verifier's state in its window: the parameters come first, at offset 0.
+pub const WINDOW_STATE_AT: usize = VERIFIER_PARAMS_BYTES;
+
+/// The offset of the first frame byte in the verifier's window, after the parameters and the state.
+pub const WINDOW_FRAME_AT: usize = WINDOW_STATE_AT + VERIFIER_STATE_BYTES;
+
+/// The size of the verifier's window: parameters, state and one control frame (4,192 bytes).
+pub const WINDOW_BYTES: usize = WINDOW_FRAME_AT + CONTROL_WINDOW;
 
 /// Tag of `Begin`.
 pub const TAG_BEGIN: u32 = 0x0001;

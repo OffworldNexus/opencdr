@@ -29,7 +29,9 @@ pub const METADATA: &str = "metadata";
 /// The metadata groups a policy keeps, as a comma-separated list. `keep` and `external` need it,
 /// and it needs one of them.
 ///
-/// The groups are applied by the decoder; the verifier does not yet enforce them (see issue #180).
+/// The shipped (Lean) verifier enforces which fields may appear (`VerifierParams.meta_fields`): a `Meta`
+/// frame outside the mask is `invalid-ir`. It is an upper bound: which in-mask fields are present is up
+/// to an honest decoder. (The Rust reference check lands with #133; the proofs T1/T2 are #87.)
 pub const METADATA_GROUPS: &str = "metadata_groups";
 /// The output encoding.
 pub const OUTPUT_FORMAT: &str = "output_format";

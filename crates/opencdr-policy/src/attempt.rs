@@ -5,7 +5,8 @@
 //!
 //! Every flag is derived here from a valid policy. The animation and pages bits come from the kind
 //! (through [`Permits`], the derivation the status table uses), the alpha-optional bit from
-//! `channels = auto`, the layout from the channels and the depth, the metadata mode from the policy,
+//! `channels = auto`, the layout from the channels and the depth, the metadata mode and the field mask
+//! (the union of the metadata groups) from the policy,
 //! and the colour space and the box from the policy. The output check is the capability table's
 //! [`output_refusal`], and the colour-depth rule is the IR's own [`opencdr_ir`] check, mapped to a
 //! rejection once, here.
@@ -89,6 +90,7 @@ impl Policy {
             self.color_space(),
             flags,
             caps.max_pixels,
+            self.meta_fields(),
         )
         .map_err(refusal_of)?;
         let (background_reject, background_rgb) = background_parts(self.background());
@@ -137,6 +139,7 @@ fn refusal_of(error: IrError) -> Box<Rejected> {
         IrError::ColourTooShallow => {
             Box::new(Rejected::new(Code::OutputNotAvailable).with_key(key::COLOR_SPACE))
         }
+        // `MetaModeMaskMismatch` and `ReservedMetaFieldBits` cannot reach here: the policy builder makes them unreachable.
         _ => internal_rejection(),
     }
 }

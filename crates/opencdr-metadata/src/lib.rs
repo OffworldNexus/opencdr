@@ -18,14 +18,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-mod allow;
 mod exif;
 mod fields;
 mod text;
 
 use core::fmt;
 
-pub use allow::AllowList;
+use opencdr_ir::MetaFields;
+
 pub use opencdr_ir::MetaEntry;
 pub use text::is_valid_text;
 
@@ -45,15 +45,17 @@ impl fmt::Display for MetadataError {
 
 impl std::error::Error for MetadataError {}
 
-/// Reads the fields `allow` permits from an EXIF block, in ascending field order, one entry per
-/// field, each typed and within its IR rule.
+/// Reads the fields `mask` permits from an EXIF block, in ascending field order, one entry per field,
+/// each typed and within its IR rule. `mask` is the policy's [`MetaFields`]: the fields the shipped
+/// (Lean) verifier enforces, so nothing outside it is read. Which in-mask fields are present is up to
+/// the honest decoder.
 ///
 /// # Errors
 ///
 /// [`MetadataError::Malformed`] when the TIFF header or IFD0 cannot be walked within the bounds.
 /// A malformed sub-IFD only drops its own fields.
-pub fn read_exif(block: &[u8], allow: &AllowList) -> Result<Vec<MetaEntry>, MetadataError> {
-    exif::read(block, allow)
+pub fn read_exif(block: &[u8], mask: MetaFields) -> Result<Vec<MetaEntry>, MetadataError> {
+    exif::read(block, mask)
 }
 
 /// The EXIF orientation of a block, as its value `1` to `8`, for `opencdr_policy::Orientation`.

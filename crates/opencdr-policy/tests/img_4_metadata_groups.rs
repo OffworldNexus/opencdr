@@ -1,10 +1,10 @@
 //! IMG-4: metadata is opt-in and minimal. A policy chooses which groups of the closed field table it
 //! keeps: nothing by default, `keep` and `external` need a group list, a group list needs a mode
 //! that keeps something, every field is in exactly one group, and the typed builder and the text
-//! path end in the same policy. The chosen groups reach the reader as its allow-list.
+//! path end in the same policy. The chosen groups reach the reader as its field mask.
 
 use opencdr_ir::MetaField;
-use opencdr_metadata::{AllowList, read_exif};
+use opencdr_metadata::read_exif;
 use opencdr_policy::{Kind, MetaGroup, MetadataMode, Policy, UsageError, UsageReason, key};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -68,7 +68,7 @@ fn from_text(extra: &[(&str, &str)]) -> Result<Policy, UsageError> {
 fn img_4_by_default_no_metadata_field_is_kept() -> TestResult {
     let policy = Policy::builder().kind(Kind::Image).build()?;
     assert!(policy.metadata_groups().is_empty());
-    assert!(policy.allowed_fields().is_empty());
+    assert!(policy.meta_fields().is_empty());
     Ok(())
 }
 
@@ -76,7 +76,8 @@ fn img_4_by_default_no_metadata_field_is_kept() -> TestResult {
 fn img_4_each_group_allows_exactly_its_literal_fields() -> TestResult {
     for (name, group, fields) in GROUP_FIELDS {
         let policy = from_text(&[("metadata", "keep"), ("metadata_groups", name)])?;
-        assert_eq!(policy.allowed_fields(), fields.to_vec(), "{name}");
+        let mask: Vec<MetaField> = policy.meta_fields().iter().collect();
+        assert_eq!(mask, fields.to_vec(), "{name}");
         assert_eq!(
             policy.metadata_groups().iter().collect::<Vec<_>>(),
             vec![group],
@@ -95,9 +96,7 @@ fn img_4_every_field_of_the_table_is_in_exactly_one_group() -> TestResult {
     listed.sort_unstable();
     assert_eq!(listed, (1_u16..=14).collect::<Vec<u16>>());
     for (_, group, fields) in GROUP_FIELDS {
-        for field in fields {
-            assert_eq!(MetaGroup::of(*field), group);
-        }
+        assert_eq!(group.fields(), fields, "{group:?} holds its fields");
     }
     Ok(())
 }
@@ -236,7 +235,7 @@ fn img_4_the_typed_builder_and_the_text_path_give_the_same_policy() -> TestResul
     let text = from_text(&[("metadata", "keep"), ("metadata_groups", "gps,camera")])?;
     assert_eq!(typed, text);
     assert_eq!(
-        typed.allowed_fields(),
+        typed.meta_fields().iter().collect::<Vec<_>>(),
         vec![
             MetaField::CameraMake,
             MetaField::CameraModel,
@@ -244,16 +243,19 @@ fn img_4_the_typed_builder_and_the_text_path_give_the_same_policy() -> TestResul
             MetaField::GpsAltitudeMm,
         ]
     );
+    // The mask is the union of the groups' bits: camera is fields 1 and 2, gps is fields 13 and 14.
+    assert_eq!(typed.meta_fields().to_wire(), 0x3003);
     Ok(())
 }
 
 #[test]
-fn img_4_the_chosen_groups_reach_the_reader_as_its_allow_list() -> TestResult {
+fn img_4_the_chosen_groups_are_the_mask_the_reader_honours() -> TestResult {
     let camera = from_text(&[("metadata", "keep"), ("metadata_groups", "camera")])?;
-    let kept = read_exif(TIFF_BLOCK, &AllowList::only(&camera.allowed_fields()))?;
+    assert_eq!(camera.meta_fields().to_wire(), 0x0003);
+    let kept = read_exif(TIFF_BLOCK, camera.meta_fields())?;
     let fields: Vec<MetaField> = kept.iter().map(|entry| entry.field()).collect();
     assert_eq!(fields, vec![MetaField::CameraMake, MetaField::CameraModel]);
     let lens = from_text(&[("metadata", "keep"), ("metadata_groups", "lens")])?;
-    assert!(read_exif(TIFF_BLOCK, &AllowList::only(&lens.allowed_fields()))?.is_empty());
+    assert!(read_exif(TIFF_BLOCK, lens.meta_fields())?.is_empty());
     Ok(())
 }

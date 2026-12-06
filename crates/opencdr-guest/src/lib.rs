@@ -26,8 +26,8 @@ pub use error::GuestError;
 pub use ffi::{read as host_read, write as host_write};
 pub use opencdr_core::status::{decoder, encoder};
 pub use opencdr_ir::{
-    ColorSpace, DecoderOptions, EncoderOptions, Frame, ImageHeader, Layout, MetaEntry, MetaMode,
-    VerifierFlags,
+    ColorSpace, DecoderArgs, DecoderOptions, EncoderOptions, Frame, ImageHeader, Layout, MetaEntry,
+    MetaFields, MetaMode, VerifierFlags,
 };
 pub use read::read_at;
 pub use writer::FrameWriter;

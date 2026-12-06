@@ -5,8 +5,8 @@
 //! The blocks below are little-endian TIFF structures built here, so every test reads a real
 //! structure through the same entry point a decoder uses.
 
-use opencdr_ir::{MetaEntry, MetaField, MetaValue};
-use opencdr_metadata::{AllowList, is_valid_text, read_exif, read_orientation};
+use opencdr_ir::{MetaEntry, MetaField, MetaFields, MetaValue};
+use opencdr_metadata::{is_valid_text, read_exif, read_orientation};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -154,7 +154,7 @@ fn entry(field: MetaField, value: MetaValue) -> Result<MetaEntry, Box<dyn std::e
 }
 
 fn read(block: &[u8]) -> Result<Vec<MetaEntry>, Box<dyn std::error::Error>> {
-    Ok(read_exif(block, &AllowList::all())?)
+    Ok(read_exif(block, MetaFields::ALL)?)
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn img_4_unlisted_fields_are_ignored_even_when_present() -> TestResult {
         vec![short(0x8827, 400)],
         Vec::new(),
     );
-    let only_make = read_exif(&block, &AllowList::only(&[MetaField::CameraMake]))?;
+    let only_make = read_exif(&block, MetaFields::from_fields([MetaField::CameraMake]))?;
     assert_eq!(
         only_make,
         vec![entry(
@@ -388,13 +388,13 @@ fn img_4_impossible_dates_and_offsets_are_dropped_and_a_leap_day_is_kept() -> Te
 
 #[test]
 fn img_4_a_block_that_is_not_a_tiff_structure_is_an_error_and_never_a_panic() -> TestResult {
-    let all = AllowList::all();
-    assert!(read_exif(b"not a tiff block", &all).is_err());
-    assert!(read_exif(b"II*\0\x08\0\0\0\xFF\xFF", &all).is_err());
+    let all = MetaFields::ALL;
+    assert!(read_exif(b"not a tiff block", all).is_err());
+    assert!(read_exif(b"II*\0\x08\0\0\0\xFF\xFF", all).is_err());
     let valid = block(vec![ascii(0x010F, "Canon")], Vec::new(), Vec::new());
     for length in 0..valid.len() {
         if let Some(prefix) = valid.get(..length) {
-            let _ = read_exif(prefix, &all);
+            let _ = read_exif(prefix, all);
         }
     }
     assert_eq!(read(&valid)?.len(), 1);
@@ -445,7 +445,7 @@ fn group_block() -> Vec<u8> {
 #[test]
 fn img_4_each_group_keeps_exactly_its_fields_and_drops_the_rest() -> TestResult {
     let block = group_block();
-    let everything = read_exif(&block, &AllowList::all())?;
+    let everything = read_exif(&block, MetaFields::ALL)?;
     let groups: [(&str, &[MetaField]); 6] = [
         ("camera", &[MetaField::CameraMake, MetaField::CameraModel]),
         ("lens", &[MetaField::LensModel]),
@@ -473,7 +473,7 @@ fn img_4_each_group_keeps_exactly_its_fields_and_drops_the_rest() -> TestResult 
         ("gps", &[MetaField::GpsPosition, MetaField::GpsAltitudeMm]),
     ];
     for (name, fields) in groups {
-        let kept = read_exif(&block, &AllowList::only(fields))?;
+        let kept = read_exif(&block, MetaFields::from_fields(fields.iter().copied()))?;
         let expected: Vec<&MetaEntry> = everything
             .iter()
             .filter(|entry| fields.contains(&entry.field()))
@@ -496,10 +496,10 @@ fn img_4_fields_outside_the_chosen_groups_are_ignored_even_when_malformed() -> T
         ],
         vec![rationals(0x0002, &[(48, 0)]), byte(0x0005, 7)],
     );
-    let kept = read_exif(&block, &AllowList::only(&[MetaField::CameraMake]))?;
+    let kept = read_exif(&block, MetaFields::from_fields([MetaField::CameraMake]))?;
     let fields: Vec<MetaField> = kept.iter().map(|entry| entry.field()).collect();
     assert_eq!(fields, vec![MetaField::CameraMake]);
-    assert!(read_exif(&block, &AllowList::only(&[MetaField::LensModel]))?.is_empty());
+    assert!(read_exif(&block, MetaFields::from_fields([MetaField::LensModel]))?.is_empty());
     Ok(())
 }
 
@@ -523,8 +523,8 @@ fn img_4_all_six_groups_keep_what_the_full_table_keeps() -> TestResult {
         MetaField::GpsAltitudeMm,
     ];
     assert_eq!(
-        read_exif(&block, &AllowList::only(&every_field))?,
-        read_exif(&block, &AllowList::all())?
+        read_exif(&block, MetaFields::from_fields(every_field))?,
+        read_exif(&block, MetaFields::ALL)?
     );
     Ok(())
 }

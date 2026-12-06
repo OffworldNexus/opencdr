@@ -51,7 +51,7 @@ impl Policy {
     ///     ("metadata", "keep"),
     ///     ("metadata_groups", "camera,gps"),
     /// ])?;
-    /// assert_eq!(kept.allowed_fields().len(), 4);
+    /// assert_eq!(kept.meta_fields().iter().count(), 4);
     /// # Ok(())
     /// # }
     /// ```

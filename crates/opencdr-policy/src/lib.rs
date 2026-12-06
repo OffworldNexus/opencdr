@@ -53,7 +53,7 @@ pub use limit::LimitValue;
 pub use limits::{Limits, input_bytes_refusal};
 pub use meta_group::{MetaGroup, MetaGroups};
 pub use opencdr_core::Orientation;
-pub use opencdr_ir::MetaMode;
+pub use opencdr_ir::{MetaFields, MetaMode};
 pub use output::output_refusal;
 pub use policy::{DEFAULT_QUALITY, Policy, PolicyBuilder};
 pub use rejected::{Reason, Rejected};

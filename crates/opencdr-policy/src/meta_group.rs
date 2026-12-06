@@ -1,16 +1,17 @@
 //! The metadata groups a policy keeps (IMG-4, design §4.6). A group is a plain-language bundle of
-//! fields from the closed IR table. The policy names groups, and the fields a decoder may read and
-//! keep are the union of theirs. Every field of the table belongs to exactly one group.
-//!
-//! The groups are applied by the decoder; the verifier does not yet enforce them (see issue #180).
+//! fields from the closed IR table. The policy names groups; their union is the field mask
+//! (`VerifierParams.meta_fields`). The shipped (Lean) verifier enforces which fields may appear: a `Meta`
+//! frame outside the mask is `invalid-ir`. It is an upper bound: which in-mask fields are present is up
+//! to an honest decoder. (The Rust reference check lands with #133; the proofs T1/T2 are #87.) Every
+//! field of the table belongs to exactly one group.
 
-use opencdr_ir::MetaField;
+use opencdr_ir::{MetaField, MetaFields};
 
 spelled_enum! {
-    /// A group of metadata fields a policy may keep, spelled as in `metadata_groups`.
-    ///
-    /// The groups are applied by the decoder; the verifier does not yet enforce them (see issue
-    /// #180).
+    /// A group of metadata fields a policy may keep, spelled as in `metadata_groups`. Its fields are
+    /// the mask bits the shipped (Lean) verifier enforces (`VerifierParams.meta_fields`): a `Meta` frame
+    /// outside the mask is `invalid-ir`. It is an upper bound: which in-mask fields are present is up to
+    /// an honest decoder.
     pub enum MetaGroup {
         /// The camera make and model.
         Camera = "camera",
@@ -28,22 +29,6 @@ spelled_enum! {
 }
 
 impl MetaGroup {
-    /// The group a field belongs to. Every field of the closed table has exactly one.
-    #[must_use]
-    pub const fn of(field: MetaField) -> Self {
-        match field {
-            MetaField::CameraMake | MetaField::CameraModel => Self::Camera,
-            MetaField::LensModel => Self::Lens,
-            MetaField::Artist | MetaField::Copyright | MetaField::Description => Self::Author,
-            MetaField::CaptureTime | MetaField::CaptureUtcOffset => Self::CaptureTime,
-            MetaField::ExposureTime
-            | MetaField::FNumber
-            | MetaField::Iso
-            | MetaField::FocalLength => Self::Exposure,
-            MetaField::GpsPosition | MetaField::GpsAltitudeMm => Self::Gps,
-        }
-    }
-
     /// The fields of this group, in ascending id order.
     #[must_use]
     pub const fn fields(self) -> &'static [MetaField] {
@@ -118,14 +103,10 @@ impl MetaGroups {
             .filter(move |group| self.contains(*group))
     }
 
-    /// The fields the set allows, in ascending id order, each once.
+    /// The field mask of the set: the union of its groups' fields, the one value the verifier and the
+    /// decoder receive (`VerifierParams.meta_fields`, the decoder's sixth argument).
     #[must_use]
-    pub fn fields(self) -> Vec<MetaField> {
-        let mut fields: Vec<MetaField> = self
-            .iter()
-            .flat_map(|group| group.fields().iter().copied())
-            .collect();
-        fields.sort_by_key(|field| field.code());
-        fields
+    pub fn mask(self) -> MetaFields {
+        MetaFields::from_fields(self.iter().flat_map(|group| group.fields().iter().copied()))
     }
 }

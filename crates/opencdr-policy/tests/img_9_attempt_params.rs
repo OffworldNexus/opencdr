@@ -1,32 +1,39 @@
-//! IMG-9: an attempt's verifier parameters and decoder and encoder options carry exactly the
-//! channels, bit depth, colour space, metadata and box the policy asked for, and the alpha twin
-//! only where the channels say `auto`. The golden words are those of `proofs/OpenCDR/IR/Spec.lean`,
-//! worked out by hand (the `opencdr-ir` golden test uses the same words).
+//! IMG-9: an attempt's verifier parameters and decoder and encoder options carry exactly the channels,
+//! bit depth, colour space, metadata mode, field mask and box the policy asked for, and the alpha twin
+//! only where the channels say `auto`. The golden words are those of `proofs/OpenCDR/IR/Spec.lean` and
+//! `docs/design/ir-proofs.md` §2.1 (32 bytes since #181), worked out by hand; the `opencdr-ir` golden
+//! test uses the same words.
 
 use opencdr_ir::{ColorSpace, Layout};
 use opencdr_policy::{
-    AttemptParams, Background, BitDepth, Channels, Code, Format, Kind, MetaGroup, MetaMode,
-    MetadataMode, Oversize, Policy,
+    AttemptParams, Background, BitDepth, Channels, Code, Format, Kind, MetaFields, MetaGroup,
+    MetaMode, MetadataMode, Oversize, Policy,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-/// `Params.bytes` for sRGB, RGB8, the 2048 × 2048 box and 4,194,304 pixels; flags `0x0100`.
-const RGB8_BOX_2048: [u8; 24] = [
+/// `Params.bytes` for sRGB, RGB8, the 2048 × 2048 box and 4,194,304 pixels; flags `0x0100`; no mask.
+const RGB8_BOX_2048: [u8; 32] = [
     0x01, 0x00, 0x01, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01,
-    0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
 
-/// `auto` channels on the 2000 box: flags `0x0110`, the twin bit set.
-const TWIN_BOX_2000: [u8; 24] = [
+/// `auto` channels on the 2000 box: flags `0x0110`, the twin bit set; no mask.
+const TWIN_BOX_2000: [u8; 32] = [
     0x01, 0x00, 0x01, 0x00, 0xD0, 0x07, 0x00, 0x00, 0xD0, 0x07, 0x00, 0x00, 0x01, 0x00, 0x10, 0x01,
-    0x00, 0x09, 0x3D, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x09, 0x3D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
 
-/// Display P3, RGBA16 through PNG, the whole box: flags `0x0600`.
-const RGBA16_P3_FULL_BOX: [u8; 24] = [
+/// `keep` with the `camera` group on the 2000 box, RGB8: flags `0x0102`, mask `0x0003` (fields 1 and 2).
+const KEEP_CAMERA_BOX_2000: [u8; 32] = [
+    0x01, 0x00, 0x01, 0x00, 0xD0, 0x07, 0x00, 0x00, 0xD0, 0x07, 0x00, 0x00, 0x01, 0x00, 0x02, 0x01,
+    0x00, 0x09, 0x3D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+];
+
+/// Display P3, RGBA16 through PNG, the whole box: flags `0x0600`; no mask.
+const RGBA16_P3_FULL_BOX: [u8; 32] = [
     0x01, 0x00, 0x01, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x02, 0x00, 0x00, 0x06,
-    0x01, 0x00, 0xFE, 0xFF, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x00, 0xFE, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
 
 /// The attempt of a policy built from these four keys, through PNG or WebP as given.
@@ -45,6 +52,18 @@ fn attempt(
         .attempt_params()?)
 }
 
+/// The image policy that keeps the `camera` group, on the 2000 box, RGB8.
+fn keep_camera() -> Result<AttemptParams, Box<dyn std::error::Error>> {
+    Ok(Policy::builder()
+        .kind(Kind::Image)
+        .channels(Channels::Rgb)
+        .max_dimensions(2000, 2000)
+        .metadata(MetadataMode::Keep)
+        .metadata_groups([MetaGroup::Camera])
+        .build()?
+        .attempt_params()?)
+}
+
 #[test]
 fn img_9_the_policy_words_are_the_spec_golden_words() -> TestResult {
     let plain = Policy::builder()
@@ -56,6 +75,11 @@ fn img_9_the_policy_words_are_the_spec_golden_words() -> TestResult {
     assert_eq!(plain.verifier().to_bytes(), RGB8_BOX_2048);
     // White background, no oversize rejection, sRGB: 0xFFFFFF at bits 40-63, colour 1 at bit 16.
     assert_eq!(plain.decoder().to_u64(), 0xFFFF_FF00_0001_0100);
+    assert_eq!(
+        plain.decoder().args().meta_fields(),
+        0,
+        "no mask under mode none"
+    );
     assert_eq!(plain.encoder().to_u64(), 0, "lossy WebP, no metadata");
 
     let twin = Policy::builder()
@@ -79,6 +103,27 @@ fn img_9_the_policy_words_are_the_spec_golden_words() -> TestResult {
         wide.encoder().to_u64(),
         1,
         "PNG is lossless by construction"
+    );
+    Ok(())
+}
+
+#[test]
+fn img_9_keep_with_camera_carries_the_mask_into_the_verifier_and_the_decoder() -> TestResult {
+    let kept = keep_camera()?;
+    assert_eq!(kept.verifier().to_bytes(), KEEP_CAMERA_BOX_2000);
+    assert_eq!(kept.verifier().meta_fields(), kept.decoder().meta_fields());
+    assert_eq!(kept.decoder().to_u64(), 0xFFFF_FF00_0001_0102);
+    let args = kept.decoder().args();
+    assert_eq!(args.options(), kept.decoder().to_u64());
+    assert_eq!(
+        args.meta_fields(),
+        0x0003,
+        "the decoder's sixth argument is the mask"
+    );
+    assert_eq!(
+        kept.encoder().to_u64(),
+        2,
+        "keep writes the metadata into the output"
     );
     Ok(())
 }
@@ -126,16 +171,11 @@ fn img_9_display_p3_reaches_the_verifier_and_the_decoder() -> TestResult {
 }
 
 #[test]
-fn img_9_metadata_keep_and_external_set_their_own_bits() -> TestResult {
-    let keep = Policy::builder()
-        .kind(Kind::Image)
-        .channels(Channels::Rgb)
-        .metadata(MetadataMode::Keep)
-        .metadata_groups([MetaGroup::Camera])
-        .build()?
-        .attempt_params()?;
+fn img_9_metadata_modes_and_their_masks_are_set_together() -> TestResult {
+    let keep = keep_camera()?;
     assert_eq!(keep.verifier().flags().metadata(), MetaMode::Keep);
     assert_eq!(keep.verifier().flags().to_u16() & 0x0006, 0b0010);
+    assert_eq!(keep.verifier().meta_fields().to_wire(), 0x0003);
     assert!(
         keep.encoder().write_metadata(),
         "keep writes into the output"
@@ -149,10 +189,14 @@ fn img_9_metadata_keep_and_external_set_their_own_bits() -> TestResult {
         .build()?
         .attempt_params()?;
     assert_eq!(external.verifier().flags().metadata(), MetaMode::External);
+    assert_eq!(external.verifier().meta_fields().to_wire(), 0x0003);
     assert!(
         !external.encoder().write_metadata(),
         "external returns the fields typed, beside a clean file"
     );
+
+    let none = attempt(Kind::Image, Format::Webp, Channels::Rgb, BitDepth::Eight)?;
+    assert_eq!(none.verifier().meta_fields(), MetaFields::NONE);
     Ok(())
 }
 
