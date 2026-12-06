@@ -8,6 +8,13 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 - **Gates that are not wired:** `make cve`, `budgets`, `e2e-hosts`, `fuzz` and `wasm` print `NOT WIRED` until `scripts/<name>.sh` exists; `make wiring` fails while any is missing. A wired gate must fail when it ran zero tests.
 - **Corpus files are never opened by hand:** only `make cve` and the fuzz targets touch them (AGENTS.md rule 9).
 - **No `python`/`python3`/`pip`:** use `uv run --no-project` and `uvx --offline`.
+- **wasmtime 51 flags for memory types (#99):** `wasm_threads` defaults on but `Config::shared_memory` defaults off, so a shared import compiles yet the host cannot create its `SharedMemory`; `wasm_memory64` defaults off. In wasmtime-py 51.0.0 these are setter properties (`cfg.wasm_threads = True`) and `MemoryType.is_64` / `is_shared` are properties, not methods; `SharedMemory` fails to link (`TypeError` from the ctypes pointer type), so shared memory cannot be run from Python yet.
+- **V8 accepts shared, i64 and module-defined memory with no flag (#99):** `WebAssembly.Module.imports` never lists a memory the module defines, so the host's own i32 memory only refuses imports; a section scan before instantiation is the only guard for a defined memory. A host that builds memory from the guest's declared type is exposed.
+- **wasmtime 51 public check for defined memory (#99):** `Module::resources_required().num_memories` counts memories the module defines (imports excluded), so a Rust host needs no binary scan for that case.
+- **jpeg-decoder: native and wasm32 run different code (#100):** with `default-features = false`, native builds spawn a `std` thread per component when the output width is above 128 (`decoder.rs:252` compares the width with itself) and use the SSSE3 IDCT; wasm32 is hard-wired to the scalar immediate worker. Native 64-bit runs of a hostile header race (ABORT or `Err` on the same input), so they neither predict nor reproduce the wasm32 result; a 32-bit native build with the immediate worker matches it.
+- **Wasm traps hide their kind and depend on scan length (#100):** with `panic = "abort"`, a panic, an allocation refusal and an index error all surface as `TRAP(UnreachableCodeReached)`. With overflow checks off, a JPEG wrap traps only after one MCU row of scan bytes (a 4-byte scan returns `Err`); with checks on it traps before the scan is read, so a hostile test with a short scan returns `Err` on the unchecked build and passes for the wrong reason.
+- **wasm32 C guests: check imports before the first run (#107):** wasi-libc pulls clock, fd and exit imports in through unrelated members (`getenv` in `jmemmgr.c`, `clock_gettime.o`, `writev.o`, `lseek.o`); stubs with `--allow-multiple-definition` removed all 7 in a probe, which is not the shipped recipe.
+- **Copy hashes by script, not by hand (#107):** a hand-typed hash showed a false DIFF on a byte-identical pair, and wasmtime's signed `i32` printed as hex gave 50 false decode DIFFs; regenerate result tables from the TSV.
 
 ## Encoder trust gate (#123)
 
@@ -28,3 +35,20 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 - **Long `cargo install` jobs started as `( … ) &` died silently** in two sessions at the same crate, with no `EXIT` line. Start them with `setsid -f bash -c '…; echo EXIT $? >> log'` and wait for `EXIT`.
 - **Pillow is not an exactness oracle for 16-bit RGB or RGBA TIFF** (it reads 8-bit values) and cannot open 16-bit gray-alpha. Verify those layouts with tifffile and libtiff (ImageMagick's `RGBA:` raw export; ImageMagick has no raw map for gray-alpha).
 - **`cargo geiger --forbid-only` judges the whole package.** A binary in the same package as a `#![forbid(unsafe_code)]` library makes the package report `?`. Put the library in its own crate for the gate, and read each `?` row before trusting a green count.
+
+## Hostile guest arguments and shared memory (#197)
+
+- **A blocked `memory.atomic.wait32` is stopped by V8 but not by the two wasmtime mechanisms tried (epoch, fuel).** Both stopped an ordinary loop in the same probe, yet a wait with timeout -1 ran until `timeout` killed it (Rust: defined memory in all three modes, imported memory with epoch and with fuel, one run each; wasmtime-py: defined memory). V8 stopped it with `Worker.terminate()` or a `vm` timeout. Neither epoch nor fuel bounds the wait on wasmtime, so refuse shared memory at `Config`.
+- **wasmtime-py 51.0.0 cannot link a `SharedMemory` import.** `wasmtime/_sharedmemory.py:78` wraps an existing pointer in `ctypes.pointer` again, so `Linker.define` and `Instance()` raise `TypeError: ... LP_LP_wasmtime_sharedmemory`. Issue bytecodealliance/wasmtime-py#318 is open and no newer release exists; the binding also has no defined-memory accessor, so a Python host cannot see a module-defined memory.
+
+## Image encoder probes (#207)
+
+- **Probe encoders at odd and even sizes on each axis.** A width sweep at height 1 makes every row odd, so pixel checks mean nothing for the even rows.
+- **Test panics in both the release profile and an overflow-checked build.** Cargo's release default has overflow checks off, so a panic that appears only in a checked build can be a silent wrap for downstream users.
+
+## Encoder trust gate ADR (#209)
+
+- **The encoder guest's sink is append-only.** Its `write` import has no seek, so a container writer that patches offsets afterwards (the TIFF prototype's IFD chain, a RIFF size) runs only against a seekable test sink. In the guest, write each TIFF page's IFD before its strips and hold only that page's compressed strips. A RIFF writer holds its output until `End`.
+- **Picking a fast compressor in `png` does not remove `flate2`.** `png` 0.18.1's header writer compresses `iCCP` (`encoder.rs:674–696`) and compressed text (`text_metadata.rs:318–360`) with `flate2` whatever compression is set, and it picks the stream compressor at run time. Only an encoder that does not link `png`'s `Encoder` is free of `flate2` by construction; #209 therefore writes PNG in-house over `miniz_oxide`.
+- **Pillow is not a 16-bit PNG oracle beyond gray.** Like 16-bit TIFF, Pillow reduces 16-bit gray-alpha, RGB and RGBA PNG to 8 bits. Check those layouts with a reader that keeps 16 bits.
+- **Check a gate note's output allow-list against the ADR's output decisions.** The #123 and #147 allow-lists left out the generated colour description and the `keep` EXIF that ADR-0002 decisions 5 and 6 require, which would have failed every Display P3 or `keep` output.

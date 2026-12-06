@@ -1,0 +1,104 @@
+## default release profile (overflow checks off)
+== d1_width 16383
+W=16383 encode=Ok(()) vp8_width_field=16383
+decoded=Ok((16383, 1))
+exit=0
+== d1_width 16384
+W=16384 encode=Ok(()) vp8_width_field=0
+decoded=Err(InconsistentImageSizes)
+exit=0
+== d1_width 16385
+W=16385 encode=Ok(()) vp8_width_field=1
+decoded=Ok((1, 1))
+exit=0
+== d1_width 20000
+W=20000 encode=Ok(()) vp8_width_field=3616
+decoded=Ok((3616, 1))
+exit=0
+== d1_width 65521
+W=65521 encode=Ok(()) vp8_width_field=16369
+decoded=Ok((16369, 1))
+exit=0
+== d1_width 65535
+W=65535 encode=Ok(()) vp8_width_field=16383
+decoded=Ok((16383, 1))
+exit=0
+== d1r_rgba 16384
+W=16384 RGBA encode=Ok(()) bytes=702
+dimensions=(16384, 1) read_image=Err(InconsistentImageSizes)
+exit=0
+== d1r_rgba 16385
+W=16385 RGBA encode=Err(InvalidDimensions) bytes=0
+exit=0
+== d2_quality 100
+q=100 result=Ok(()) bytes=42
+exit=0
+== d2_quality 101
+
+thread 'main' (511351) panicked at ~/.cargo/registry/src/*/image-webp-0.2.5/src/lossy/encoder.rs:755:13:
+lossy quality must be between 0 and 100
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=101
+== d2_quality 255
+
+thread 'main' (511354) panicked at ~/.cargo/registry/src/*/image-webp-0.2.5/src/lossy/encoder.rs:755:13:
+lossy quality must be between 0 and 100
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=101
+== d3_buffer_len lossy 48
+lossy=true n=48 result=Ok(122)
+exit=0
+== d3_buffer_len lossy 47
+
+thread 'main' (511361) panicked at ~/.cargo/registry/src/*/image-webp-0.2.5/src/lossy/encoder.rs:631:9:
+assertion `left == right` failed: width/height doesn't match data length of 47 for the color type Rgb8
+  left: 48
+ right: 47
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=101
+== d3_buffer_len lossless 48
+lossy=false n=48 result=Ok(78)
+exit=0
+== d3_buffer_len lossless 47
+
+thread 'main' (511368) panicked at ~/.cargo/registry/src/*/image-webp-0.2.5/src/lossless/encoder/mod.rs:167:5:
+assertion `left == right` failed
+  left: 48
+ right: 47
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=101
+== d5_odd_edge 16 16
+16x16 (0,0)=[252, 4, 5] (w-1,0)=[252, 4, 5] (0,h-1)=[252, 4, 5] (w-1,h-1)=[252, 4, 5]
+exit=0
+== d5_odd_edge 17 17
+17x17 (0,0)=[252, 4, 5] (w-1,0)=[0, 79, 0] (0,h-1)=[0, 79, 0] (w-1,h-1)=[0, 120, 0]
+exit=0
+== d5_odd_edge 33 17
+33x17 (0,0)=[252, 4, 5] (w-1,0)=[0, 77, 0] (0,h-1)=[0, 79, 0] (w-1,h-1)=[0, 119, 0]
+exit=0
+== d5_odd_edge 16 17
+16x17 (0,0)=[252, 4, 5] (w-1,0)=[252, 4, 5] (0,h-1)=[0, 79, 0] (w-1,h-1)=[0, 79, 0]
+exit=0
+== d5_odd_edge 17 16
+17x16 (0,0)=[252, 4, 5] (w-1,0)=[0, 79, 0] (0,h-1)=[252, 4, 5] (w-1,h-1)=[0, 79, 0]
+exit=0
+== d5_odd_edge 1 2
+1x2 (0,0)=[0, 134, 0] (w-1,0)=[0, 134, 0] (0,h-1)=[0, 134, 0] (w-1,h-1)=[0, 134, 0]
+exit=0
+## overflow checks on
+== d1_width 65520
+W=65520 encode=Ok(()) vp8_width_field=16368
+decoded=Ok((16368, 1))
+exit=0
+== d1_width 65521
+
+thread 'main' (511403) panicked at ~/.cargo/registry/src/*/image-webp-0.2.5/src/lossy/encoder.rs:827:33:
+attempt to multiply with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=101
+== d1_width 65535
+
+thread 'main' (511406) panicked at ~/.cargo/registry/src/*/image-webp-0.2.5/src/lossy/encoder.rs:827:33:
+attempt to multiply with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=101
