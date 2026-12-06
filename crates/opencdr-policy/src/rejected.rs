@@ -352,7 +352,7 @@ impl Rejected {
             Code::UnsupportedInput => {
                 "send a file within the supported subset of its format".to_owned()
             }
-            Code::UnsupportedColor => "re-export as sRGB or Display P3".to_owned(),
+            Code::UnsupportedColor => "re-export as sRGB".to_owned(),
             Code::MalformedInput => "none: the file is broken".to_owned(),
             Code::DimensionsExceeded => "--oversize fit, or a larger --max-dimensions".to_owned(),
             Code::PixelsExceeded => "--oversize fit, or a larger --max-pixels".to_owned(),

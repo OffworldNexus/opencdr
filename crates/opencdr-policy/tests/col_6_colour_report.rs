@@ -296,7 +296,7 @@ fn col_6_status_12_is_unsupported_colour_with_its_fixed_text_and_no_key() -> Tes
         ));
     }
     if refusal.what() != "the input declares a colour description OpenCDR does not convert"
-        || refusal.change() != "re-export as sRGB or Display P3"
+        || refusal.change() != "re-export as sRGB"
     {
         return Err(format!(
             "status 12 says {:?} / {:?}",
