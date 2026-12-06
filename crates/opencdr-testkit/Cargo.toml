@@ -1,6 +1,6 @@
 [package]
 name = "opencdr-testkit"
-description = "OpenCDR test artifacts: the identify module built for wasm32 and the verifier placeholder path (dev and testkit use only)"
+description = "OpenCDR test artifacts: the identify module built for wasm32 and the verifier module path (dev and testkit use only)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

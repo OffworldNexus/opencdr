@@ -60,6 +60,8 @@ The verifier has no edge to `Spec.lean` or `Text.lean`: it imports `Wire`, `Tabl
 | `OpenCDR/IR/AuditCases.lean` | the audits refuse a loop over `frame_len`, well-founded recursion, `partial` and unlisted primitives; `Abi` does not reach the spec; the shipped verifier (`build`, hence `step` and `finish`) passes the subset audit with its primitive allow list and does not import the spec or `Text` |
 | `Gate.lean` | the Lean part of `make proofs` |
 
+`runtime/OpenCDRWasm.lean` is the Lean half of the verifier's wasm module (#166): `@[export]` wrappers over `Verifier.step` and `finish` with `tablesFor = Tables.v1`. `make verifier` builds it, with the C runtime in `runtime/`, into `dist/verifier/verifier.wasm`.
+
 !!! note "Rules for this directory"
     The spec files never import a verifier. A change to `Spec.lean`, `Text.lean` or `Wire.lean` changes IR v1 and needs an ADR. The verifier (`OpenCDR/Verifier.lean` and `OpenCDR/IR/Verifier/*`, #165; the proofs of T1 and T2 are #87) imports `Wire`, `Tables` and `Abi` only (`#assert_imports_exclude` checks it), and its author is not the spec's reviewer.
 

@@ -5,8 +5,7 @@
 #
 # Two clean builds, each followed by the smoke test (scripts/verifier-smoke.py) and the shape check
 # (scripts/wasm_check.py); the hashes must match. Output in dist/verifier/ (gitignored, never
-# committed): `verifier.wasm` only when the Lean wrapper says `-- tables: generated`, otherwise
-# `verifier.placeholder.wasm`, plus a manifest.
+# committed): `verifier.wasm`, built from the generated Tables.v1, plus a manifest.
 #
 # Pipeline: fetch wasi-sdk 34 once into a cache outside the repo and check its SHA-256; unpack it
 # afresh for each build; compile the Lean verifier to C in a fresh work directory (`lake build
@@ -76,20 +75,16 @@ unpack_sdk() {
     esac
 }
 
-# The table source is declared by the Lean wrapper: `-- tables: placeholder|generated`.
+# The table source is declared by the Lean wrapper. Only the generated Tables.v1 is built: the module is
+# always dist/verifier/verifier.wasm, and a wrapper that declares anything else is refused.
 read_tables_kind() {
     local line
     line="$(grep -m1 '^-- tables: ' "$PROOFS/runtime/OpenCDRWasm.lean" || true)"
     case "$line" in
-    "-- tables: placeholder") TABLES=placeholder ;;
     "-- tables: generated") TABLES=generated ;;
-    *) die "proofs/runtime/OpenCDRWasm.lean must declare '-- tables: placeholder' or '-- tables: generated'" ;;
+    *) die "proofs/runtime/OpenCDRWasm.lean must declare '-- tables: generated' (the placeholder is retired)" ;;
     esac
-    if [ "$TABLES" = generated ]; then
-        NAME=verifier.wasm
-    else
-        NAME=verifier.placeholder.wasm
-    fi
+    NAME=verifier.wasm
 }
 
 # Modules of the verifier's import closure, from the `// Imports:` header of each emitted C file,
@@ -263,9 +258,6 @@ main() {
     command -v lake >/dev/null || die "lake not found: install elan (https://github.com/leanprover/elan)"
     command -v uv >/dev/null || die "uv not found"
     read_tables_kind
-    if [ "$NAME" = verifier.wasm ] && [ "$TABLES" != generated ]; then
-        die "refusing to create verifier.wasm: the tables are not generated"
-    fi
     fetch_archive
     uv run --no-project "$REPO/scripts/wasm_check.py" --self-test >"$CACHE/self-test.txt" 2>&1 ||
         { cat "$CACHE/self-test.txt" >&2; die "the shape checker's self-test failed"; }
@@ -278,9 +270,6 @@ main() {
     second="$(cat "$base/b/sha256")"
     [ "$first" = "$second" ] || die "two clean builds differ: $first vs $second"
     mkdir -p "$OUT"
-    if [ "$TABLES" != generated ]; then
-        rm -f "$OUT/verifier.wasm"
-    fi
     cp "$base/a/$NAME" "$OUT/$NAME"
     cp "$base/a/link.map" "$OUT/link.map"
     cp "$base/a/check.txt" "$OUT/check.txt"

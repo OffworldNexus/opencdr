@@ -20,13 +20,13 @@ pub fn identify_bytes() -> Result<Vec<u8>, String> {
     opencdr_testkit::identify_wasm_bytes(&opencdr_testkit::default_wasm_target_dir())
 }
 
-/// The verifier placeholder's bytes, from `make verifier`.
+/// The verifier module's bytes (`dist/verifier/verifier.wasm`), from `make verifier`.
 ///
 /// # Errors
 ///
-/// As `opencdr_testkit::verifier_placeholder_bytes`.
+/// As `opencdr_testkit::verifier_module_bytes`.
 pub fn verifier_bytes() -> Result<Vec<u8>, String> {
-    opencdr_testkit::verifier_placeholder_bytes()
+    opencdr_testkit::verifier_module_bytes()
 }
 
 /// Compiles WAT text to a binary module (the `wat` crate).

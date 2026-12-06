@@ -1,5 +1,5 @@
 //! Test artifacts shared by the OpenCDR crates: the identify module built for wasm32 the way the WALL-2 gate builds
-//! it, and the verifier placeholder that `make verifier` produces. Every failure names what to do; nothing is
+//! it, and the verifier module that `make verifier` produces. Every failure names what to do; nothing is
 //! skipped silently. The crate has no dependency on the host or the policy.
 
 use std::path::{Path, PathBuf};
@@ -80,17 +80,18 @@ pub fn identify_wasm_bytes(target_dir: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))
 }
 
-/// The path of the verifier placeholder module that `make verifier` builds. `make rs-test` (and so
-/// `make fast-check`) builds it when it is missing or stale; the tests never build it themselves.
+/// The path of the verifier module (`dist/verifier/verifier.wasm`, built from the generated `Tables.v1`) that
+/// `make verifier` builds. `make rs-test` (and so `make fast-check`) builds it when it is missing or stale; the
+/// tests never build it themselves.
 ///
 /// # Errors
 ///
 /// A message telling the developer to run `make verifier` when the file is missing.
-pub fn verifier_placeholder_path() -> Result<PathBuf, String> {
+pub fn verifier_module_path() -> Result<PathBuf, String> {
     let path = workspace_root()
         .join("dist")
         .join("verifier")
-        .join("verifier.placeholder.wasm");
+        .join("verifier.wasm");
     if path.is_file() {
         Ok(path)
     } else {
@@ -101,12 +102,12 @@ pub fn verifier_placeholder_path() -> Result<PathBuf, String> {
     }
 }
 
-/// The verifier placeholder's bytes.
+/// The verifier module's bytes.
 ///
 /// # Errors
 ///
-/// As [`verifier_placeholder_path`], or when the file cannot be read.
-pub fn verifier_placeholder_bytes() -> Result<Vec<u8>, String> {
-    let path = verifier_placeholder_path()?;
+/// As [`verifier_module_path`], or when the file cannot be read.
+pub fn verifier_module_bytes() -> Result<Vec<u8>, String> {
+    let path = verifier_module_path()?;
     std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))
 }

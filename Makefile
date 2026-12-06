@@ -70,7 +70,7 @@ rs-doc: ## rustdoc with warnings denied
 # The verifier module the host tests load. It is rebuilt only when the content of its inputs changed (the Lean
 # proofs and runtime, the build and check scripts; see the stamp below), so a fresh checkout builds it once and
 # a current tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
-VERIFIER_WASM := dist/verifier/verifier.placeholder.wasm
+VERIFIER_WASM := dist/verifier/verifier.wasm
 VERIFIER_STAMP := dist/verifier/.inputs.sha256
 
 # Staleness is decided by content, never by timestamps (a restored cache or a fresh checkout has arbitrary
@@ -159,7 +159,7 @@ e2e-hosts: ## Rust, Python and Node give byte-identical output (scripts/e2e-host
 fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)
 	$(call gate,fuzz)
 
-verifier: $(VERIFIER_STAMP) ## Verifier wasm, forced: two clean builds, smoke test, shape check -> dist/verifier/verifier.placeholder.wasm (`make rs-test` builds it only when stale)
+verifier: $(VERIFIER_STAMP) ## Verifier wasm, forced: two clean builds, smoke test (incl. the F3 fuel families), shape check -> dist/verifier/verifier.wasm (`make rs-test` builds it only when stale)
 	bash scripts/verifier-build.sh
 
 wiring-report: # Non-failing status of the stub gates (part of fast-check)

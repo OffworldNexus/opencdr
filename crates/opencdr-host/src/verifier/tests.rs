@@ -18,7 +18,7 @@ const DEADLINE: Duration = Duration::from_secs(10);
 fn verifier_module() -> Result<(Engine, Module), String> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../dist/verifier/verifier.placeholder.wasm"
+        "/../../dist/verifier/verifier.wasm"
     );
     let bytes = std::fs::read(path).map_err(|err| {
         format!("cannot read the verifier module ({err}); build it with `make verifier`")

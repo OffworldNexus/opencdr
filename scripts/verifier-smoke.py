@@ -6,7 +6,7 @@
 # ///
 """Regression smoke test of the verifier module on ONE instance (#166, fix pass 2; #181).
 
-    uv run --no-project scripts/verifier-smoke.py dist/verifier/verifier.placeholder.wasm
+    uv run --no-project scripts/verifier-smoke.py dist/verifier/verifier.wasm
     uv run --no-project scripts/verifier-smoke.py MODULE --survival   # measurement only
 
 Groups, run in order on the same instance (the host's one-instance-per-document use):
@@ -23,6 +23,11 @@ Groups, run in order on the same instance (the host's one-instance-per-document 
         Begin is refused, state untouched; `keep` with mask 1 and each of bytes 26..31 set on its own
         refuses Begin; Meta ids 0, 15 and 65535 are refused under the full mask, state untouched. Each
         refusal has a positive control on the same stream.
+  (vi)  the fuel families (#179, the F3 gate of docs/design/ir-proofs.md, 4,000,000 fuel per step):
+        the largest text value (field 6, 1024 bytes) in one Meta step, for the worst families of the
+        linear table scans (4-byte scalars at high code points, combining marks, joining controls,
+        variation selectors on an emoji base), and a 4,096-byte frame refused by its length. Each
+        prints its verdict and fuel; the gate is reported, not enforced, here.
 Exit 0 only if every group passes. `--survival` runs only (i) without failing on a trap and prints
 how many distinct lengths survived before the first trap.
 
@@ -144,6 +149,7 @@ class Verifier:
         self._end = ex["opencdr_verify_end"]
         self.set_params(params_bytes())
         self.max_fuel = 0
+        self.last_fuel = 0
 
     def set_params(self, data: bytes) -> None:
         expect(
@@ -156,7 +162,8 @@ class Verifier:
         self.store.set_fuel(PER_CALL_FUEL)
         before = self.store.get_fuel()
         result = fn(self.store, *args)
-        self.max_fuel = max(self.max_fuel, before - self.store.get_fuel())
+        self.last_fuel = before - self.store.get_fuel()
+        self.max_fuel = max(self.max_fuel, self.last_fuel)
         return result
 
     def state(self) -> bytes:
@@ -382,6 +389,70 @@ def masks(v: Verifier) -> None:
     expect(v.state() == before, "a refused Meta 13 after Meta 1 changed the state")
 
 
+# --- (vi): fuel families (#179, the F3 gate: 4,000,000 fuel per step, docs/design/ir-proofs.md §6) ---
+
+FUEL_GATE = 4_000_000
+MAX_TEXT = 1024  # field 6's cap (metaKind in proofs/OpenCDR/IR/Verifier/Meta.lean)
+
+
+def text_frame(field: int, text: bytes) -> bytes:
+    """A Meta text frame: tag, len, id, the text's byte length, the text. Its length is 12 + n bytes."""
+    return frame(0x0102, struct.pack("<HH", field, len(text)) + text)
+
+
+def fuel_families() -> list[tuple[str, bytes]]:
+    """Frames whose text takes the linear table scans the longest. Each text is at most MAX_TEXT bytes,
+    so each frame is one the Lean grammar can accept (12 + n <= 1036 bytes); the last one is not."""
+    emoji = "".join(
+        chr(0x1F600 + i % 80) for i in range(256)
+    ).encode()  # 4-byte scalars, 1024 bytes
+    cjk_b = "".join(
+        chr(0x20000 + i) for i in range(256)
+    ).encode()  # CJK ext B, 4-byte scalars
+    cjk_g = "".join(
+        chr(0x30000 + i) for i in range(256)
+    ).encode()  # CJK ext G: highest table index
+    marks = (
+        "a" + "̖" * 511
+    ).encode()  # one base, 511 marks of one class (ccc 220), 1023 bytes
+    maybe = (" " + "́" * 511).encode()  # U+0301 composes: refused by the Maybe rule
+    zwnj = ("ب‌" * 203 + "ب").encode()  # beh ZWNJ ... beh: joins both sides (1017 bytes)
+    vs16 = ("❤️" * 170).encode()  # emoji base with VS16, 170 pairs (1020 bytes)
+    padded = bytes(4096 - 8 - 4 - MAX_TEXT)
+    refused = frame(0x0102, struct.pack("<HH", 6, MAX_TEXT) + emoji[:MAX_TEXT] + padded)
+    return [
+        ("4-byte scalars U+1F600..1F64F (emoji)", text_frame(6, emoji)),
+        ("4-byte scalars U+20000.. (CJK ext B)", text_frame(6, cjk_b)),
+        ("4-byte scalars U+30000.. (CJK ext G)", text_frame(6, cjk_g)),
+        ("combining marks U+0316 (ccc scans)", text_frame(6, marks)),
+        ("combining marks U+0301 (Maybe rule)", text_frame(6, maybe)),
+        ("ZWNJ joining controls (U+0628 U+200C)", text_frame(6, zwnj)),
+        ("VS16 variation selectors (U+2764 U+FE0F)", text_frame(6, vs16)),
+        ("4096-byte frame, text length 1024 (refused)", refused),
+    ]
+
+
+def fuel(v: Verifier) -> None:
+    """(vi): one Meta step per family on the same instance; the verdict and the step's fuel."""
+    v.set_params(params_with(KEEP, FULL))
+    print("fuel: baseline, refused 16-byte frame, fuel=", end="")
+    v.set_state(ZERO_STATE)
+    v.step(bytes(16))
+    print(v.last_fuel)
+    worst_name, worst = "", 0
+    for name, data in fuel_families():
+        v.set_state(ZERO_STATE)
+        expect(v.step(BEGIN) == 0, f"fuel family {name}: Begin refused")
+        expect(v.step(header_with(1)) == 0, f"fuel family {name}: header refused")
+        code = v.step(data)
+        verdict = "accepted" if code == 0 else "refused"
+        print(f"fuel: {name}: frame={len(data)} bytes {verdict} fuel={v.last_fuel}")
+        if v.last_fuel > worst:
+            worst_name, worst = name, v.last_fuel
+    within = "within" if worst <= FUEL_GATE else "EXCEEDS"
+    print(f"fuel: worst family: {worst_name} fuel={worst} gate={FUEL_GATE} ({within})")
+
+
 def main(argv: list[str]) -> int:
     survival_only = "--survival" in argv
     args = [a for a in argv[1:] if a != "--survival"]
@@ -405,6 +476,7 @@ def main(argv: list[str]) -> int:
         ("(iii) hostile frame lengths", hostile),
         (f"(iv) {CYCLES} refused cycles", cycles),
         ("(v) metadata field mask (#181)", masks),
+        ("(vi) fuel families (#179, F3 gate)", fuel),
     ]
     for name, fn in groups:
         try:

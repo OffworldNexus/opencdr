@@ -1,4 +1,4 @@
-//! WALL-1 and IMG-6 on the real verifier module (`dist/verifier/verifier.placeholder.wasm`, built by
+//! WALL-1 and IMG-6 on the real verifier module (`dist/verifier/verifier.wasm`, built by
 //! `make verifier`): the verifier accepts a canonical stream built through `opencdr-ir`, and refuses a
 //! stream that is out of order, carries a frame after `End`, ends early, is broken, or carries a metadata
 //! field outside the policy's mask (#181). Every frame of an attempt crosses it before it could reach an
