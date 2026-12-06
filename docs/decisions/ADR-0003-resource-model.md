@@ -1,8 +1,8 @@
 # ADR-0003: Resource model, size caps, fuel and time
 
-- Status: Accepted (amended by #128, #152, #126 and #199; strategist, 2026-12-06)
-- Date: 2026-12-05 (accepted); amended 2026-12-05 (#128, #152, #126), 2026-12-06 (#199, accepted)
-- Issue: #23 (epic #9); amendments #128 (owner answers #125), #152 (TIFF camera RAW pre-scan), #126 (policy kinds) and #199 (colour terms of research #121 §5.4, ICC hash); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
+- Status: Accepted (amended by #128, #152, #126, #199 and #209; strategist, 2026-12-06)
+- Date: 2026-12-05 (accepted); amended 2026-12-05 (#128, #152, #126), 2026-12-06 (#199 and #209, accepted)
+- Issue: #23 (epic #9); amendments #128 (owner answers #125), #152 (TIFF camera RAW pre-scan), #126 (policy kinds), #199 (colour terms of research #121 §5.4, ICC hash) and #209 (encoder rows from the encoder trust gate, the TIFF output ceiling); supersedes the open decisions D1–D9 of [image-resources-draft.md](../design/image-resources-draft.md)
 - Design: [images-ir.md](../design/images-ir.md) §6
 - Inputs: [node-cpu-budget.md](../research/node-cpu-budget.md), [guest-abi.md](../research/guest-abi.md) F4b/F10, [2026-12-05-c-codecs-wasm.md](../research/2026-12-05-c-codecs-wasm.md) "Inputs for ADR #22 and #23", [image-codecs.md](../research/image-codecs.md) §4.1, [2026-12-06-colour-conversion.md](../research/2026-12-06-colour-conversion.md) §5.2, §5.4 (#121); owner decisions OD-6, OD-7, OD-10, OD-11, #139, #195
 
@@ -33,11 +33,12 @@
 
 | Quantity | Formula | Tag | Reason |
 |---|---|---|---|
-| `encoder_memory`, lossy WebP | `c_wl + k_wl × P + output` | frame (out) | whole-picture encoder; RIFF sizes need the buffered output |
-| `encoder_memory`, animated WebP muxer | `+ k_fr × F` | frame (out) | per-frame `ANMF` bookkeeping, linear in frames read, never in the declared count (expected `k_fr = 0` once measured) |
-| `encoder_memory`, lossless WebP | `c_ll + k_ll × P + output` | frame (out) | whole-picture encoder |
-| `encoder_memory`, PNG and APNG | `c_pe + 2 × C × W` | band | rows stream to `write`; the frame count is declared up front |
-| `encoder_memory`, TIFF | `c_te + k_te × C × W + k_pg × N + output` | frame (out) | strips compress per band, but IFD offsets need the output held until `End` (the candidate writes through `Seek`); `k_pg` is per-page IFD bookkeeping, linear in pages read, never in the declared count |
+| `encoder_memory`, lossy WebP (`webp-lossy`) | `c_wl + k_wl × P + output` | frame (out) | whole-picture encoder; RIFF sizes need the buffered output (ref. working `k_wl` ≈ 7.3 B/px, RGB8 and RGBA8, at 512² and 1024²; output 0.23–0.43 × `C × P` on noise) |
+| `encoder_memory`, animated WebP muxer | the lossy or lossless WebP row `+ k_fr × F` (its `+ output` holds every encoded frame) | frame (out) | per-frame `ANMF` bookkeeping, linear in frames read, never in the declared count (expected `k_fr = 0` once measured); every encoded frame is held until `End`, since the RIFF size comes first |
+| `encoder_memory`, lossless WebP (`image-webp`) | `c_ll + k_ll × P + output` | frame (out) | whole-picture encoder (ref. working `k_ll` ≈ 7 B/px RGB8, 8 B/px RGBA8; output ≈ `C × P` on noise) |
+| `encoder_memory`, PNG and APNG | `c_pe + 3 × C × W` | band | the in-house writer streams rows to `write` through about three row buffers (the previous row for the filters, the current one, the chosen filtered one) and one zlib stream (`opencdr-zlib`, level 6); the frame count is declared up front (ref., from the `png` stream writer at level 6: `c_pe` ≈ 0.4 MB, 1.93 MB flat in `H` at 65,535-wide RGBA16; the in-house writer is measured anew) |
+| `encoder_memory`, TIFF (in-house writer) | `c_te + k_te × C × W + k_z × C × P + 8 × ceil(H / band_rows)` | frame (out) | strips of one IR band, each compressed on its own (Deflate state ≈ 0.35 MB in `c_te`). The encoder's `write` cannot seek, so each page's IFD, which holds its strip byte counts, is written before its strips, and the page's compressed strips and 8 bytes per strip are held until the page ends. `k_z` is the compressed fraction: at most 1 plus Deflate's stored-block overhead on incompressible pixels. Uncompressed strips stream (`k_z = 0`). Nothing is kept across pages, so the #128 term `k_pg × N` is dropped, and the measurement test asserts the term is flat when `N` doubles. A pixel budget applies (decision 4) |
+| `encoder_memory`, JPEG baseline (`jpeg-encoder`) | `c_je + k_je × W` | band | one MCU row of 16 rows at 4:2:0, written as it is encoded (ref. 3.67 MB at 65,535 wide, flat in `H`, about 56 B per column; at 1024² about 0.4 MB working, since the gate note's 1.10 MB total, "≈ 1.1 B/px", includes 0.70 MB of output that the probe's sink kept and the guest streams out). Optimised Huffman tables and progressive mode (≈ 9 B/px, whole picture) are not offered |
 | `verifier_memory` | constant, `<= 1 MiB` | band | fixed window (24 + 64 + 4096 bytes) and state |
 | `host_buffer` | `8 + BAND_BYTES` = 524,296 | band | lockstep: one host copy read by the verifier and the encoder (ADR-0001) |
 | `host_output` | `<= max_output_bytes` | frame (out) | released only on `Disarmed` |
@@ -63,7 +64,7 @@ Any `unsupported-format` row (ADR-0001 decision 7) is refused after identificati
 | `max_input_bytes` | bytes | host core | before identification |
 | `max_ir_bytes` | bytes | host core, decoder `write` | cumulative, before the copy; the only bound on declared page and frame counts (ADR-0002 decision 4) |
 | `max_ir_frame_bytes` | bytes; a limit fixed by the IR version (`8 + BAND_BYTES`), not a policy key | host core, decoder `write` | per call, before the copy; reported as `invalid-ir` |
-| `max_output_bytes` | bytes | host core, encoder `write` | cumulative, before the copy |
+| `max_output_bytes` | bytes | host core, encoder `write` | cumulative, before the copy; for a TIFF target the value applied is `min(max_output_bytes, 4 GiB − 1 MiB)` (classic 32-bit offsets; #209, design §11 Q16), also checked by the writer before each IFD, whose offsets point forward (encoder status `2`, same code) |
 | `max_memory` | bytes, per VM | wasmtime store limit | at instantiation; growth refused |
 | `max_dimensions`, `max_pixels` | pixels, per page | verifier (the decoder fits to them) | each page's `ImageHeader` |
 
@@ -99,6 +100,12 @@ There is no page, frame or animation-wide pixel cap: `frames × canvas` appears 
 - Q12/Q13 default applied by conductor decision, owner may override; accepted by strategist, 2026-12-05.
 
 **2026-12-05, #126** (owner decision: policy kinds; ADR-0001 decision 11). No formula, term, cap or budget changes. Decision 11: the parenthesis on a lying refusal status now says it can discard later alternatives of the other kinds, not only refuse its own attempt; the worst case (one identify run plus N attempts) is unchanged, since a skip only removes attempts. The #152 terms (TIFF pre-scan over 8 `SubIFDs`, `f_ifd × (N + 8) × E_max`) stand.
+
+**2026-12-06, #209** (the encoder trust gate notes of #123 and #147, and ADR-0002 decision 7 as amended by #209; conductor decisions, which the owner may override; accepted by the strategist, 2026-12-06). No feature, tag, key, fuel term or cap mechanism changes. The numbers below are research references from the notes' counting allocator; the measurement test fills the constants (documented = enforced = measured).
+
+- Decision 3, encoder rows: reference figures for lossy WebP (`webp-lossy`) and lossless WebP (`image-webp`), and the muxer's row stated on top of theirs, with its `output` term. PNG goes from two row buffers to three for the in-house writer, plus the `opencdr-zlib` state, measured anew. The TIFF row drops `k_pg × N`. The TIFF row is rewritten for the in-house writer: the `+ output` term and "the candidate writes through `Seek`" are replaced, because the encoder's `write` cannot seek, so a page's compressed strips are held until the page ends (`k_z × C × P`, the largest page, never the whole output). This corrects the TIFF note's TC6, "no page buffer", which holds only for uncompressed strips. A new JPEG baseline row, bounded by width. Optimised and progressive JPEG are not modelled, because they are not offered.
+- Decision 4: the whole-picture WebP encoders, and the TIFF writer's Deflate page buffer, get pixel budgets like the decoders, stated in output pixels `P` per page: `(max_memory − fixed terms) / (k_wl or k_ll + output per pixel)` for WebP, and `(max_memory − c_te − k_te × C × W) / (k_z × C + 8 / W)` for TIFF (`8 / W` charges the 8 bytes per strip to every row, an upper bound since a strip holds at least one row). Exceeding one is `memory-exceeded` (the gate notes' OD-5: generated, never typed in). At the WebP side cap, 16,383², lossy WebP needs about 2.0 GB of working memory. An incompressible 65,535² RGBA16 TIFF page would hold about 34 GB. Both are out of reach under any `max_memory` the wasm32 VM admits, so the budget, not the side, bounds them.
+- Decision 5: for a TIFF target, `max_output_bytes` applies at most 4 GiB − 1 MiB, the classic ceiling. Its refusal is `output-bytes-exceeded`, which the notes call `output-too-large`. The usage-error form is design §11 Q16.
 
 **2026-12-06, #199** (accepted by the strategist, 2026-12-06; follow-up of #189: research #121 §5.4 and F1; ADR-0002 decision 3 as amended by #189 is normative, after owner decisions #139, tone mapping on by default, and #195, ICC input by exact-match allow-list; nothing is re-decided here). No tag, key, cap or budget mechanism changes. Constants stay `c_*`, `k_*`, `f_*`, filled by the measurement test only; every number quoted is a research reference.
 
