@@ -48,6 +48,7 @@ BUG_CLASSES = frozenset(
         "truncated-stream",
         "animation-frame-bomb",
         "metadata-text-injection",
+        "odd-dimension-edge-loss",
     }
 )
 REPRODUCERS = frozenset({"generator", "fixture", "structural-analogue"})
@@ -102,6 +103,10 @@ class Manifest:
     its source URLs. `bug_class` is documentation only: it is not a link key. `policy` is the
     optional `[policy]` table, read-only and empty when the manifest has none: the Policy
     settings the entry runs under, handed to the outcome oracle as written (lists become tuples).
+    `expect_code` and `expect_input_format` are the optional typed rejection code (cve_expect_code.py),
+    '' when the entry has none. Once an oracle runner is wired, it must assert that a `Rejected`
+    outcome's `code` equals `expect_code` and its `input_format` equals `expect_input_format`; when
+    they are empty it must assert no typed code.
     """
 
     cls: str
@@ -113,6 +118,8 @@ class Manifest:
     policy: Mapping[str, PolicyValue] = field(
         default_factory=lambda: MappingProxyType({}), compare=False, hash=False
     )
+    expect_code: str = field(default="")
+    expect_input_format: str = field(default="")
 
 
 @dataclass(frozen=True, slots=True)

@@ -21,6 +21,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from cve_expect_code import check as check_expect
 from cve_model import (
     BUG_CLASSES,
     CLASSES,
@@ -105,6 +106,8 @@ FIELD_TYPES: dict[str, type] = {
     "max_memory_mb": int,
     "max_fuel": int,
     "policy": dict,
+    "expect_code": str,
+    "expect_input_format": str,
 }
 
 
@@ -186,6 +189,8 @@ def load_manifest(cls: str, entry: Path, problems: list[Problem]) -> Manifest | 
         else (),
         ident,
         freeze(data.get("policy")),
+        expect_code=str(data.get("expect_code", "")),
+        expect_input_format=str(data.get("expect_input_format", "")),
     )
 
 
@@ -406,6 +411,7 @@ def _check_fields(
         elif expected is dict:
             problems.extend(check_policy(rel, value))
     _check_values(rel, cls, data, problems)
+    problems.extend(check_expect(rel, data))
 
 
 def _check_values(

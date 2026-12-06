@@ -215,6 +215,9 @@ class Variant:
     analogue_note: str = ""
     extra_forbidden: tuple[str, ...] = ()
     max_memory_mb: int = 64
+    policy: tuple[
+        tuple[str, str | int | bool], ...
+    ] = ()  # the optional flat [policy] table
 
     @property
     def entry_id(self) -> str:
