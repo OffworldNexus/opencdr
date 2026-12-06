@@ -1,7 +1,7 @@
 # ADR-0004: IR v1 proofs: spec, theorem list, trusted base and the `make proofs` gate
 
-- Status: Accepted (strategist, 2026-12-05, with the edits recorded on #86; the owner may override any of decisions 4, 7, 8 and 9 there; amended by #181, strategist, 2026-12-06; amended by #178, strategist, 2026-12-06)
-- Date: 2026-12-05; amended 2026-12-06 (#181, #178)
+- Status: Accepted (strategist, 2026-12-05, with the edits recorded on #86; the owner may override any of decisions 4, 7, 8 and 9 there; amended by #181, strategist, 2026-12-06; amended by #178, strategist, 2026-12-06; amended by #87, strategist, 2026-12-06)
+- Date: 2026-12-05; amended 2026-12-06 (#181, #178, #87)
 - Issue: #86 (epic #83); fills the proof hook of [ADR-0002](ADR-0002-image-ir.md) §8
 - Design: [ir-proofs.md](../design/ir-proofs.md) (detail, slots, mutants, fallback measures, review resolution); Lean in `proofs/`
 - Inputs: `lean-ir-proofs.md` and its spike (on branch `83-lean-ir-proofs` only); owner decisions on #86 (guardrail), #105 (option 1A), #3 (text predicate), #125 and #128 (layouts, pages, `BAND_BYTES`)
@@ -118,6 +118,20 @@ Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The indep
 - **The data.** `Tables` gains `maybe` (132 code points, 49 ranges), `decomposable` (12,133 code points, 202 ranges) and `composing` (727 pairs, 560 rows). `WellFormed` checks their order and bounds, and that `maybe` is disjoint from `allowed`. It also fails closed when the composition data is missing. The trusted-base item "`Tables.v1`'s fidelity to the UCD" (decision 5) now includes them. `make tables-check` adds an independent derivation from a newly pinned `CompositionExclusions.txt`. A reference normaliser built from the pinned files, cross-checked against `unicodedata`, is the oracle for the shipped module's verdicts. The rule itself is checked by tests, not proved. A proof would mean writing UAX #15 normalisation in Lean as yet another trusted spec over tables that only tests can check; the property is canonicity, not safety, and T5 and `hardDeny` hold whatever the tables say.
 - **Per field.** The predicate is per field. A field that starts with a lone `Maybe` mark is accepted on its own, since no starter precedes it; a consumer that concatenates fields must not assume NFC across the boundary, because a mark at the start of one field can compose with the end of the previous one.
 - **Decision 4 resources.** The verifier's memory stays one fixed memory of at most 1 MiB. The arena grows from 512 to 640 KiB, and its persistent region from 128 to 160 KiB. The range trees are built in linear time, so the first call stays under the 4,000,000-fuel F3 gate. The F3 and F5 thresholds are unchanged.
+
+**2026-12-06, #87** (plan [ir-proofs-t1t2-plan.md](../design/ir-proofs-t1t2-plan.md), finding S1; accepted by the strategist, 2026-12-06). As first stated, `Gate.t1_t2` was false. `Tables.WellFormed` bounded neither range ends nor classes, and the verifier's trees store them as 64-bit words (`UInt64.ofNat`). So `allowed = [(0x41, 2⁶⁴)]` breaks T2, and a class of 2⁶⁴ + 9, read as 9, breaks T1. The fix narrows the hypothesis only: `Gate`, `SafeIR`, the verifier and `Tables.v1` do not change.
+
+- **Decision 3, the hypothesis.** `Tables.WellFormed` adds `Bounded`. In every list of `Tables`, every range end and every `composing` `b`, `aLo` and `aHi` is below 0x110000, and every class is below 256. T1 and T2 hold for every table that passes this check, which means every table whose values are code points and classes. `Tables.v1` passes it, and `v1_wellFormed` is re-proved by `decide +kernel`. T5 still holds for every table. Read the rejected alternative "The proofs hold for every table" this way: T5 holds for every table, T1 and T2 for every well-formed table. Two other options are rejected:
+  - Stating T1 and T2 for `Tables.v1` only. It gives up the generality that a regenerated table relies on.
+  - Range checks in the verifier. They add trusted code for rows the shipped module never reads, since it reads only the literal trees of `Tables.v1`.
+- **Decision 5, the kernel replay.** The pinned toolchain ships `leanchecker`. `make proofs` uses it to replay `OpenCDR` and `Gate`, and the toolchain digest also covers `bin/leanchecker`. The replay guards against meta-code that tampers with the environment. It does not guard against a bug in the kernel itself: the Lean kernel stays trusted. An independent kernel shipped with the toolchain may run nightly, for measurement only.
+- **Decision 6, the gate.** `make proofs` also checks three things:
+  - the statement pin, `proofs/statements.sha256`, over `Wire`, `Abi`, `Spec`, `Text`, `Tables`, `Theorems`, `Audit` and `Gate`;
+  - the kernel replay;
+  - the printed list of checked names.
+
+  The person sign-off covers `Wire`, `Abi`, `Spec`, `Text`, `Tables`, `Theorems` and `Gate` at a pinned hash. A verifier mutant counts as killed only when both a kernel-evaluated case and the proof fail.
+- **Decision 7, F4.** F4 is an oracle row, so it escalates and never turns the gate red (`ir-proofs.md` §6 is corrected to match). When its window ends, the lead escalates, and the strategist re-plans #133. If #133 is still not done after that, the strategist files the `human:decision` issue that this decision requires. The recommendation stays Lean-first, because Rust + Aeneas also needs an independent oracle.
 
 ## Rejected alternatives
 
