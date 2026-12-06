@@ -48,7 +48,7 @@ Disarm a photo under a size and kind constraint, then see what each constraint d
     ```
 
 !!! warning "Nothing is released yet"
-    Commands and keys are the design target. Treat them as illustrative until the first release settles them.
+    Commands and keys are the design target. Treat them as illustrative until the first release settles them. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available`.
 
 ## How an image moves through OpenCDR
 
@@ -63,7 +63,7 @@ The decoder is treated as compromised as soon as it reads the input, so everythi
 
 ## Fit or reject
 
-An image larger than the box is fitted by default: decoded at the target size, never enlarged, aspect ratio kept, and the result reports `fitted` (reported by the decoder, not verified). By default, a large image is stopped only by the memory, time and size limits, never by its dimensions as such; a whole-frame input over the memory budget is `memory-exceeded`. `--max-pixels` bounds each page the same way.
+An image larger than the box is fitted by default: decoded at the target size, never enlarged, aspect ratio kept, and the result reports `fitted` (reported by the decoder, not verified). By default, a large image is stopped only by the memory, time and size limits, never by its dimensions as such; a whole-frame input over the memory budget is `memory-exceeded`. `--max-pixels` bounds each page the same way. The box never exceeds the target's side limit: 16,383 for lossy WebP, 16,384 for lossless WebP, 65,535 otherwise. A larger `--max-dimensions` is fitted to that limit; an image over it is refused under `--oversize reject` with `dimensions-exceeded`, and a larger box cannot help there, so the change is `--oversize fit` or another `--output-format`.
 
 ```console
 $ opencdr disarm photo.png -o clean.webp --kind image --max-dimensions 2048x2048
@@ -77,16 +77,16 @@ The `note[fitted]` line goes to stderr and its wording is illustrative. The firs
 
 ## Kinds and formats
 
-`kind` says what shape of result an alternative accepts. `image` is exactly one still image, written as WebP. `pages` is a paged document (a multi-page TIFF in M1; PDF arrives in M2), each page fitted separately and written as multi-page TIFF. `animation` is one or more frames, each fitted to the box, written as animated WebP or PNG. A PDF or any other class never matches `kind = "image"`.
+`kind` says what shape of result an alternative accepts. `image` is exactly one still image, written as WebP. `pages` is a paged document (multi-page TIFF output), each page fitted separately and written as multi-page TIFF. `animation` is one or more frames, each fitted to the box, written as animated WebP or PNG. A PDF or any other class never matches `kind = "image"`.
 
-Inputs are PNG, JPEG, GIF, WebP, BMP and baseline TIFF. `input_formats` narrows that set per alternative (`--input-formats png,jpeg`) and is checked before any decoding (`format-not-allowed`); in code it is `input_formats={"png","jpeg"}` in Python, `inputFormats: ["png","jpeg"]` in Node and `.input_formats(&[Format::Png, Format::Jpeg])` in Rust. A multi-page TIFF under `kind = "image"` is refused with `pages-not-allowed` (key `kind`); an animated GIF, WebP or APNG under `kind = "image"` is refused with `animation-not-allowed`. A kind mismatch is reported as soon as the header reveals the shape, before any pixel is decoded. A still under `kind = "animation"` is written as a one-frame WebP or PNG, and under `kind = "pages"` as a one-page TIFF. There is no frame or page cap: fuel, memory and the byte caps bound them. TIFF output ships only after its encoder passes its trust gate; until then `kind = "pages"` refuses with `output-not-available`.
+Inputs are PNG, JPEG, GIF, WebP, BMP and baseline TIFF. `input_formats` narrows that set per alternative (`--input-formats png,jpeg`) and is checked before any decoding (`format-not-allowed`); in code it is `input_formats={"png","jpeg"}` in Python, `inputFormats: ["png","jpeg"]` in Node and `.input_formats(&[Format::Png, Format::Jpeg])` in Rust. A multi-page TIFF under `kind = "image"` is refused with `pages-not-allowed` (key `kind`); an animated GIF, WebP or APNG under `kind = "image"` is refused with `animation-not-allowed`. A kind mismatch is reported as soon as the header reveals the shape, before any pixel is decoded. A still under `kind = "animation"` is written as a one-frame WebP or PNG, and under `kind = "pages"` as a one-page TIFF. There is no frame or page cap: fuel, memory and the byte caps bound them. Until the in-house TIFF writer passes its trust gate, `kind = "pages"` is `output-not-available` with `allowed` empty.
 
 !!! note "iPhone photos"
     iPhones save HEIC unless the phone is set to "Most Compatible" (Settings, Camera, Formats). OpenCDR does not decode HEIC, so such a file is refused with `unsupported-format`, checked first; send a JPEG or PNG.
 
 ## Alternatives in order
 
-`disarm` takes one policy or a list of policies (a single policy is a list of one; Rust takes `&Policy` or `&[Policy]`). The first alternative that accepts the input wins, most specific first; fitting counts as accepting, and the result then reports `fitted`. `matched` names the winner by `position` and `name`. The example from the [policy page](../policy.md) is `photo` (`kind = "image"`, up to 2000×2000, as WebP), then `scan` (`kind = "pages"`, every page, as a multi-page TIFF, at most 4 MiB of output). TIFF output has not passed its trust gate, so `scan` is `output-not-available` in this release.
+`disarm` takes one policy or a list of policies (a single policy is a list of one; Rust takes `&Policy` or `&[Policy]`). The first alternative that accepts the input wins, most specific first; fitting counts as accepting, and the result then reports `fitted`. `matched` names the winner by `position` and `name`. The example from the [policy page](../policy.md) is `photo` (`kind = "image"`, up to 2000×2000, as WebP), then `scan` (`kind = "pages"`, every page, as a multi-page TIFF, at most 4 MiB of output). The in-house TIFF writer has not passed its trust gate, so `scan` is `output-not-available` in this release.
 
 ```console
 $ opencdr disarm upload.bin -o clean --kind image --max-dimensions 2000x2000 --name photo --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
@@ -94,26 +94,26 @@ note[matched]: alternative 1 (photo)
 $ opencdr disarm bundle.tif -o clean --kind image --max-dimensions 2000x2000 --name photo --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
 error[no-alternative-accepted]: none of the 2 alternatives accepts this input
   1 photo: pages-not-allowed: the input has several pages, kind = image
-    change: kind = "pages" with a multi-page output (TIFF, once it ships)
+    change: kind = "pages" with a multi-page output (TIFF, once its writer passes its gate)
   2 scan: output-not-available: output_format tiff is not available in this release
-    change: none in this release: TIFF output has not passed its trust gate
+    change: none in this release: the in-house TIFF writer has not passed its trust gate
 ```
 
 A JPEG is matched by `photo` (the note is illustrative). The three-page `bundle.tif` is refused by both alternatives, and `reasons` in the rejection carries one entry per alternative, each with its own change.
 
 ## Channels, colour and depth
 
-By default the output keeps the source's alpha if it has one, else RGB, at 8 bits in sRGB. `--channels` takes `gray`, `gray-alpha`, `rgb` or `rgba`; `--bit-depth 16` and `--color-space display-p3` set depth and colour space. A combination the output cannot hold is `output-not-available` naming the key: 16-bit depth or gray channels with WebP. Where the source has alpha and the chosen channels have none, `--background #RRGGBB` (white by default) is composited in, and the result reports `background_applied` (reported by the decoder, not verified); `--background reject` refuses instead with `alpha-not-allowed`.
+By default the output keeps the source's alpha if it has one, else RGB, at 8 bits in sRGB. `--channels` takes `gray`, `gray-alpha`, `rgb` or `rgba`; `--bit-depth 16` and `--color-space display-p3` set depth and colour space. A combination the output cannot hold is `output-not-available` naming the key: 16-bit depth with WebP or JPEG, `gray` or `gray-alpha` channels with WebP, `rgba` or `gray-alpha` with JPEG. 16-bit PNG and TIFF are offered only after their 16-bit decode tests (TIFF also after its writer's gate); until then the change is an offered output at 8 bits (`--bit-depth 8` where that output is offered). Where the source has alpha and the chosen channels have none (JPEG always), `--background #RRGGBB` (white by default) is composited in, and the result reports `background_applied` (reported by the decoder, not verified); `--background reject` refuses instead with `alpha-not-allowed`. An HDR (PQ or HLG) source reaching an SDR target is tone mapped with `--tone-mapping bt2408` (the default; `reinhard` and `clip` are the alternatives, and `none` refuses), and the result reports the mapping as `tone_mapping_applied` (reported by the decoder, not verified). A colour description OpenCDR does not convert is `unsupported-color`: for example an ICC profile that is not one of the few it recognises exactly. Re-export as sRGB or Display P3.
 
 ## Metadata and orientation
 
-`--metadata none` is the default: only pixels leave, and EXIF, XMP, IPTC, comments, GPS, thumbnails, text chunks and trailing data are dropped. `keep` writes 14 allow-listed fields into the file: camera make and model, lens, artist, copyright, description, capture time and UTC offset, exposure time, f-number, ISO, focal length, GPS position and altitude. `external` returns the same fields typed, in a sidecar (`--metadata-out fields.json`), beside a file that carries none; stdout carries only image bytes.
+`--metadata none` is the default: only pixels leave, and EXIF, XMP, IPTC, comments, GPS, thumbnails, text chunks and trailing data are dropped. `keep` writes into the file only the groups you name with `--metadata-groups` (`camera`, `lens`, `author`, `capture-time`, `exposure`, `gps`; those six groups carry 14 typed fields in all). `keep` and `external` without groups are a usage error, as are `metadata_groups` with `metadata = none`, an empty or repeated group. `external` returns the named groups' fields typed, in a sidecar (`--metadata-out fields.json`), beside a file that carries none; stdout carries only image bytes.
 
 Every text field that survives is NFC UTF-8 with no control, bidi-override, invisible, private-use, unassigned or noncharacter code point; direction marks, isolates and joiners are allowed in their context. A field that fails is dropped, never rewritten, and the image is still written. This protects the machine reading the file, not a human reader: confusable or mixed-script text passes, so escape your own output. EXIF orientation is applied to the pixels, and the output carries no orientation tag, so no viewer rotates it again.
 
 ## Output format
 
-The output is lossy WebP at quality 70 by default. `--lossless` selects lossless WebP; `--output-format png` or `tiff` selects those, and both can hold 16-bit and greyscale output. `--quality` (1 to 100) applies to lossy WebP only. `--quality` or `--lossless` set with an output they do not apply to is a usage error: `--output-format png` or `tiff`, the TIFF that `kind = "pages"` implies, or (for `--quality`) `--lossless`. The extension does not choose the format: `-o clean.png` still writes WebP unless `--output-format png` is set. The result's `encoder` names the encoder and its version.
+The output is lossy WebP at quality 70 by default. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available` (`key: output_format`, `allowed` empty). `--lossless` selects lossless WebP (`image-webp`), offered only once that encoder passes its trust gate, else `output-not-available`; `--output-format png`, `jpeg` or `tiff` select those, each offered only once its encoder passes its gate. `jpeg` is baseline, still only, 8-bit `gray` or `rgb` with no alpha; `tiff` is the in-house writer's multi-page output. `--quality` (1 to 100) applies to lossy WebP (default 70) and JPEG (default 75, IJG scale); `--quality` set explicitly with `png`, `tiff` (the TIFF that `kind = "pages"` implies included) or `--lossless` is a usage error. `--lossless` with any output other than WebP (JPEG included) is a usage error too. Quality scales are encoder-specific: `Disarmed.encoder` names the encoder and its pinned version, and a version change alters the output bytes. The extension does not choose the format: `-o clean.png` still writes WebP unless `--output-format png` is set.
 
 !!! note "What this does not cover"
     Bugs in the verifier, the encoder, the WASM runtime or the host glue; a decoder that emits a convincing but wrong picture; and any format outside the safe subset, which is rejected.

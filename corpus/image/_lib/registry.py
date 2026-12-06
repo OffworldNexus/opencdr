@@ -16,6 +16,8 @@ from . import (
     families,
     gif,
     gif_more,
+    identify,
+    identify_svg,
     jpeg,
     jpeg_lying,
     jpeg_more,
@@ -36,7 +38,7 @@ def all_variants() -> list[Variant]:
     mods = [
         extras,
         png, png_more, apng, jpeg, jpeg_lying, jpeg_more, gif, gif_more, webp, webp_more,
-        bmp, bmp_more, tiffvars, families, cves,
+        bmp, bmp_more, tiffvars, families, cves, identify, identify_svg,
     ]  # fmt: skip
     out: list[Variant] = []
     for m in mods:

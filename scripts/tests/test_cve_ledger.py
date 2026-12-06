@@ -16,9 +16,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import MappingProxyType
 
 import cve_ledger as ledger
-from cve_model import ClassLedger
+from cve_model import ClassLedger, Manifest
 
 REPO = Path(__file__).resolve().parents[2]
 ROW_HEADER = "| Ref | Format | Id | Class | Title | Source | Status | Notes |"
@@ -587,6 +588,96 @@ class CveLedgerStoryTest(unittest.TestCase):
             manifest(["P01"], expect="disarmed", must_contain=["OPENCDR-KEEP"]),
         )
         self.assertEqual(run(self.root)[0], 0)
+
+    def seen_policies(self) -> dict[str, dict[str, object]]:
+        """Run the ledger with an injected oracle runner and return what it received per entry."""
+        received: dict[str, dict[str, object]] = {}
+
+        def runner(analysis: ledger.Analysis) -> tuple[int, list[ledger.Problem]]:
+            for entry in analysis.manifests:
+                received[entry.rel] = dict(entry.policy)
+            return counting_runner(analysis)
+
+        code, _, err = run(self.root, oracle=runner)
+        self.assertEqual((code, err), (0, ""))
+        return received
+
+    def test_CVE_1_policy_table_is_validated_and_reaches_the_oracle(self) -> None:
+        self.write_page([row("P01", ENTRY_ID, notes="")])
+        policy = (
+            '[policy]\nmetadata_groups = ["exif", "xmp"]\nmetadata = "groups"\n'
+            "quality = 75\nstrip_all = false\n"
+        )
+        self.write_entry("entry-a", manifest(["P01"]) + policy)
+        self.assertEqual(
+            self.seen_policies(),
+            {
+                "corpus/image/'entry-a'/cve.toml": {
+                    "metadata_groups": ("exif", "xmp"),
+                    "metadata": "groups",
+                    "quality": 75,
+                    "strip_all": False,
+                }
+            },
+        )
+
+    def test_CVE_2_manifest_without_policy_table_is_unchanged_and_runs_default(
+        self,
+    ) -> None:
+        self.write_page([row("P01", ENTRY_ID, notes="")])
+        self.write_entry("entry-a", manifest(["P01"]))
+        self.assertEqual(self.seen_policies(), {"corpus/image/'entry-a'/cve.toml": {}})
+
+    def test_CVE_2_policy_table_must_be_flat_and_bounded_and_echoes_nothing(
+        self,
+    ) -> None:
+        self.write_page([row("P01", ENTRY_ID, notes="")])
+        leak = "LEAK-ME"
+        bad_tables = {
+            "nested table": f"[policy.inner]\nkey = {json.dumps(leak)}\n",
+            "float": "[policy]\nratio = 1.5\n",
+            "list of integers": "[policy]\ngroups = [1, 2]\n",
+            "mixed list": f"[policy]\ngroups = [{json.dumps(leak)}, 2]\n",
+            "uppercase key": f"[policy]\nBad = {json.dumps(leak)}\n",
+            "spaced key": f'[policy]\n"has space" = {json.dumps(leak)}\n',
+            "control character": f'[policy]\nnote = "a\\u0007{leak}"\n',
+            "long string": f'[policy]\nnote = "{"x" * 257}{leak}"\n',
+            "huge integer": "[policy]\nbig = 9007199254740993\n",
+            "too many keys": "[policy]\n" + "".join(f"k{i} = {i}\n" for i in range(33)),
+            "too many items": "[policy]\ngroups = ["
+            + ", ".join('"a"' for _ in range(65))
+            + "]\n",
+        }
+        for name, table in bad_tables.items():
+            with self.subTest(name):
+                self.write_entry("entry-a", manifest(["P01"]) + table)
+                code, _, err = run(self.root)
+                self.assertEqual(code, 1, err)
+                self.assertIn("CVE_MANIFEST_POLICY", err)
+                self.assertNotIn(leak, err)
+
+    def test_CVE_2_policy_must_be_a_table(self) -> None:
+        self.write_page([row("P01", ENTRY_ID, notes="")])
+        self.write_entry("entry-a", manifest(["P01"], policy=["exif"]))
+        code, _, err = run(self.root)
+        self.assertEqual(code, 1)
+        self.assertIn("CVE_MANIFEST_FIELD_TYPE", err)
+
+    def test_CVE_2_manifest_policy_is_read_only_and_outside_equality(self) -> None:
+        base = {
+            "cls": "image",
+            "rel": "corpus/image/'entry-a'/cve.toml",
+            "rows": ("P01",),
+            "fmt": "png",
+            "sources": (SOURCE_URL,),
+            "ident": ENTRY_ID,
+        }
+        plain = Manifest(**base)
+        tuned = Manifest(**base, policy=MappingProxyType({"quality": 75}))
+        with self.assertRaises(TypeError):
+            tuned.policy["quality"] = 1  # type: ignore[index]
+        self.assertEqual(plain, tuned)
+        self.assertEqual(hash(plain), hash(tuned))
 
     def test_CVE_2_check_detects_drift_and_writes_are_idempotent(self) -> None:
         self.write_page([row("P01", ENTRY_ID)])

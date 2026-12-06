@@ -1,4 +1,9 @@
-"""Minimal TIFF writer (also the Exif block builder for PNG, JPEG and WebP entries)."""
+"""Minimal TIFF writer (also the Exif block builder for PNG, JPEG and WebP entries).
+
+`ifd_at` owns the IFD layout: entries sorted by tag, out-of-line values after the entry table, a
+strip-offset sentinel (raw None) that points at the strip data, and a next-IFD word of 0 unless told
+otherwise. `tiff` adds the header and the explicit lies (header offset, entry count, next IFD) around it.
+"""
 
 from __future__ import annotations
 
@@ -45,6 +50,40 @@ def strip_data() -> bytes:
     return bytes((x * 16 + y * 3) & 0xFF for y in range(8) for x in range(8))
 
 
+def ifd_at(
+    at: int,
+    tags: list[Tag],
+    e: str = "<",
+    strips: bytes = b"",
+    *,
+    next_ifd: int = 0,
+    declared_count: int | None = None,
+    sort: bool = True,
+) -> bytes:
+    """One IFD placed at file offset `at`, its out-of-line values, then the strip data.
+
+    `next_ifd` and `declared_count` are the lies `tiff` exposes; the defaults are the honest values.
+    `sort=False` keeps the caller's entry order, which `tiff` does for lists (committed bytes depend on it).
+    """
+    ordered = sorted(tags) if sort else list(tags)
+    n = len(ordered)
+    vstart = at + 2 + 12 * n + 4
+    values = bytearray()
+    cells: list[bytes | None] = []
+    for _tag, _typ, _cnt, raw in ordered:
+        if raw is not None and len(raw) > 4:
+            cells.append(struct.pack(e + "I", vstart + len(values)))
+            values += raw + (b"\0" if len(raw) % 2 else b"")
+        else:
+            cells.append(None if raw is None else raw.ljust(4, b"\0"))
+    strip_at = vstart + len(values)
+    out = struct.pack(e + "H", n if declared_count is None else declared_count)
+    for (tag, typ, cnt, _raw), cell in zip(ordered, cells, strict=True):
+        cell = struct.pack(e + "I", strip_at) if cell is None else cell
+        out += struct.pack(e + "HHI", tag, typ, cnt) + cell
+    return out + struct.pack(e + "I", next_ifd) + bytes(values) + strips
+
+
 def tiff(
     tags: dict[int, Tag] | list[Tag],
     strips: bytes | None = None,
@@ -54,27 +93,20 @@ def tiff(
     ifd_offset: int = 8,
     tail: bytes = b"",
 ) -> bytes:
-    """Header at 0, IFD at 8, out-of-line values, then strip data. Each lie is an explicit argument."""
-    ordered = sorted(tags.values()) if isinstance(tags, dict) else list(tags)
+    """Header at 0, IFD at 8 (see `ifd_at`), then strip data. Each lie is an explicit argument."""
+    items = sorted(tags.values()) if isinstance(tags, dict) else list(tags)
     data = strip_data() if strips is None else strips
-    n = len(ordered)
-    vstart = 8 + 2 + 12 * n + 4
-    vals = bytearray()
-    placed: list[bytes | None] = []
-    for _tag, _typ, _cnt, raw in ordered:
-        if raw is not None and len(raw) > 4:
-            placed.append(struct.pack(e + "I", vstart + len(vals)))
-            vals += raw + (b"\0" if len(raw) % 2 else b"")
-        else:
-            placed.append(None if raw is None else raw.ljust(4, b"\0"))
-    strip_off = vstart + len(vals)
-    ifd = struct.pack(e + "H", n if declared_count is None else declared_count)
-    for (tag, typ, cnt, _raw), cell in zip(ordered, placed, strict=True):
-        cell = struct.pack(e + "I", strip_off) if cell is None else cell
-        ifd += struct.pack(e + "HHI", tag, typ, cnt) + cell
-    ifd += struct.pack(e + "I", next_ifd)
+    ifd = ifd_at(
+        8,
+        items,
+        e,
+        data,
+        next_ifd=next_ifd,
+        declared_count=declared_count,
+        sort=False,
+    )
     magic = b"II*\0" if e == "<" else b"MM\0*"
-    return magic + struct.pack(e + "I", ifd_offset) + ifd + bytes(vals) + data + tail
+    return magic + struct.pack(e + "I", ifd_offset) + ifd + tail
 
 
 def exif_block(

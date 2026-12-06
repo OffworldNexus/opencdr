@@ -1,5 +1,25 @@
-# cargo-deny policy (`make deny`). Permissive licenses only: GPL/LGPL/AGPL must never reach a shipped
+# cargo-deny policy (`make deny`). Permissive licenses only: GPL, LGPL and AGPL must never reach a shipped
 # WASM module, wheel or npm package (skill `security-invariants` §3).
+#
+# Owner decisions #70 and #3: OpenCDR is Apache-2.0 and must stay usable in closed-source commercial
+# projects, so the allow list is permissive-only. Two entries go beyond the usual set, each for one reason:
+#   - IJG (the libjpeg licence): needed by jpeg-encoder 0.7.1, `(MIT OR Apache-2.0) AND IJG`. Its
+#     attribution sentence is generated into THIRD-PARTY-NOTICES.md (`make notices`, tools/notices.toml).
+#   - MPL-2.0: only for the named exception below, option-ext (wasmtime's `cache` feature, not in the lean
+#     build). MPL-2.0 is file-level copyleft, so it is never allowed list-wide; the exception is unmodified.
+#
+# Dual-licence elections need no `clarify` block: an `A OR B` expression passes when one side is allowed, and
+# GPL/LGPL are not allowed, so the copyleft side is never the one that ships. The elections are recorded and
+# pinned in tools/notices.toml; the notices generator stops (exit 3) if a manifest's expression drifts:
+#   - ittapi 0.4.0 and ittapi-sys: `GPL-2.0-only OR BSD-3-Clause`, elected BSD-3-Clause
+#   - r-efi 6.0.0: `MIT OR Apache-2.0 OR LGPL-2.1-or-later`, elected MIT
+#
+# wasi-libc (C, compiled into the shipped WASM guests) is not a Cargo crate, so cargo-deny never sees it.
+# Its dlmalloc part is CC0-1.0 (public-domain dedication, decision #70); it is accepted in tools/notices.toml.
+#
+# webpki-roots (CDLA-Permissive-2.0) is reached only through wasmtime-wasi-http and is deliberately NOT
+# allowed: keep wasi-http out of every shipped dependency graph (#21). Allowing it needs an owner decision.
+
 [graph]
 all-features = true
 
@@ -13,9 +33,15 @@ allow = [
   "ISC",
   "Zlib",
   "Unicode-3.0",
-  "MPL-2.0",
+  "IJG",
 ]
 confidence-threshold = 0.9
+
+# A named exception, not a licence-wide allowance (owner decision #70): option-ext is MPL-2.0 only and
+# has no permissive alternative. It is used unmodified; any patch makes it a new review.
+[[licenses.exceptions]]
+crate = "option-ext"
+allow = ["MPL-2.0"]
 
 [bans]
 multiple-versions = "warn"

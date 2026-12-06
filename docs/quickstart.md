@@ -49,11 +49,11 @@ Disarm an image under a size and kind constraint with three commands, from the s
     ```
 
 !!! warning "Nothing is released yet"
-    Package names, commands, keys and the output format are the design target until the first release settles them.
+    Package names, commands, keys and the output format are the design target until the first release settles them. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available`.
 
 ## What the commands do
 
-`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The image is lossy WebP unless your policy names another target. The output depends only on the verified IR and your policy; metadata is dropped unless you keep it, and EXIF orientation is applied. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 > clean.webp`.
+`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The image is lossy WebP by default. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available`. The output depends only on the verified IR and your policy; metadata is dropped unless you keep named groups, and EXIF orientation is applied. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 > clean.webp`.
 
 ```mermaid
 flowchart LR
@@ -64,7 +64,7 @@ flowchart LR
 
 ## When the input breaks the constraint
 
-A 4000×3000 photo against `--max-dimensions 2048x2048` is fitted by default: it is decoded at 2048×1536, never enlarged, and the result reports `fitted`. With `--oversize reject` it is refused instead. Messages name the code, the limit and the setting to change, and never echo input bytes. The `note[fitted]` line goes to stderr and its wording is illustrative; the first run exits `0`, the second `3`.
+A 4000×3000 photo against `--max-dimensions 2048x2048` is fitted by default: it is decoded at 2048×1536, never enlarged, and the result reports `fitted`. With `--oversize reject` it is refused instead. Above a target's side limit, `--oversize fit` or another `--output-format` is the change. Messages name the code, the limit and the setting to change, and never echo input bytes. The `note[fitted]` line goes to stderr and its wording is illustrative; the first run exits `0`, the second `3`.
 
 ```console
 $ opencdr disarm photo.png -o clean.webp --kind image --max-dimensions 2048x2048
@@ -117,7 +117,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 | Exit | Meaning |
 |---|---|
 | 0 | Disarmed: the fresh image was written |
-| 2 | Usage error: a bad key or value, a missing `kind`, naming the valid choices; stopped before any input is read |
+| 2 | Usage error: a bad key or value, a missing `kind`, or an option that does not apply to the output, naming the valid choices; stopped before any input is read |
 | 3 | Rejected: a limit was reached, or the input was refused |
 | 4 | Internal error: a fault in the encoder or host core |
 

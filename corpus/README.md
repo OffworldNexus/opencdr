@@ -25,8 +25,33 @@ Every entry has all of these; an entry missing one is an error and covers nothin
 
 - `rows`: the curated Refs it proves, `rows = ["P03", "J07"]` (at most 8). Refs are in `docs/testing/CVE-COVERAGE.md`. An unknown Ref, or a not-applicable or deferred one, is an error.
 - `id`: a verified CVE id (a bare `CVE-YYYY-N` is fine), or a class slug. Every linked CVE row's Id must be this id or start with `<id>-`.
-- `format`: one of `png`, `apng`, `jpeg`, `gif`, `webp`, `bmp`, `tiff`. The `file` extension must match it: `.png` for png, `.apng` or `.png` for apng, `.jpg` or `.jpeg` for jpeg, `.gif`, `.webp`, `.bmp`, `.tif` or `.tiff`.
+- `format`: one of `png`, `apng`, `jpeg`, `gif`, `webp`, `bmp`, `tiff`, or an identify-only format that is named and refused, never decoded: `jp2`, `j2k`, `cr2`, `cr3`, `crw`, `orf`, `rw2`, `raf`, `mrw`, `x3f`, `svg`. The `file` extension must match it: `.png` for png, `.apng` or `.png` for apng, `.jp2`, `.jpx`, `.jpm` or `.jph` for jp2, `.j2k`, `.j2c` or `.jpc` for j2k, the format's own extension for the vendor RAW formats and svg, `.jpg` or `.jpeg` for jpeg, `.gif`, `.webp`, `.bmp`, `.tif` or `.tiff`.
 - `file`: the input, a plain name directly in the entry directory (not a symlink). `sha256` (64 lowercase hex) and `bytes` must match that file. The file is hashed in chunks and never decoded; its magic bytes are not checked, because hostile entries are malformed on purpose.
+
+## Manifest: the optional `[policy]` table
+
+An entry that must run under a particular Policy (for example IMG-4's metadata groups: the honest decoder
+drops fields outside the groups, so the oracle needs the groups to tell a dropped field from a leak) adds a
+`[policy]` table after the plain keys:
+
+```toml
+[policy]
+metadata_groups = ["exif", "icc"]
+metadata = "groups"
+```
+
+- **Flat and bounded.** Keys are lowercase setting names (`[a-z][a-z0-9_]*`, at most 64 characters, at most 32
+  keys). A value is a bool, an integer (|n| at most 2^53), a printable string (at most 256 characters) or a list
+  of at most 64 such strings. Nested tables, floats and dates are `CVE_MANIFEST_POLICY`; so is any other shape,
+  and the message names the key when it is a valid setting name, never the value. A `policy` that is not a table is `CVE_MANIFEST_FIELD_TYPE`.
+- **Meaning is not checked here.** The manifest layer does not know the policy keys (they belong to the policy
+  crate), so a misspelt setting is caught by the oracle when it builds the Policy, not by `make cve`.
+- **Without the table nothing changes.** `Manifest.policy` is then empty; the oracle runs the entry under the
+  default Policy plus the manifest's ceilings, as before.
+- **The oracle receives it.** The injected runner of `scripts/cve_ledger.py` gets `Analysis.manifests`, each
+  `Manifest` carrying its read-only `policy` (lists as tuples). The skill `cve-corpus` schema is documented
+  elsewhere and is not part of this change; it still needs the `policy` line (harness work).
+- **A `[policy]` change is a loosening.** Adding or changing `[policy]` on an existing entry loosens its expectation: it is allowed only when the issue's `## Paths` and `## Goal` cover it. `[policy]` never relaxes `must_not_contain` or the canary, except for fields the policy keeps.
 
 The directory name is a free slug (letters, digits, `.`, `_`, `-`). Directories beginning with `_` or `.` are tooling (`_lib/`) and are skipped, unless they hold a `cve.toml`, which is an error (`CVE_MANIFEST_HIDDEN`).
 
@@ -53,13 +78,13 @@ The directory name is a free slug (letters, digits, `.`, `_`, `-`). Directories 
 
 `make` prints `Error 1` and exits 2 when a gate fails; `bash scripts/cve.sh --release` shows the script's own code.
 Errors read `CODE path: message`, with the directory name escaped. Codes are defined in `scripts/cve_model.py`,
-`scripts/cve_manifests.py`, `scripts/cve_ledger.py` and `scripts/cve_links.py`.
+`scripts/cve_manifests.py`, `scripts/cve_policy.py`, `scripts/cve_ledger.py` and `scripts/cve_links.py`.
 
 ## Entries
 
 | Folder | Entries | What |
 |---|---|---|
-| `image/` | 624 | Generic hostile families and past CVEs for PNG, APNG, JPEG, GIF, WebP, BMP and TIFF, 26,614,472 bytes of inputs. Layout, families, CVE table and gaps: `corpus/image/README.md`. Check drift with `uv run --no-project corpus/image/regen_check.py` |
+| `image/` | 659 | Generic hostile families and past CVEs for PNG, APNG, JPEG, GIF, WebP, BMP and TIFF, plus inert identify-only inputs (JPEG 2000, vendor camera RAW, SVG prologues), 26,618,352 bytes of inputs. Layout, families, CVE table and gaps: `corpus/image/README.md`. Check drift with `uv run --no-project corpus/image/regen_check.py` |
 
 `make guard` refuses a plain file over 64 KiB here, and a Git LFS file that was stored as raw bytes. Check for
 pointer files with `uv run --no-project tools/lfs_check.py corpus`; the fix is `git lfs install --local && git lfs pull`.

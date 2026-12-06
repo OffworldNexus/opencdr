@@ -30,6 +30,8 @@ from cve_model import (
     Manifest,
     Problem,
 )
+from cve_policy import check as check_policy
+from cve_policy import freeze
 
 MAX_MANIFEST_BYTES = 64 * 1024
 HASH_CHUNK_BYTES = 1 << 20
@@ -50,6 +52,18 @@ MANIFEST_FORMATS: dict[str, tuple[str, ...]] = {
     "webp": (".webp",),
     "bmp": (".bmp",),
     "tiff": (".tif", ".tiff"),
+    # Identified and refused, never decoded (corpus family `identify`).
+    "jp2": (".jp2", ".jpx", ".jpm", ".jph"),
+    "j2k": (".j2k", ".j2c", ".jpc"),
+    "cr2": (".cr2",),
+    "cr3": (".cr3",),
+    "crw": (".crw",),
+    "orf": (".orf",),
+    "rw2": (".rw2",),
+    "raf": (".raf",),
+    "mrw": (".mrw",),
+    "x3f": (".x3f",),
+    "svg": (".svg",),
 }
 REQUIRED = (
     "id",
@@ -90,6 +104,7 @@ FIELD_TYPES: dict[str, type] = {
     "must_contain": list,
     "max_memory_mb": int,
     "max_fuel": int,
+    "policy": dict,
 }
 
 
@@ -170,6 +185,7 @@ def load_manifest(cls: str, entry: Path, problems: list[Problem]) -> Manifest | 
         if isinstance(sources, list)
         else (),
         ident,
+        freeze(data.get("policy")),
     )
 
 
@@ -387,6 +403,8 @@ def _check_fields(
                     f"{rel}: field '{name}' has the wrong type",
                 )
             )
+        elif expected is dict:
+            problems.extend(check_policy(rel, value))
     _check_values(rel, cls, data, problems)
 
 
