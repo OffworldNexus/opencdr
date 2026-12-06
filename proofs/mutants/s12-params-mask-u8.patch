@@ -1,0 +1,15 @@
+Mutant: Params.bytes writes the mask as u8 (length kept)
+Killed-by: OpenCDR/IR/VerifierCases.lean OpenCDR/IR/VerifierMaskCases.lean
+Why: Bits 8-13 of meta_fields never reach the verifier: the verifier refuses field 11 under the full mask while the spec accepts it (verdict case), and the mask matrix cells of bits 8-13.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -167,7 +167,7 @@
+ `meta_fields u16` at offset 24 and six zero bytes (#181). -/
+ def Params.bytes (p : Params) : List UInt8 :=
+   u16 IR_VERSION ++ u16 KIND_IMAGE ++ u32 p.maxWidth ++ u32 p.maxHeight ++ u16 p.colorSpace
+-    ++ u16 p.flags ++ u64 p.maxPixels ++ u16 p.metaMask ++ u16 0 ++ u32 0
++    ++ u16 p.flags ++ u64 p.maxPixels ++ u8 p.metaMask ++ u8 0 ++ u16 0 ++ u32 0
+ 
+ /-- `fieldKept p id`: `Meta` field `id` may appear under the mask (bit `id − 1`, #181). -/
+ def fieldKept (p : Params) (id : Nat) : Bool :=

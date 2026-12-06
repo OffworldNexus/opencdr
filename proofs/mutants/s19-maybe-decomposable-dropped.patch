@@ -1,0 +1,15 @@
+Mutant: maybeOk without the decomposable-starter refusal (spec twin of M1)
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Admits é U+0323, which NFC changes; nfc case [0xE9, 0x0323].
+
+--- a/OpenCDR/IR/Text.lean
++++ b/OpenCDR/IR/Text.lean
+@@ -188,7 +188,7 @@
+     | none => true
+   else
+     match lastStarter T revBefore with
+-    | some s => !inRanges T.decomposable s
++    | some s => true
+         && (!T.composes s c || (marksSince T revBefore).any fun m => T.cccOf m == T.cccOf c)
+     | none => true
+ 

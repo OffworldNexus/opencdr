@@ -1,0 +1,15 @@
+Mutant: metadata ids non-decreasing instead of strictly ascending
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Admits a repeated field; case [make, make].
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -287,7 +287,7 @@
+   | none => false
+ 
+ def strictlyAscending : List Nat → Bool
+-  | a :: b :: rest => a < b && strictlyAscending (b :: rest)
++  | a :: b :: rest => a ≤ b && strictlyAscending (b :: rest)
+   | _ => true
+ 
+ def metaOk (P : Profile) (p : Params) (metadata : List MetaEntry) : Bool :=

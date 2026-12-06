@@ -1,0 +1,15 @@
+Mutant: bandCount rounds down
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Drops the short last band (rows the encoder never receives); case '8-bit RGBA at 65,535, three rows'.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -50,7 +50,7 @@
+ /-- Rows per band: as many whole rows as fit in `BAND_BYTES`, at least one. -/
+ def bandRows (width : Nat) (l : Layout) : Nat := max 1 (BAND_BYTES / rowBytes width l)
+ def bandCount (width height : Nat) (l : Layout) : Nat :=
+-  (height + bandRows width l - 1) / bandRows width l
++  height / bandRows width l
+ /-- The derived body length of every `Rows` frame of one picture, in order. -/
+ def bandLengths (width height : Nat) (l : Layout) : List Nat :=
+   (List.range (bandCount width height l)).map fun i =>

@@ -22,7 +22,7 @@ Goal: state what the shipped verifier must satisfy, before any verifier proof, s
 
 - **R1** `proofs/` builds with `lake build` (Lean `v4.36.0`). The spec modules never import a verifier, and `Abi.lean` never imports the spec.
 - **R2** Each theorem of ADR-0004 decision 3 names the attack it rules out and its consumer. None restates another.
-- **R3** Kernel cases show that the spec's decision procedure `safeIRb` accepts the minimal gray8, RGBA8 and RGBA16 streams. They also show it refuses every hostile case of `images-ir.md` §8. These become kernel-checked refusals of `SafeIR` once T4 is proved (slice 1).
+- **R3** Kernel cases show that the spec's decision procedure `safeIRb` accepts the minimal gray8, RGBA8 and RGBA16 streams. They also show it refuses every hostile case of `images-ir.md` §8. With T4 proved (#131), `safeIRb_iff` makes each of them a kernel-checked refusal of `SafeIR`.
 - **R4** `lake build --wfail Gate` passes only with T1, T2, T4 and T5 proved, using the standard axioms.
 - **R5** Each theorem and audit has a mutant that must break it (§5).
 - **R6** Each fallback condition is a `key=value` line printed by `make proofs-measure` (§6).
@@ -86,7 +86,7 @@ Kernel cases (each paired with `safeIRb` through `verdict` where a `Params` can 
 
 **Rust reference (#133) mirrors** (the per-Meta-frame bit test in the Rust reference's `parse` lands with #133; the 32-byte params refusals are already in `opencdr-ir`'s `VerifierParams`); its fuzz and differential draw the fourth word from `0`, every union of groups, each single bit 0–13, the reserved values above and random `u64`, each under every metadata mode, and run the exhaustive 14 × 14 matrix of single-bit masks against one-field streams of every id.
 
-**Independent review of `SafeIR_v1`.** The spec's author is not the verifier's author (#87). `review-sec` attacked the spec for streams it admits that `ir-contract` forbids, and found none (§9). Before T1 is claimed, a person who wrote neither the spec nor the verifier reviews `Spec.lean` and `Text.lean` against `images-ir.md` §4.4–§4.7.
+**Independent review of `SafeIR_v1`.** The spec's author is not the verifier's author (#87). `review-sec` attacked the spec for streams it admits that `ir-contract` forbids, and found none (§9). The rule-by-rule checklist is [ir-proofs-review.md](ir-proofs-review.md) (#131): an independent reviewer fills it, then a person who wrote neither the spec nor the verifier signs off `Spec.lean`, `Text.lean` and `Wire.lean` against `images-ir.md` §4.4–§4.7 before T1 is claimed.
 
 ## 3. Text predicate amendment (ADR-0002 decision 5, proposed)
 
@@ -257,7 +257,7 @@ Research go/no-go items 1–8 map as follows:
 
 ## 5. Non-vacuity: the mutant set
 
-`make proofs` applies each patch under `proofs/mutants/` to a scratch copy. Each one must fail the proof build, the audit, or a kernel or differential case. The spec and audit columns run now; the verifier column runs from #87.
+`make proofs` applies each patch under `proofs/mutants/` to a scratch copy. Each one must fail the proof build, the audit, or a kernel or differential case. The spec column runs now (`scripts/proofs-mutants.sh`, #131; kill table below); the verifier column runs from #87.
 
 | Verifier mutant (#87) | Killed by | Spec or audit mutant | Killed by |
 |---|---|---|---|
@@ -273,6 +273,38 @@ Research go/no-go items 1–8 map as follows:
 | `Meta` mask check removed (#181) | T1; "out-of-mask" | `metaOk` without `fieldKept` | case "out-of-mask" |
 | mask tested at bit `id` instead of `id − 1` | T1, T2; "bit `id − 1` boundary" | `Params.ok` without the mode/mask equivalence | cases "mode none with a mask", "mode on, no mask" |
 | `w3 >>> 14 = 0` dropped; mode/mask equivalence one-way | T1; "reserved bits", "mode on, no mask" | `Params.bytes` writes the mask as `u8` | T1 (bits 8–13); "full mask" |
+
+**Kill table of the spec column (#131).** `scripts/proofs-mutants.sh` first builds the unmutated tree, which must pass. It then applies each patch of `proofs/mutants/` exactly (no fuzz) to its own scratch copy. A mutant counts as killed only when `lake build` fails in a file its `Killed-by:` line names. A failure elsewhere, a patch that no longer applies, a passing build or a timeout fails the run. Rows s01–s12 are the §5 column; s13–s24 were added by #131 for the definitions that column did not cover. Run of 2026-12-06: 24 killed of 24, `exit 0`, about four minutes.
+
+| Patch | Mutant | Killed at | Why it dies |
+|---|---|---|---|
+| s01 | `frame_count` written as `u16` | `Proofs/Canonical.lean`, header field equalities | T4 is false (65,536 frames read back as 0) |
+| s02 | `isolatesBalanced` accepts a final depth > 0 | `Proofs/Bidi.lean`, `xRun_balanced` | T5 is false |
+| s03 | `hardDeny` without U+202A–U+202E | `Proofs/Bidi.lean`, `okAt_bad`; also `AuditCases` | T5 is false for a table admitting RLO |
+| s04 | balance check dropped from `cpsOk` | `Proofs/Bidi.lean`, `cpsOk_bidi_contained` | T5 is false (stray PDI) |
+| s05 | `canonicallyOrdered` uses `<` | `Cases`, `a U+0316 U+0316` accepted | refuses NFC text |
+| s06 | VS1 admitted after a base | `Cases`, `U+2764 U+FE00` refused | admits a selector outside the set |
+| s07 | ZWJ asks about the code point after it | `Cases`, ZWJ after virama accepted | refuses a conjunct |
+| s08 | `bandCount` rounds down | `Cases`, the minimal gray8 stream | drops the short last band |
+| s09 | `BAND_BYTES = 262144` | `Spec.lean`, `FitsBand` for every layout | a 16-bit RGBA row no longer fits |
+| s10 | `metaOk` without `fieldKept` | `Cases`, out-of-mask field refused | admits a field the mask excludes |
+| s11 | `Params.ok` without the mode/mask equivalence | `Cases`, "mode none with a mask" | admits a mask under `none` |
+| s12 | `Params.bytes` writes the mask as `u8` | `VerifierCases`, `verdict pk` with field 11 | bits 8–13 never reach the verifier |
+| s13 | `frame_count < 2³²` dropped from `pageOk` | `Proofs/Canonical.lean`, the bound | T4 is false (2³² read back as 0) |
+| s14 | T4's proof replaced by `sorry` (audit) | `Theorems.lean`, `#assert_standard_axioms` | the default build refuses `sorryAx` |
+| s15 | `max_width ≤ 65,535` dropped from `Params.ok` | `Proofs/Canonical.lean`, the width bound | T4 is false (width 2³²) |
+| s16 | the delay bound dropped from `animFrameOk` | `Proofs/Canonical.lean`, the delay bound | T4 is false (delay 2³²) |
+| s17 | the text cap dropped from `metaValueOk` | `Cases`, 65-byte `camera_make` refused (case added by #131) | `parse` ignores `byte_len`, so T4 cannot pin the cap. Before the new case only the verifier's verdict pairs (`VerifierCases`, over-cap text) killed it, so the cap was pinned through the verifier, not by a spec case |
+| s18 | `frame_count` and `loop_count` swapped in the header | `Proofs/Canonical.lean`, header field equalities | T4 is false |
+| s19 | `maybeOk` without the decomposable-starter refusal (M1's spec twin) | `Cases`, `é U+0323` refused | admits non-NFC text |
+| s20 | `composes` without Hangul arithmetic | `Cases`, `U+1100 U+1161` refused | admits non-NFC text |
+| s21 | `fieldKept` at bit `id` (spec twin of the #87 row) | `Cases`, mask 1 admits field 1 | the mask names the wrong field |
+| s22 | metadata ids non-decreasing | `Cases`, `[make, make]` refused | admits a repeated field |
+| s23 | isolate depth 5 | `Cases`, depth 5 refused | admits deeper nesting than pinned |
+| s24 | every band full height | `Cases`, the minimal gray8 stream | writes rows past the picture |
+
+The first run killed s06 and s10 outside their listed files. In each, a proof broke on the order of `okAt`'s branches or of `metaOk`'s conjuncts, although T5 and T4 still hold under those mutants, and the case files that import `Theorems` never built. `okAt_bad` (`Proofs/Bidi.lean`) now evaluates the twelve refused code points one by one. `metaOk_entries` and `pageFits_of_ok` (`Proofs/Canonical.lean`) take conjuncts by name, not position. A proof now fails only where its theorem stops holding. When the killer is T4 or T5, the case files downstream of `Theorems` do not build, so those mutants have one killer, not two.
+
 
 ## 6. Fallback conditions (ADR-0004 decision 7)
 
@@ -313,7 +345,7 @@ $ make proofs-measure   # the keys of §6
 
 ## 8. Slices
 
-1. **T4 and the spec sign-off** (`proofs/**`; architect or implementer). Prove `canonical`; the independent person review of §2 signs off; add the spec mutants of §5. Afterwards `lake build Gate` fails only for want of #87's verifier.
+1. **T4 and the spec sign-off** (`proofs/**`; architect or implementer). Prove `canonical`; the independent person review of §2 signs off; add the spec mutants of §5. Afterwards `lake build Gate` fails only for want of #87's verifier. **Status (#131):** T4 proved; the spec mutants run (§5, 24 of 24 killed); the checklist is filled by an independent agent reviewer ([ir-proofs-review.md](ir-proofs-review.md)); `Gate` fails only on #87's `certified` and `tables_wellFormed`. Open: the person's sign-off.
 2. **Table generator** (`tools/gen_ucd_tables.py`, `crates/opencdr-ir/src/tables/v1.rs`, `proofs/OpenCDR/IR/Tables/V1.lean`). One `uv` script writes both, from the pinned UCD files with SHA-256 recorded. `make tables-check` regenerates and diffs. It also runs the §4 exhaustive tests.
 3. **Lean verifier, T1 and T2** (#87). Covers `Verifier.lean`, the wasm build in `crates/opencdr-verifier/`, `scripts/proofs.sh` (with `measure`), and the `proofs` and `proofs-measure` Makefile targets (`proofs` joins `GATES` and `check`). It also adds the verifier mutants and the allow list.
 4. **Reference verifier and differential** (`crates/opencdr-ir`). Covers the Rust reference written from the spec by an author who did not write the Lean verifier, its fuzz and mutation gates, and the differential: wasm, Rust, bignum-trapping native, the spec's `parse` against the encoder's reader.
@@ -366,3 +398,19 @@ $ make proofs-measure   # the keys of §6
 | arch 12: estimates; static-data claim | labelled as estimates measured by task C. The trees are literal constructor terms built at initialisation, not static data: static constructor objects truncate `UInt64` fields on wasm32 unless `LEAN_EMSCRIPTEN` is defined; the build's gate checks the emitted C |
 | arch 13: `pairKey` in the spec | **declined**: `WellFormed` and the verifier share the one definition, so the bridge is literal; `Tables.lean` is data-only and verifier-importable |
 | arch 14: slicing order | "Order and writers" in §3.1 |
+
+**#131 (T4, the spec review, the spec mutants).** T4 is proved with no spec change: every field `docOk` admits already fits its wire width. `review-arch` reviewed the diff; `review-sec`, as independent reviewer, filled [ir-proofs-review.md](ir-proofs-review.md), and its findings and resolutions are in §7 of that page.
+
+| Finding | Resolution |
+|---|---|
+| arch B1, M1: a mutant can be killed for the wrong reason (s10, s13 broke proofs by conjunct position) | `metaOk_entries`, `pageFits_of_ok` and `okAt_bad` no longer depend on positions; the runner checks the killer's file and prints the line; the kill table records each line (§5) |
+| arch M2, m4, m5: no baseline, fuzz allowed, no timeout | the runner builds the unmutated tree first, applies with `--fuzz=0`, and bounds each build (`MUTANT_TIMEOUT`) |
+| arch M3: audit mutants cannot be killed (axiom checks only in `Gate`, which the default build skips) | the T4, `safeIRb_iff` and T5 axiom checks moved into `Theorems.lean`; mutant s14 (`sorry` in T4) is killed by them |
+| arch M4: `Gate` checked names, not statements | `Gate` states `t1_t2` (T1 and T2 for every well-formed table) and `v1_wellFormed` and checks them by term. `exports_eq` stays a name, because its statement depends on #87's export wrappers |
+| arch M5: "one byte form" overclaimed for T4 | reworded in `Theorems.lean` and the ADR-0004 T4 row: T4 gives one reading per stream; one byte form per document is `SafeIR`'s definition |
+| arch M6: guardrail lines missing on T1, T2, T5, `safeIRb_iff` | each states what it rules out and who relies on it |
+| arch M7: kill table claimed before it existed | §5 has it |
+| arch M8: unmutated definitions | s13–s24 added; s17 led to a new spec case (the text cap). **Deferred to #87:** the verifier column of §5 and M1–M5 of §3.1 as committed patches (most are killable now by `VerifierCases`, `VerifierMaskCases` and `VerifierMaybeCases`; T1 and T2 are needed only for the rest), `le` endianness, and the data rows (`layoutsV1`, `metaFields`, `Params.flags`) |
+| arch m1, m2, m6, m7, m8, n1, n2 | duplicate `le_length`/`u32_length` removed from `VerifierCases`; the `scoped` simp note names `open OpenCDR.IR.Proofs`; unused hypothesis dropped; docstring bound corrected; README wording; s07 renamed; W16 byte count |
+| arch m3: the runner skips the toolchain pin | **declined here**: the pin guards the emitted C; `make proofs` (#87) runs it once before every Lean step, the mutants included |
+| arch n3, n4, n5 | **declined**: the two `Proofs` namespaces never meet (`Theorems` names both in full); the list lemmas move when a second proof needs them; the `metaFields` lookup lemma is small and kernel-checked |

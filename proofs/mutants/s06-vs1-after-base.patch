@@ -1,0 +1,15 @@
+Mutant: VS1 (U+FE00) admitted after an emoji base
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Admits a variation selector outside the narrowed set; case 'VS1' (U+2764 U+FE00).
+
+--- a/OpenCDR/IR/Text.lean
++++ b/OpenCDR/IR/Text.lean
+@@ -196,7 +196,7 @@
+ def okAt (T : Tables) (revBefore : List Nat) (c : Nat) (after : List Nat) : Bool :=
+   if c == ZWJ then viramaBefore T revBefore
+   else if c == ZWNJ then viramaBefore T revBefore || (joinsLeft T revBefore && joinsRight T after)
+-  else if c == VS15 || c == VS16 then
++  else if c == VS15 || c == VS16 || c == 0xFE00 then
+     match revBefore.head? with
+     | some p => inRanges T.emojiVsBases p
+     | none => false

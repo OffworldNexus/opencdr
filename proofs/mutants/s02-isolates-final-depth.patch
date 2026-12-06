@@ -1,0 +1,15 @@
+Mutant: isolatesBalanced accepts a final depth > 0
+Killed-by: OpenCDR/IR/Proofs/Bidi.lean OpenCDR/IR/Cases.lean
+Why: T5 is false (an unclosed LRI leaves an isolate open after the field); case 'unclosed isolate'.
+
+--- a/OpenCDR/IR/Text.lean
++++ b/OpenCDR/IR/Text.lean
+@@ -215,7 +215,7 @@
+ /-- Isolate structure: every LRI/RLI/FSI is closed by a PDI later in the same string, every PDI
+ closes one, and nesting never exceeds `MAX_ISOLATE_DEPTH`. -/
+ def isolatesBalanced : Nat → List Nat → Bool
+-  | depth, [] => depth == 0
++  | _, [] => true
+   | depth, c :: rest =>
+     if isIsolateOpen c then depth + 1 ≤ MAX_ISOLATE_DEPTH && isolatesBalanced (depth + 1) rest
+     else if c == PDI then depth > 0 && isolatesBalanced (depth - 1) rest

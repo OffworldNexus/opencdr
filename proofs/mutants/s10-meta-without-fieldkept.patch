@@ -1,0 +1,15 @@
+Mutant: metaOk without fieldKept
+Killed-by: OpenCDR/IR/Cases.lean OpenCDR/IR/VerifierMaskCases.lean
+Why: Admits a metadata field the policy's mask excludes; case 'out-of-mask'.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -292,7 +292,7 @@
+ 
+ def metaOk (P : Profile) (p : Params) (metadata : List MetaEntry) : Bool :=
+   (p.metaMode != .none || metadata.isEmpty) && strictlyAscending (metadata.map (·.field))
+-    && metadata.all (metaEntryOk P.text) && metadata.all (fun e => fieldKept p e.field)
++    && metadata.all (metaEntryOk P.text)
+ 
+ def animFrameOk (still : Bool) (width height : Nat) (l : Layout) (f : AnimFrame) : Bool :=
+   (if still then f.delayMs == 0 else f.delayMs ≤ MAX_DELAY_MS)

@@ -328,6 +328,12 @@ example : safeIRb P pk (serialise (withMeta [⟨8, .utcOffset 7⟩])) = false :=
 example : safeIRb P pk (serialise (withMeta [⟨1, .text (utf8EncodeAll [0x202E, 0x61])⟩])) = false :=
   by decide
 example : safeIRb P pk (serialise (withMeta [⟨1, .text []⟩])) = false := by decide
+-- Text at the field's cap (64 bytes for `camera_make`) accepted, one byte over refused (mutant s17:
+-- `parse` does not read `byte_len`, so T4 cannot pin the cap; these cases do).
+example : safeIRb P pk (serialise (withMeta [⟨1, .text (List.replicate 64 0x61)⟩])) = true := by
+  decide
+example : safeIRb P pk (serialise (withMeta [⟨1, .text (List.replicate 65 0x61)⟩])) = false := by
+  decide
 example : safeIRb P pk (serialise (withMeta [⟨15, .count 1⟩])) = false := by decide
 
 /-! ## Pages, alpha twin and colour-space rows (ADR-0002 decisions 1-3 and 8, amended by #128) -/

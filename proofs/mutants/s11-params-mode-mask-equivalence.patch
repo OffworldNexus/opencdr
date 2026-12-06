@@ -1,0 +1,15 @@
+Mutant: Params.ok without the mode/mask equivalence
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Admits a non-zero mask under metadata mode none; case 'mode none with a mask'.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -155,7 +155,7 @@
+     -- the codes must fit their wire fields (`layout` in flags bits 8-15, `color_space` a u16)
+     && p.layout < 256 && p.colorSpace < 2 ^ 16
+     -- the mask has the 14 field bits only, and is zero exactly when the metadata mode is `none`
+-    && p.metaMask < 2 ^ 14 && ((p.metaMode == .none) == (p.metaMask == 0))
++    && p.metaMask < 2 ^ 14
+ 
+ /-- `flags u16`: bit 0 animation, bits 1-2 metadata mode, bit 3 pages permitted, bit 4 alpha twin
+ accepted, bits 5-7 zero, bits 8-15 the layout code (ADR-0002 decision 8). -/

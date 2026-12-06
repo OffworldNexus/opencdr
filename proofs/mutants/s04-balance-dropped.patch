@@ -1,0 +1,15 @@
+Mutant: balance check dropped from cpsOk
+Killed-by: OpenCDR/IR/Proofs/Bidi.lean OpenCDR/IR/Cases.lean
+Why: T5 is false (a stray PDI closes an isolate opened around the field); case 'stray PDI'.
+
+--- a/OpenCDR/IR/Text.lean
++++ b/OpenCDR/IR/Text.lean
+@@ -222,7 +222,7 @@
+     else isolatesBalanced depth rest
+ 
+ def cpsOk (T : Tables) (cps : List Nat) : Bool :=
+-  allOkAt T [] cps && canonicallyOrdered T 0 cps && isolatesBalanced 0 cps
++  allOkAt T [] cps && canonicallyOrdered T 0 cps
+ 
+ /-- The text predicate on bytes: well-formed UTF-8 whose code points satisfy `cpsOk`. -/
+ def textOk (T : Tables) (bytes : List UInt8) : Bool :=

@@ -1,0 +1,15 @@
+Mutant: metaValueOk without the text cap
+Killed-by: OpenCDR/IR/Cases.lean OpenCDR/IR/VerifierCases.lean
+Why: Admits a 65-byte camera_make; the spec cap cases added by #131 (parse ignores byte_len, so T4 cannot kill it), and the verifier verdict pairs on over-cap text.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -270,7 +270,7 @@
+ def intIn (z : Int) (lo hi : Int) : Bool := decide (lo ≤ z) && decide (z ≤ hi)
+ 
+ def metaValueOk (T : Tables) : MetaKind → MetaValue → Bool
+-  | .text cap, .text b => 1 ≤ b.length && b.length ≤ cap && textOk T b
++  | .text _, .text b => 1 ≤ b.length && textOk T b
+   | .dateTime, .dateTime y mo d h mi s =>
+       1 ≤ y && y ≤ 9999 && 1 ≤ mo && mo ≤ 12 && 1 ≤ d && d ≤ daysIn y mo && h ≤ 23 && mi ≤ 59
+         && s ≤ 59

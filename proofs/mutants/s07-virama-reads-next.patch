@@ -1,0 +1,15 @@
+Mutant: the ZWJ rule asks viramaBefore about the code points after it, not before
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Refuses a Devanagari conjunct and admits ZWJ before a virama; case 'ZWJ after virama'.
+
+--- a/OpenCDR/IR/Text.lean
++++ b/OpenCDR/IR/Text.lean
+@@ -194,7 +194,7 @@
+ 
+ /-- Whether code point `c` may stand between `revBefore` (reversed) and `after`. -/
+ def okAt (T : Tables) (revBefore : List Nat) (c : Nat) (after : List Nat) : Bool :=
+-  if c == ZWJ then viramaBefore T revBefore
++  if c == ZWJ then viramaBefore T after
+   else if c == ZWNJ then viramaBefore T revBefore || (joinsLeft T revBefore && joinsRight T after)
+   else if c == VS15 || c == VS16 then
+     match revBefore.head? with

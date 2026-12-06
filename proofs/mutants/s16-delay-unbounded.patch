@@ -1,0 +1,15 @@
+Mutant: animFrameOk without delay_ms <= 655,350
+Killed-by: OpenCDR/IR/Proofs/Canonical.lean
+Why: T4 is false: a delay of 2^32 is written as 0.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -295,7 +295,7 @@
+     && metadata.all (metaEntryOk P.text) && metadata.all (fun e => fieldKept p e.field)
+ 
+ def animFrameOk (still : Bool) (width height : Nat) (l : Layout) (f : AnimFrame) : Bool :=
+-  (if still then f.delayMs == 0 else f.delayMs ≤ MAX_DELAY_MS)
++  (if still then f.delayMs == 0 else true)
+     && f.bands.map List.length == bandLengths width height l
+ 
+ /-- The page's layout is the policy's, or its alpha twin when the params accept it. -/

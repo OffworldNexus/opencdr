@@ -14,8 +14,9 @@ never from a verifier. Nothing here imports the verifier.
   cross-checked against an independent library). The security-critical denials that never change
   between Unicode versions (`hardDeny`) and the context set are fixed here, so the bidi theorem
   does not depend on the generated data.
-* `Bidi.xRun` is a model of the explicit-embedding rules X1-X8 of UAX #9, used only to state
-  what downstream renderers rely on (`text_bidi_contained` in `Theorems.lean`).
+* `Bidi.xRun` is a model of the explicit-embedding rules X1-X8 of UAX #9 only, used to state
+  `text_bidi_contained` (`Theorems.lean`); strong characters at a field's edge still affect neutrals
+  beside it (W, N, I rules), so a consumer isolates each field.
 -/
 
 namespace OpenCDR.IR.Text
@@ -114,9 +115,10 @@ def isNoncharacter (c : Nat) : Bool := (0xFDD0 ≤ c && c ≤ 0xFDEF) || c % 0x1
 every code point of General Category `Cc`, `Cf`, `Zl`, `Zp` and every `Default_Ignorable_Code_Point`,
 as listed in UCD 18.0.0 (`DerivedGeneralCategory.txt`, `DerivedCoreProperties.txt`). This covers
 the C0 and C1 controls and every Bidi_Class B or S separator, the embeddings and overrides
-LRE RLE PDF LRO RLO, invisible and format characters, every variation selector, the tag block and
-the Hangul fillers. The generated `allowed` table excludes them too; listing them here keeps the
-bidi theorem and the "no invisible or format character" claim independent of the generator. -/
+LRE RLE PDF LRO RLO, default-ignorable and format characters, every variation selector, the tag
+block and the Hangul fillers. The generated `allowed` table excludes them too; listing them here keeps
+T5 and "no default-ignorable or format character" independent of the generator (blank-looking
+characters such as U+3000 or U+2800 are neither, and pass). -/
 def hardDenyRanges : List (Nat × Nat) :=
   [(0x0000, 0x001F), (0x007F, 0x009F), (0x00AD, 0x00AD), (0x034F, 0x034F), (0x0600, 0x0605),
    (0x061C, 0x061C), (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2),

@@ -29,11 +29,19 @@ theorem xStep_neutral (fsi : List Nat → Bool) (s : XState) (c : Nat) (rest : L
   have : c ≠ 0x202B ∧ c ≠ 0x202A ∧ c ≠ 0x202E ∧ c ≠ 0x202D ∧ c ≠ 0x202C := by omega
   simp [xStep, LRI, RLI, FSI, PDI, this, h3, h4, h2]
 
-theorem hardDeny_neutral (c : Nat) (h : hardDeny c = false) :
-    ¬ (0x202A ≤ c ∧ c ≤ 0x202E) ∧ isParagraphSeparator c = false := by
-  simp [hardDeny, hardDenyRanges, inRanges, isNoncharacter] at h
-  simp [isParagraphSeparator]
-  omega
+/-- An embedding or override control, or a paragraph separator, is refused wherever it stands: each
+of these twelve code points is in `hardDeny` and in no branch of the context set. Evaluated per code
+point, so the proof does not depend on how `okAt` orders its branches. -/
+theorem okAt_bad (T : Tables) (rb : List Nat) (c : Nat) (after : List Nat)
+    (hb : (0x202A ≤ c ∧ c ≤ 0x202E) ∨ isParagraphSeparator c = true) : okAt T rb c after = false := by
+  have : c = 0x202A ∨ c = 0x202B ∨ c = 0x202C ∨ c = 0x202D ∨ c = 0x202E ∨ c = 0x0A ∨ c = 0x0D ∨
+      c = 0x1C ∨ c = 0x1D ∨ c = 0x1E ∨ c = 0x85 ∨ c = 0x2029 := by
+    rcases hb with hb | hb
+    · omega
+    · simp [isParagraphSeparator] at hb; omega
+  rcases this with h | h | h | h | h | h | h | h | h | h | h | h <;> subst h <;>
+    simp [okAt, hardDeny, hardDenyRanges, inRanges, isNoncharacter, isBidiMark, isIsolateOpen,
+      ZWJ, ZWNJ, VS15, VS16, LRM, RLM, ALM, LRI, RLI, FSI, PDI]
 
 theorem okAt_good (T : Tables) (rb : List Nat) (c : Nat) (after : List Nat)
     (h : okAt T rb c after = true) : isIsolateOpen c = true ∨ c = PDI ∨ Neutral c := by
@@ -43,21 +51,12 @@ theorem okAt_good (T : Tables) (rb : List Nat) (c : Nat) (after : List Nat)
   · exact Or.inr (Or.inl hp)
   right; right
   have hc' : isIsolateOpen c = false := by simpa using hc
-  suffices ¬ (0x202A ≤ c ∧ c ≤ 0x202E) ∧ isParagraphSeparator c = false from
-    ⟨this.1, this.2, hc', hp⟩
-  by_cases hctx : c = ZWJ ∨ c = ZWNJ ∨ c = VS15 ∨ c = VS16 ∨ c = LRM ∨ c = RLM ∨ c = ALM
-  · rcases hctx with h | h | h | h | h | h | h <;> subst h <;> decide
-  · simp only [not_or] at hctx
-    obtain ⟨z1, z2, z3, z4, z5, z6, z7⟩ := hctx
-    have hm : isBidiMark c = false := by simp [isBidiMark, z5, z6, z7]
-    have b1 : (c == ZWJ) = false := by simp [z1]
-    have b2 : (c == ZWNJ) = false := by simp [z2]
-    have b3 : (c == VS15 || c == VS16) = false := by simp [z3, z4]
-    have b4 : (c == PDI) = false := by simp [hp]
-    unfold okAt at h
-    simp only [b1, b2, b3, b4, hm, hc', Bool.false_or, Bool.false_eq_true, ite_false,
-      Bool.and_eq_true, Bool.not_eq_true'] at h
-    exact hardDeny_neutral c h.1
+  have hbad : ¬ ((0x202A ≤ c ∧ c ≤ 0x202E) ∨ isParagraphSeparator c = true) := fun hb => by
+    rw [okAt_bad T rb c after hb] at h; cases h
+  refine ⟨fun h1 => hbad (Or.inl h1), ?_, hc', hp⟩
+  cases hs : isParagraphSeparator c
+  · rfl
+  · exact absurd (Or.inr hs) hbad
 
 theorem allOkAt_good (T : Tables) :
     ∀ (cps rb : List Nat), allOkAt T rb cps = true →

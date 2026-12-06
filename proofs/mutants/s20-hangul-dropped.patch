@@ -1,0 +1,15 @@
+Mutant: Tables.composes without Hangul arithmetic
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Admits a Hangul L V pair, which NFC composes; nfc case [0x1100, 0x1161].
+
+--- a/OpenCDR/IR/Text.lean
++++ b/OpenCDR/IR/Text.lean
+@@ -159,7 +159,7 @@
+ /-- `a` directly followed by `b` composes under NFC: Hangul arithmetic, or a row of `T.composing`
+ (which leaves out a mark `b` after a decomposable `a`; `maybeOk` never asks for that pair). -/
+ def Tables.composes (T : Tables) (a b : Nat) : Bool :=
+-  hangulComposes a b || T.composing.any fun r => r.1 == b && r.2.1 ≤ a && a ≤ r.2.2
++  false || T.composing.any fun r => r.1 == b && r.2.1 ≤ a && a ≤ r.2.2
+ 
+ /-- The last starter before a position (`revBefore` is reversed): the nearest code point of
+ combining class 0, if there is one. -/
