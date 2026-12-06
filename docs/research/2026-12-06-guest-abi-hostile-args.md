@@ -15,11 +15,11 @@
 ## Threat model (the artifact is pinned)
 The guest module is a hash-pinned build artifact. These rules guard against a substituted or mis-built module and against the hostile test guest. They do not defend against a runtime change of the module's declarations: a pinned module cannot change after its hash is checked. A module that carries an unexpected memory declaration is a build error, and the host refuses it rather than trusting the build.
 
-## Owner decisions (issue #217, not decided here)
+## Owner decisions (issue #217; recorded on #217 and #197, the meaning of "module-defined" open on #249)
 One owner block, filed as a kind:human issue (#217). Options first, then the recommendation.
 - **Q1: shared, i64 and module-defined memory.** (A) Refuse all three on every host. Recommended: the only option the measurements support on wasmtime (neither epoch nor fuel, the two mechanisms tried, interrupts a blocked wait; the race is not bounded). Refusal is measured on Rust (`is_shared`, `is_64`, `resources_required()`) and on V8 (section scan); wasmtime-py's defined memory is unmeasured. (B) Admit shared memory later, only behind a bounded call (a V8 Worker or `vm` timeout; no wasmtime equivalent was measured) and a separate design for the race. Under A, i64 memory is refused; under B the per-call check is `checked_add` on u64 (F10 step 1 stays wasm32-only).
-- **Q2: rejection shape.** (A) Code `memory-type-refused` (proposed), key `none`, the limit as in the shape below. Recommended: it names what is refused and has no setting that would change it. (B) `memory-not-allowed`, after the `<kind>-not-allowed` pattern (`kind-not-allowed`, `alpha-not-allowed`). Those carry a setting key, this one has none, and the name is close to `memory-exceeded` (a per-VM cap, key `max_memory`), which means something different. Whether a refused memory type ends the document as `Rejected` (F10 step 6) is part of Q2; recommended yes, since a refused module never runs.
-`docs/reference/rejections.md` is not edited until the owner confirms the name.
+- **Q2: rejection shape.** Decided on #217 (recorded by the conductor on #217 and #197; the owner may override): option A. The code is `memory-type-refused`, key `none`, the limit as in the shape below, not caused by the input bytes, and a refused memory type ends the document as a typed `Rejected` (CLI exit 3), not `internal-error`; the per-call `-1` stays for pointer refusals. The options as filed: (A) `memory-type-refused`, recommended because it names what is refused and has no setting that would change it. (B) `memory-not-allowed`, after the `<kind>-not-allowed` pattern (`kind-not-allowed`, `alpha-not-allowed`). Those carry a setting key, this one has none, and the name is close to `memory-exceeded` (a per-VM cap, key `max_memory`), which means something different. Whether a refused memory type ends the document as `Rejected` (F10 step 6) was part of Q2; the recommendation was yes, since a refused module never runs.
+The name was recorded on #217 and #197 (the owner may override).
 
 ## Host-author table (refusal stage and mechanism)
 `-1` is a per-call refusal only. An instantiation refusal is not `-1`: the host returns a typed `Rejected` before any guest code runs.
@@ -192,9 +192,9 @@ Reading: a host that builds memory from the import pays the declared size before
 - **Defaults**: wasmtime's defaults (`threads` on, `shared_memory` off, `memory64` off) refuse some of this, but only by the host's Config; the ABI host sets them explicitly so a later default change cannot widen the surface. V8 has no such switch, so its refusal is the scanner plus the host-built memory.
 - **Policy**: none of these cases has a Policy key. The refusals are fixed; the only Policy-visible effect is the rejection code and detail, as for any other refused input.
 
-## Rejection shape (proposal, pending #217)
+## Rejection shape (code and outcome decided on #217)
 A refused memory type is a `Rejected` in the shape of `docs/reference/rejections.md` (its Shape: `code`, `key`, `limit`, `change`). That page is not edited here.
-- `code`: `memory-type-refused` (Q2).
+- `code`: `memory-type-refused` (Q2, decided on #217); the document ends as `Rejected`.
 - `key`: `none`. No setting changes the outcome; the rule is fixed.
 - `limit`: for an import, `env.memory` i32, not shared, 4..64 pages (the host's memory); for a module-defined memory, `0 module-defined memories`.
 - `change`: rebuild the guest to import the host's memory and define none.
