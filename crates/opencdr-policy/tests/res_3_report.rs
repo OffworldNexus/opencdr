@@ -1,13 +1,13 @@
 //! RES-3 (report): the budget of one PNG is typed and follows its inputs. The figures change with the size, the fit box,
 //! the channels, the depth and the policy's memory cap; an oversize refusal is returned, not computed around; the
-//! worst case and the exact case say which candidates they took; and an unmeasured constant is said to be unmeasured.
-//! The memory figures use a unit calibration, a shape check and not a measurement; the shipped figures come from the
-//! generated measurement only.
+//! worst case and the exact case say which candidates they took; an unmeasured constant has no value and no fit; and a
+//! figure over its budget is named with the size its key must reach. The memory figures use a unit calibration, a shape
+//! check and not a measurement; the shipped figures come from the generated measurement only.
 
 use opencdr_ir::Layout;
 use opencdr_policy::resource::{
-    Assumption, BudgetReport, Calibration, Constant, PngInput, RATIO_SCALE, Source,
-    png_budget_report, png_budget_report_with,
+    Assumption, BudgetReport, Calibration, Constant, Figure, Fit, PngInput, RATIO_SCALE, Source,
+    Unit, png_budget_report, png_budget_report_with,
 };
 use opencdr_policy::{BitDepth, Channels, Code, Format, Kind, Oversize, Policy};
 
@@ -46,14 +46,21 @@ fn report(policy: &Policy, input: &PngInput) -> Result<BudgetReport, String> {
     png_budget_report_with(policy, input, &unit_calibration()).map_err(|r| r.render())
 }
 
+/// The value of a figure that must have one: a figure without a value fails the test by name.
+fn known(figure: Figure) -> Result<u64, String> {
+    figure
+        .value
+        .ok_or_else(|| format!("{figure:?} has no value"))
+}
+
 #[test]
 fn res_3_report_numbers_change_with_the_size() -> TestResult {
     let policy = base()?;
     let small = report(&policy, &input(200, 200))?;
     let big = report(&policy, &input(4_000, 4_000))?;
-    assert!(big.decoder.memory.value > small.decoder.memory.value);
-    assert!(big.ir_bytes.value > small.ir_bytes.value);
-    assert!(big.input_bytes.value > small.input_bytes.value);
+    assert!(known(big.decoder.memory)? > known(small.decoder.memory)?);
+    assert!(known(big.ir_bytes)? > known(small.ir_bytes)?);
+    assert!(known(big.input_bytes)? > known(small.input_bytes)?);
     Ok(())
 }
 
@@ -72,7 +79,7 @@ fn res_3_report_numbers_change_with_the_fit_box() -> TestResult {
     assert!(!free.resized);
     assert!(fitted.resized);
     assert_eq!((fitted.output.width, fitted.output.height), (100, 100));
-    assert!(fitted.ir_bytes.value < free.ir_bytes.value);
+    assert!(known(fitted.ir_bytes)? < known(free.ir_bytes)?);
     Ok(())
 }
 
@@ -90,7 +97,7 @@ fn res_3_report_numbers_change_with_the_channels_and_the_depth() -> TestResult {
     let worst = report(&auto, &page)?;
     let grey = report(&gray, &page)?;
     assert_eq!(grey.output_layout, Assumption::Exact(Layout::Gray8));
-    assert!(grey.ir_bytes.value < worst.ir_bytes.value);
+    assert!(known(grey.ir_bytes)? < known(worst.ir_bytes)?);
     Ok(())
 }
 
@@ -103,8 +110,49 @@ fn res_3_max_memory_flips_the_memory_fit() -> TestResult {
         .build()
         .map_err(|error| format!("{error:?}"))?;
     let page = input(1_024, 1_024);
-    assert_eq!(report(&tight, &page)?.decoder.fits_memory, Some(false));
-    assert_eq!(report(&base()?, &page)?.decoder.fits_memory, Some(true));
+    assert_eq!(report(&tight, &page)?.decoder.fits_memory, Fit::DoesNotFit);
+    assert_eq!(report(&base()?, &page)?.decoder.fits_memory, Fit::Fits);
+    Ok(())
+}
+
+#[test]
+fn res_3_a_figure_over_its_budget_names_the_key_and_the_size_it_needs() -> TestResult {
+    let tight = Policy::builder()
+        .kind(Kind::Image)
+        .output_format(Format::Png)
+        .max_memory(1_024)
+        .build()
+        .map_err(|error| format!("{error:?}"))?;
+    let page = report(&tight, &input(1_024, 1_024))?;
+    let decoder = known(page.decoder.memory)?;
+    let shortfall = page
+        .shortfalls
+        .iter()
+        .find(|shortfall| shortfall.key == "max_memory")
+        .ok_or("the decoder over max_memory is not named")?;
+    assert_eq!(shortfall.needed, decoder);
+    assert_eq!(shortfall.unit, Unit::Bytes);
+    Ok(())
+}
+
+#[test]
+fn res_3_an_unmeasured_constant_has_no_value_and_no_fit() -> TestResult {
+    let unmeasured = png_budget_report_with(&base()?, &input(256, 256), &Calibration::unmeasured())
+        .map_err(|r| r.render())?;
+    assert_eq!(unmeasured.decoder.memory.value, None);
+    assert_eq!(unmeasured.decoder.memory.source, Source::Unmeasured);
+    assert_eq!(unmeasured.decoder.fits_memory, Fit::Unknown);
+    assert!(
+        unmeasured
+            .shortfalls
+            .iter()
+            .all(|shortfall| shortfall.key != "max_memory"),
+        "an unknown fit is not a shortfall"
+    );
+    assert!(
+        unmeasured.host_buffer.value.is_some(),
+        "a fixed figure needs no constant"
+    );
     Ok(())
 }
 
@@ -136,7 +184,7 @@ fn res_3_worst_case_and_exact_say_which_candidates_they_took() -> TestResult {
         "an open interlacing is both"
     );
     assert!(
-        open.decoder_interlaced_memory.is_some(),
+        open.decoder_memory_if_interlaced.is_some(),
         "an open interlacing reports the interlaced decoder"
     );
     let closed = PngInput {
@@ -148,8 +196,8 @@ fn res_3_worst_case_and_exact_say_which_candidates_they_took() -> TestResult {
     assert_eq!(exact.input_layout, Assumption::Exact(Layout::Rgb8));
     assert_eq!(exact.interlaced, Assumption::Exact(false));
     assert_eq!(exact.output_layout, Assumption::Exact(Layout::Rgb8));
-    assert!(exact.decoder_interlaced_memory.is_none());
-    assert!(open.decoder.memory.value >= exact.decoder.memory.value);
+    assert!(exact.decoder_memory_if_interlaced.is_none());
+    assert!(known(open.decoder.memory)? >= known(exact.decoder.memory)?);
     Ok(())
 }
 
@@ -165,8 +213,8 @@ fn res_3_interlacing_adds_the_adam7_term() -> TestResult {
         interlaced: Some(true),
         ..flat
     };
-    let plain = report(&policy, &flat)?.decoder.memory.value;
-    let interlaced = report(&policy, &adam)?.decoder.memory.value;
+    let plain = known(report(&policy, &flat)?.decoder.memory)?;
+    let interlaced = known(report(&policy, &adam)?.decoder.memory)?;
     assert!(
         interlaced > plain,
         "an Adam7 picture holds its input's pixels"
@@ -195,15 +243,16 @@ fn res_3_the_shipped_report_has_no_unmeasured_figure_and_follows_the_size() -> T
         ] {
             assert_ne!(figure.source, Source::Unmeasured, "{figure:?}");
         }
-        assert!(
-            report.decoder.fits_memory.is_some(),
+        assert_ne!(
+            report.decoder.fits_memory,
+            Fit::Unknown,
             "the memory fit is known"
         );
     }
-    assert!(big.decoder.memory.value > small.decoder.memory.value);
-    assert!(big.decoder.fuel.value > small.decoder.fuel.value);
-    assert!(big.ir_bytes.value > small.ir_bytes.value);
-    assert_eq!(big.host_buffer.value, 524_296);
+    assert!(known(big.decoder.memory)? > known(small.decoder.memory)?);
+    assert!(known(big.decoder.fuel)? > known(small.decoder.fuel)?);
+    assert!(known(big.ir_bytes)? > known(small.ir_bytes)?);
+    assert_eq!(known(big.host_buffer)?, 524_296);
     Ok(())
 }
 
@@ -215,8 +264,11 @@ fn res_3_the_input_file_is_checked_against_its_cap() -> TestResult {
         .max_input_bytes(10)
         .build()
         .map_err(|error| format!("{error:?}"))?;
-    assert!(!report(&small_cap, &input(200, 200))?.input_fits);
-    assert!(report(&base()?, &input(200, 200))?.input_fits);
+    assert_eq!(
+        report(&small_cap, &input(200, 200))?.input_fits,
+        Fit::DoesNotFit
+    );
+    assert_eq!(report(&base()?, &input(200, 200))?.input_fits, Fit::Fits);
     Ok(())
 }
 

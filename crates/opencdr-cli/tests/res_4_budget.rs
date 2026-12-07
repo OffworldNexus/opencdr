@@ -25,15 +25,15 @@ fn row<'a>(text: &'a str, label: &str) -> Result<&'a str, String> {
 #[test]
 fn res_4_the_documented_figures_print_as_documented() -> TestResult {
     let text = budget_text(&["budget", "image", "4000x3000"])?;
-    // The host buffer is `8 + 524,288`; the host result `12 × N` for N pages. (The verifier memory is a measured
-    // constant, unmeasured until the ladder is fitted: see the unmeasured test.)
-    if !row(&text, "host frame buffer")?.ends_with("524296 bytes") {
+    // The host buffer is `8 + 524,288`; the host result `12 × N` for N pages. Both are fixed formulas, so their source is
+    // said to be fixed.
+    if !row(&text, "host frame buffer")?.ends_with("524296 bytes (fixed)") {
         return Err(format!(
             "host buffer row: {}",
             row(&text, "host frame buffer")?
         ));
     }
-    if !row(&text, "host results")?.ends_with("12 bytes") {
+    if !row(&text, "host results")?.ends_with("12 bytes (fixed)") {
         return Err(format!("host result row: {}", row(&text, "host results")?));
     }
     Ok(())
@@ -49,17 +49,18 @@ fn res_4_the_shipped_figures_are_numbers_and_follow_the_size() -> TestResult {
             return Err(format!("a PNG row prints unmeasured: {text}"));
         }
     }
-    for label in [
-        "decoder memory",
-        "encoder memory",
-        "fuel: decoder",
-        "fuel: verifier",
-        "fuel: encoder",
-        "IR bytes",
-    ] {
-        if row(&big, label)? == row(&small, label)? {
+    for label in ["decoder memory", "encoder memory", "IR bytes"] {
+        if bytes_of(row(&big, label)?)? <= bytes_of(row(&small, label)?)? {
             return Err(format!(
-                "{label} does not change with the size: {}",
+                "{label} does not grow with the size: {}",
+                row(&big, label)?
+            ));
+        }
+    }
+    for label in ["fuel: decoder", "fuel: verifier", "fuel: encoder"] {
+        if units_of(row(&big, label)?)? <= units_of(row(&small, label)?)? {
+            return Err(format!(
+                "{label} does not grow with the size: {}",
                 row(&big, label)?
             ));
         }
@@ -74,8 +75,14 @@ fn res_4_the_shipped_figures_are_numbers_and_follow_the_size() -> TestResult {
     Ok(())
 }
 
+/// A printed row without its trailing source or origin: `134036715 bytes (measured model)` is `134036715 bytes`.
+fn without_source(line: &str) -> &str {
+    line.rsplit_once(" (").map_or(line, |(head, _)| head)
+}
+
 /// The bytes a printed figure states: its count and unit (`134036715 bytes`, `128 MiB`).
 fn bytes_of(line: &str) -> Result<u64, String> {
+    let line = without_source(line);
     for pair in line.split_whitespace().collect::<Vec<_>>().windows(2) {
         let [number, unit] = pair else {
             continue;
@@ -98,7 +105,7 @@ fn bytes_of(line: &str) -> Result<u64, String> {
 
 /// The fuel units a printed figure states: `2^38 units (274,877,906,944) per VM`, or `218,827,288,111 units`.
 fn units_of(line: &str) -> Result<u64, String> {
-    let plain = line.replace(',', "");
+    let plain = without_source(line).replace(',', "");
     let head = match plain.split_once('(') {
         Some((_, inside)) => inside.split(')').next().unwrap_or_default(),
         None => plain.split(" units").next().unwrap_or_default(),

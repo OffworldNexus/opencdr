@@ -10,6 +10,7 @@
 use opencdr_guest_png::{DECODER_PIN, ENCODER_PIN};
 use opencdr_ir::{BAND_BYTES, Layout};
 use opencdr_policy::Format;
+use opencdr_policy::resource::layout_name;
 use opencdr_testkit::{Guest, pngs};
 
 use super::Case;
@@ -84,6 +85,7 @@ pub fn measure(host: &Host, case: &Case) -> Result<Measurement, String> {
     let (colour, depth) =
         output_layout(&disarmed.bytes).map_err(|error| format!("{}: {error}", case.name))?;
     let channels = output_c(colour, depth).map_err(|error| format!("{}: {error}", case.name))?;
+    let out = ir_layout(colour, depth).map_err(|error| format!("{}: {error}", case.name))?;
     let run = host.last_run();
     let (band_rows, frames) = stream_shape(
         u64::from(first.width),
@@ -100,9 +102,8 @@ pub fn measure(host: &Host, case: &Case) -> Result<Measurement, String> {
         fitted_height: first.height,
         pages: disarmed.pages.len(),
         output_c: channels,
-        out_layout: layout_name(colour, depth)
-            .map_err(|error| format!("{}: {error}", case.name))?,
-        out: ir_layout(colour, depth).map_err(|error| format!("{}: {error}", case.name))?,
+        out_layout: layout_name(out),
+        out,
         output_bytes: u64::try_from(disarmed.bytes.len()).unwrap_or(u64::MAX),
         ir_bytes: run.verified_end,
         band_rows,
@@ -182,25 +183,6 @@ fn ir_layout(colour: u8, depth: u8) -> Result<Layout, String> {
         (4, 16) => Layout::GrayAlpha16,
         (2, 16) => Layout::Rgb16,
         (6, 16) => Layout::Rgba16,
-        _ => {
-            return Err(format!(
-                "the output layout ({colour}, {depth}) is not one OpenCDR writes"
-            ));
-        }
-    })
-}
-
-/// The IR layout name of a PNG colour type and depth: the encoder writes the verified layout as the PNG's.
-fn layout_name(colour: u8, depth: u8) -> Result<&'static str, String> {
-    Ok(match (colour, depth) {
-        (0, 8) => "gray8",
-        (4, 8) => "gray-alpha8",
-        (2, 8) => "rgb8",
-        (6, 8) => "rgba8",
-        (0, 16) => "gray16",
-        (4, 16) => "gray-alpha16",
-        (2, 16) => "rgb16",
-        (6, 16) => "rgba16",
         _ => {
             return Err(format!(
                 "the output layout ({colour}, {depth}) is not one OpenCDR writes"

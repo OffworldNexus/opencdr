@@ -1,9 +1,8 @@
 //! The budget of one PNG (RES-4, ADR-0003 decision 10): every figure the model gives for the input's size under a
 //! policy, as typed data. Each figure is the worst case over the candidates the caller left open (the input layouts
-//! and the interlacing), and the report says which candidates it took. A figure whose constant is not measured is
-//! `Source::Unmeasured`, never a number. Rendering is the caller's.
-
-use core::time::Duration;
+//! and the interlacing), and the report says which candidates it took. A figure whose constant is not measured has no
+//! value (`None`) and `Source::Unmeasured`; a figure that does not fit a budget is named in `shortfalls`. Rendering is
+//! the caller's. The types are in `report/types.rs`; this module computes them.
 
 use opencdr_core::Orientation;
 use opencdr_ir::Layout;
@@ -11,196 +10,18 @@ use opencdr_ir::Layout;
 use crate::{BitDepth, Channels, Code, Policy, Rejected, fit_page};
 
 use super::basis::PngShape;
-use super::calibration::{Calibration, LAYOUTS, LadderInfo};
-use super::defaults::defaults_from;
+use super::calibration::{Calibration, LAYOUTS};
 use super::expr::{Env, ModelError};
 use super::file_size::natural_file_bytes;
 use super::png_measured;
 use super::{Quantity, Term, evaluate, png_model};
 
-/// What the caller leaves open about a PNG: its size, and optionally its input layout, its interlacing and its
-/// file's length.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PngInput {
-    /// The input's width in pixels.
-    pub width: u32,
-    /// The input's height in pixels.
-    pub height: u32,
-    /// The layout the decoder reads the input as (sub-byte greys are `Gray8`). `None`: the worst case over the eight.
-    pub input_layout: Option<Layout>,
-    /// Whether the input is Adam7-interlaced. `None`: the worst case over both.
-    pub interlaced: Option<bool>,
-    /// The file's length in bytes. `None`: the natural worst size of a PNG of this layout and size.
-    pub file_bytes: Option<u64>,
-}
+mod types;
 
-/// The unit a figure is counted in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unit {
-    /// Bytes.
-    Bytes,
-    /// Fuel units.
-    FuelUnits,
-}
-
-/// Where a figure comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Source {
-    /// A formula of the model, with its constants measured.
-    MeasuredModel,
-    /// An exact formula of the IR or of the host's own buffers, with no constant to measure.
-    Fixed,
-    /// A constant the model needs has no measured value yet: the figure is not known.
-    Unmeasured,
-}
-
-/// One figure of the budget: its value in its unit and its source. The value is zero when the source is
-/// [`Source::Unmeasured`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Figure {
-    /// The value, in `unit`.
-    pub value: u64,
-    /// The unit of `value`.
-    pub unit: Unit,
-    /// Where the value comes from.
-    pub source: Source,
-}
-
-/// Where a budget's value comes from: the policy's own, or the generated default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Origin {
-    /// The policy names this budget.
-    Policy,
-    /// The policy names none: the default applies.
-    Default,
-}
-
-/// One budget of the policy, with its origin.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EffectiveLimit<T> {
-    /// The value the policy runs under.
-    pub value: T,
-    /// Whether the policy names it or the default supplies it.
-    pub origin: Origin,
-}
-
-/// The six budgets the policy runs under.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EffectiveLimits {
-    /// The input's byte cap.
-    pub max_input_bytes: EffectiveLimit<u64>,
-    /// The IR stream's byte cap.
-    pub max_ir_bytes: EffectiveLimit<u64>,
-    /// The output's byte cap.
-    pub max_output_bytes: EffectiveLimit<u64>,
-    /// The memory cap of each VM.
-    pub max_memory: EffectiveLimit<u64>,
-    /// The fuel cap of each VM.
-    pub max_fuel: EffectiveLimit<u64>,
-    /// The wall-clock cap of each attempt.
-    pub max_time: EffectiveLimit<Duration>,
-}
-
-impl EffectiveLimits {
-    /// The budgets of `policy`: each one it names, else its generated default under `calibration`.
-    #[must_use]
-    pub fn of(policy: &Policy, calibration: &Calibration) -> Self {
-        let explicit = policy.limits();
-        let generated = defaults_from(calibration);
-        Self {
-            max_input_bytes: effective(explicit.max_input_bytes, generated.max_input_bytes),
-            max_ir_bytes: effective(explicit.max_ir_bytes, generated.max_ir_bytes),
-            max_output_bytes: effective(explicit.max_output_bytes, generated.max_output_bytes),
-            max_memory: effective(explicit.max_memory, generated.max_memory),
-            max_fuel: effective(explicit.max_fuel, generated.max_fuel),
-            max_time: effective(explicit.max_time, generated.max_time),
-        }
-    }
-}
-
-fn effective<T>(explicit: Option<T>, default: T) -> EffectiveLimit<T> {
-    match explicit {
-        Some(value) => EffectiveLimit {
-            value,
-            origin: Origin::Policy,
-        },
-        None => EffectiveLimit {
-            value: default,
-            origin: Origin::Default,
-        },
-    }
-}
-
-/// What a figure took from the candidates the caller left open.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Assumption<T> {
-    /// One value: the caller named it, or every candidate agrees.
-    Exact(T),
-    /// The worst case over these candidates.
-    WorstOf(Vec<T>),
-}
-
-/// The width and height of an image.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Dimensions {
-    /// The width in pixels.
-    pub width: u32,
-    /// The height in pixels.
-    pub height: u32,
-}
-
-/// One VM's budget: its memory and fuel, and whether each fits the policy's cap. A fit is `None` when the figure is
-/// unmeasured, since a fit is then unknown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VmBudget {
-    /// The VM's memory.
-    pub memory: Figure,
-    /// The VM's fuel.
-    pub fuel: Figure,
-    /// Whether the memory fits `max_memory`.
-    pub fits_memory: Option<bool>,
-    /// Whether the fuel fits `max_fuel`.
-    pub fits_fuel: Option<bool>,
-}
-
-/// The budget of one PNG under one policy.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BudgetReport {
-    /// The input's size.
-    pub input: Dimensions,
-    /// The fitted output's size.
-    pub output: Dimensions,
-    /// Whether the page is resized to its box.
-    pub resized: bool,
-    /// The input layouts the worst case took.
-    pub input_layout: Assumption<Layout>,
-    /// The interlacing the worst case took.
-    pub interlaced: Assumption<bool>,
-    /// The output layouts the worst case took.
-    pub output_layout: Assumption<Layout>,
-    /// The decoder VM.
-    pub decoder: VmBudget,
-    /// The decoder's memory over the interlaced candidates, when the caller left the interlacing open.
-    pub decoder_interlaced_memory: Option<Figure>,
-    /// The verifier VM.
-    pub verifier: VmBudget,
-    /// The encoder VM.
-    pub encoder: VmBudget,
-    /// The host's frame buffer.
-    pub host_buffer: Figure,
-    /// The host's per-page results.
-    pub host_result: Figure,
-    /// The verified IR stream's bytes.
-    pub ir_bytes: Figure,
-    /// The natural size of the input file, from its layout and size or as the caller gave it.
-    pub input_bytes: Figure,
-    /// Whether the input file's size fits `max_input_bytes`.
-    pub input_fits: bool,
-    /// The budgets the policy runs under.
-    pub limits: EffectiveLimits,
-    /// The measurement the constants come from.
-    pub ladder: LadderInfo,
-}
+pub use types::{
+    Assumption, BudgetReport, Dimensions, EffectiveLimit, EffectiveLimits, Figure, Fit, Origin,
+    PngInput, Shortfall, Source, Unit, VmBudget,
+};
 
 /// The budget of a PNG under `policy`, with the constants the shipped measurement gives.
 ///
@@ -249,7 +70,7 @@ pub fn png_budget_report_with(
         model.figure(Quantity::FuelEncode, &shapes)?,
         &limits,
     );
-    let decoder_interlaced_memory = match input.interlaced {
+    let decoder_memory_if_interlaced = match input.interlaced {
         None => {
             let interlaced: Vec<PngShape> = shapes
                 .iter()
@@ -261,14 +82,29 @@ pub fn png_budget_report_with(
         Some(_) => None,
     };
     let input_bytes = Figure {
-        value: shapes
-            .iter()
-            .map(|shape| shape.file_bytes)
-            .max()
-            .unwrap_or(0),
+        value: shapes.iter().map(|shape| shape.file_bytes).max(),
         unit: Unit::Bytes,
-        source: Source::Fixed,
+        source: Source::Assumed,
     };
+    let output_bytes = Figure {
+        value: output_file_bytes(&shapes)?,
+        unit: Unit::Bytes,
+        source: Source::Assumed,
+    };
+    let ir_bytes = model.figure(Quantity::IrBytes, &shapes)?;
+    let input_fits = Fit::of(input_bytes, limits.max_input_bytes.value);
+    let shortfalls = shortfalls(
+        [&decoder, &encoder, &verifier],
+        [
+            ("max_ir_bytes", ir_bytes, limits.max_ir_bytes.value),
+            ("max_input_bytes", input_bytes, limits.max_input_bytes.value),
+            (
+                "max_output_bytes",
+                output_bytes,
+                limits.max_output_bytes.value,
+            ),
+        ],
+    );
     Ok(BudgetReport {
         input: Dimensions {
             width: input.width,
@@ -283,15 +119,17 @@ pub fn png_budget_report_with(
         interlaced: interlace_assumption(input.interlaced),
         output_layout: output_assumption(&shapes),
         decoder,
-        decoder_interlaced_memory,
+        decoder_memory_if_interlaced,
         verifier,
         encoder,
         host_buffer: model.figure(Quantity::HostBuffer, &shapes)?,
         host_result: model.figure(Quantity::HostResult, &shapes)?,
-        ir_bytes: model.figure(Quantity::IrBytes, &shapes)?,
-        input_fits: input_bytes.value <= limits.max_input_bytes.value,
+        ir_bytes,
         input_bytes,
+        output_bytes,
+        input_fits,
         limits,
+        shortfalls,
         ladder: png_measured::LADDER,
     })
 }
@@ -329,7 +167,7 @@ impl Model<'_> {
     }
 }
 
-/// The figure of `quantity` at `value`: its unit and source are the quantity's, and an unmeasured value has none.
+/// The figure of `quantity` at `value`: its unit and source are the quantity's; an unmeasured value has no value.
 fn figure_of(quantity: Quantity, value: Option<u64>) -> Figure {
     let (unit, source) = match quantity {
         Quantity::FuelDecode | Quantity::FuelVerify | Quantity::FuelEncode => {
@@ -344,12 +182,12 @@ fn figure_of(quantity: Quantity, value: Option<u64>) -> Figure {
     };
     match value {
         Some(value) => Figure {
-            value,
+            value: Some(value),
             unit,
             source,
         },
         None => Figure {
-            value: 0,
+            value: None,
             unit,
             source: Source::Unmeasured,
         },
@@ -359,18 +197,42 @@ fn figure_of(quantity: Quantity, value: Option<u64>) -> Figure {
 /// A VM's budget from its memory and fuel figures and the policy's caps.
 fn vm(memory: Figure, fuel: Figure, limits: &EffectiveLimits) -> VmBudget {
     VmBudget {
-        fits_memory: fits(&memory, limits.max_memory.value),
-        fits_fuel: fits(&fuel, limits.max_fuel.value),
+        fits_memory: Fit::of(memory, limits.max_memory.value),
+        fits_fuel: Fit::of(fuel, limits.max_fuel.value),
         memory,
         fuel,
     }
 }
 
-/// Whether a figure is within `limit`, or `None` when it is unmeasured.
-fn fits(figure: &Figure, limit: u64) -> Option<bool> {
-    match figure.source {
-        Source::Unmeasured => None,
-        Source::MeasuredModel | Source::Fixed => Some(figure.value <= limit),
+/// Every VM figure and byte cap over its budget, in the order of the resource page: VM memory, VM fuel, then the byte
+/// caps. An unmeasured figure is never a shortfall: its fit is unknown.
+fn shortfalls(vms: [&VmBudget; 3], byte_caps: [(&'static str, Figure, u64); 3]) -> Vec<Shortfall> {
+    let mut found = Vec::new();
+    for vm_budget in vms {
+        push_shortfall(
+            &mut found,
+            "max_memory",
+            vm_budget.memory,
+            vm_budget.fits_memory,
+        );
+    }
+    for vm_budget in vms {
+        push_shortfall(&mut found, "max_fuel", vm_budget.fuel, vm_budget.fits_fuel);
+    }
+    for (key, figure, limit) in byte_caps {
+        push_shortfall(&mut found, key, figure, Fit::of(figure, limit));
+    }
+    found
+}
+
+/// Records `figure` as a shortfall of `key` when it does not fit.
+fn push_shortfall(found: &mut Vec<Shortfall>, key: &'static str, figure: Figure, fit: Fit) {
+    if let (Fit::DoesNotFit, Some(needed)) = (fit, figure.value) {
+        found.push(Shortfall {
+            key,
+            needed,
+            unit: figure.unit,
+        });
     }
 }
 
@@ -409,6 +271,17 @@ fn candidates(
         }
     }
     Ok(shapes)
+}
+
+/// The largest natural PNG file of the candidates' output layouts at their fitted size, written sequentially.
+fn output_file_bytes(shapes: &[PngShape]) -> Result<Option<u64>, Box<Rejected>> {
+    let mut largest: Option<u64> = None;
+    for shape in shapes {
+        let bytes = natural_file_bytes(shape.out_layout, shape.width, shape.height, false)
+            .map_err(|_| model_fault())?;
+        largest = Some(largest.map_or(bytes, |known| known.max(bytes)));
+    }
+    Ok(largest)
 }
 
 /// The output layout of an input layout under the policy's channels and depth. `auto` keeps the alpha twin of RGB

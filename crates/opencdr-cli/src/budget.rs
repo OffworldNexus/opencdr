@@ -3,7 +3,9 @@
 //! model's (`opencdr_policy::resource::png_budget_report`) and this module only prints them. The text is a throwaway
 //! rendering until the typed output layer lands.
 
-use opencdr::resource::{BudgetReport, Figure, Origin, PngInput, Source, Unit, png_budget_report};
+use opencdr::resource::{
+    BudgetReport, EffectiveLimit, Figure, Fit, Origin, PngInput, Source, Unit, png_budget_report,
+};
 use opencdr::{LimitValue, parse_dimensions};
 
 use crate::args::{Budget, usage};
@@ -65,16 +67,41 @@ pub fn run(budget: &Budget, env: Env, streams: &mut Streams<'_>) -> u8 {
     }
     text.push_str("budgets (the policy's own value, else the generated default):\n");
     text.push_str(&budget_lines(&report));
+    if !report.shortfalls.is_empty() {
+        text.push_str("\nfigures over their budgets (raise each key to at least the size):\n");
+        text.push_str(&shortfall_lines(&report));
+    }
     say(streams.stdout, text.trim_end());
     0
 }
 
-/// One figure as its text: its value in its unit, or `unmeasured` while its constant has no measurement.
+/// One figure as its text: its value in its unit and its source, or `unmeasured` while its constant has no measurement.
 fn figure_text(figure: Figure) -> String {
-    match (figure.source, figure.unit) {
-        (Source::Unmeasured, _) => "unmeasured".to_owned(),
-        (_, Unit::Bytes) => LimitValue::Bytes(figure.value).to_string(),
-        (_, Unit::FuelUnits) => LimitValue::Fuel(figure.value).to_string(),
+    match figure.value {
+        None => "unmeasured".to_owned(),
+        Some(value) => format!(
+            "{} ({})",
+            value_text(value, figure.unit),
+            source_word(figure.source)
+        ),
+    }
+}
+
+/// A value in its unit, as the budget and figure lines print it.
+fn value_text(value: u64, unit: Unit) -> String {
+    match unit {
+        Unit::Bytes => LimitValue::Bytes(value).to_string(),
+        Unit::FuelUnits => LimitValue::Fuel(value).to_string(),
+    }
+}
+
+/// Where a figure's value comes from, in words.
+fn source_word(source: Source) -> &'static str {
+    match source {
+        Source::MeasuredModel => "measured model",
+        Source::Fixed => "fixed",
+        Source::Assumed => "assumed",
+        Source::Unmeasured => "unmeasured",
     }
 }
 
@@ -82,25 +109,24 @@ fn figure_text(figure: Figure) -> String {
 /// whether each VM's figure fits.
 fn budget_lines(report: &BudgetReport) -> String {
     let limits = &report.limits;
-    let bytes = |limit: opencdr::resource::EffectiveLimit<u64>| {
+    let bytes = |limit: EffectiveLimit<u64>| {
         format!(
             "{} ({})",
             LimitValue::Bytes(limit.value),
             origin_word(limit.origin)
         )
     };
-    let memory_fits = fits_words(
-        report.decoder.fits_memory,
-        report.verifier.fits_memory,
-        report.encoder.fits_memory,
-    );
-    let fuel_fits = fits_words(
-        report.decoder.fits_fuel,
-        report.verifier.fits_fuel,
-        report.encoder.fits_fuel,
-    );
-    let time = limits.max_time;
-    let time_millis = u64::try_from(time.value.as_millis()).unwrap_or(u64::MAX);
+    let memory_fits = fits_words([
+        ("decoder", report.decoder.fits_memory),
+        ("verifier", report.verifier.fits_memory),
+        ("encoder", report.encoder.fits_memory),
+    ]);
+    let fuel_fits = fits_words([
+        ("decoder", report.decoder.fits_fuel),
+        ("verifier", report.verifier.fits_fuel),
+        ("encoder", report.encoder.fits_fuel),
+    ]);
+    let time = limits.max_time_ms;
     format!(
         "  max_input_bytes   {}\n  max_ir_bytes      {}\n  max_output_bytes  {}\n  max_memory        {} per VM ({}; {memory_fits})\n  max_fuel          {} per VM ({}; {fuel_fits})\n  max_time          {} per attempt ({})",
         bytes(limits.max_input_bytes),
@@ -110,9 +136,25 @@ fn budget_lines(report: &BudgetReport) -> String {
         origin_word(limits.max_memory.origin),
         LimitValue::Fuel(limits.max_fuel.value),
         origin_word(limits.max_fuel.origin),
-        LimitValue::Milliseconds(time_millis),
+        LimitValue::Milliseconds(time.value),
         origin_word(time.origin),
     )
+}
+
+/// One line per figure over its budget: the key to raise and the size it must reach.
+fn shortfall_lines(report: &BudgetReport) -> String {
+    report
+        .shortfalls
+        .iter()
+        .map(|shortfall| {
+            format!(
+                "  needs {} >= {}",
+                shortfall.key,
+                value_text(shortfall.needed, shortfall.unit)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// `policy` or `default`: where a budget's value comes from.
@@ -124,20 +166,15 @@ fn origin_word(origin: Origin) -> &'static str {
 }
 
 /// Each VM's fit in plain words: `decoder fits, verifier fits, encoder does not fit`.
-fn fits_words(decoder: Option<bool>, verifier: Option<bool>, encoder: Option<bool>) -> String {
-    [
-        ("decoder", decoder),
-        ("verifier", verifier),
-        ("encoder", encoder),
-    ]
-    .into_iter()
-    .map(|(name, fit)| match fit {
-        Some(true) => format!("{name} fits"),
-        Some(false) => format!("{name} does not fit"),
-        None => format!("{name} unknown"),
-    })
-    .collect::<Vec<_>>()
-    .join(", ")
+fn fits_words(vms: [(&str, Fit); 3]) -> String {
+    vms.into_iter()
+        .map(|(name, fit)| match fit {
+            Fit::Fits => format!("{name} fits"),
+            Fit::DoesNotFit => format!("{name} does not fit"),
+            Fit::Unknown => format!("{name} unknown"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Prints a failure on standard error and returns its status.

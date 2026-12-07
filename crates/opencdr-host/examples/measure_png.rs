@@ -1,10 +1,11 @@
 //! The PNG size-ladder measurement (ADR-0003 decision 10; issue #33). Runs every row of `png_ladder()` through the real
-//! PNG host. The first line is the contract (`TOLERANCE`) and the ladder's size. Then, without a flag, one JSON object per
-//! row with every field of the measurement and the model's basis for the row's features (`png_basis`), which the fit
-//! (`scripts/budgets_fit.py`) reads. With `--check`, no JSON: every row is evaluated against the committed constants
-//! (`Calibration::png`), violations are printed, and a summary table closes the run. A row the host refuses, a row that
-//! breaks the contract, or a run of zero rows is a failure. The output is deterministic: no clock is read, and the
-//! pictures come from seeded generators. The text is written by hand (no serde).
+//! PNG host. The first line is the contract: the tolerance, the fixed-point scale of the constants, the constants in
+//! `Constant::ALL` order and the IR layouts in table order. Then, without a flag, one JSON object per row with every field
+//! of the measurement, the row's bounds (the same `upper_bound` the check uses; `null` is a lower bound only) and the model's
+//! basis for the row's features, which the fit (`scripts/budgets_fit.py`) reads. With `--check`, no JSON: every row is
+//! evaluated against the committed constants (`Calibration::png`), violations are printed, and a summary table closes the
+//! run. A row the host refuses, a row that breaks the contract, or a run of zero rows is a failure. The output is
+//! deterministic: no clock is read, and the pictures come from seeded generators. The text is written by hand (no serde).
 //!
 //! Run: `cargo run --release -p opencdr-host --features testkit --example measure_png [-- --check]`
 
@@ -12,8 +13,8 @@ use std::process::ExitCode;
 
 use opencdr_host::testkit::ladder::{Measurement, channels_name, measure, png_host, png_ladder};
 use opencdr_policy::resource::{
-    BasisRow, Breach, Calibration, PngShape, Quantity, RATIO_SCALE, Reference, TOLERANCE, breach,
-    png_basis, png_value, upper_bound,
+    BasisRow, Breach, Calibration, Constant, LAYOUTS, PngShape, Quantity, RATIO_SCALE, Reference,
+    TOLERANCE, breach, layout_name, png_basis, png_value, upper_bound,
 };
 
 /// The quantities a row's basis reports, with the names the output uses.
@@ -28,7 +29,8 @@ const BASIS: [(&str, Quantity); 8] = [
     ("encoder_fuel", Quantity::FuelEncode),
 ];
 
-/// The quantities the check holds to their measurements, in the order of the summary table.
+/// The quantities the check holds to their measurements, in the order of the summary table; their names are the row's
+/// field names and the bounds' keys.
 const CHECKED: [(&str, Quantity); 7] = [
     ("decoder_memory", Quantity::DecoderMemory),
     ("encoder_memory", Quantity::EncoderMemory),
@@ -97,42 +99,30 @@ fn main() -> ExitCode {
     let mut stats = [Stats::EMPTY; CHECKED.len()];
     let (mut measured_rows, mut refused, mut violations) = (0_usize, 0_usize, 0_usize);
     for case in &ladder {
-        match measure(&host, case) {
-            Ok(measurement) => {
-                measured_rows = measured_rows.saturating_add(1);
-                if check {
-                    match check_row(&mut stats, &measurement, &calibration) {
-                        Ok(found) => violations = violations.saturating_add(found),
-                        Err(error) => {
-                            refused = refused.saturating_add(1);
-                            println!(
-                                "{{\"case\":\"{}\",\"rejected\":\"{}\"}}",
-                                case.name,
-                                escape(&error)
-                            );
-                        }
-                    }
-                } else {
-                    match json_line(&measurement) {
-                        Ok(line) => println!("{line}"),
-                        Err(error) => {
-                            refused = refused.saturating_add(1);
-                            println!(
-                                "{{\"case\":\"{}\",\"rejected\":\"{}\"}}",
-                                case.name,
-                                escape(&error)
-                            );
-                        }
-                    }
-                }
-            }
+        let measurement = match measure(&host, case) {
+            Ok(measurement) => measurement,
             Err(error) => {
                 refused = refused.saturating_add(1);
-                println!(
-                    "{{\"case\":\"{}\",\"rejected\":\"{}\"}}",
-                    case.name,
-                    escape(&error)
-                );
+                refuse(&case.name, &error);
+                continue;
+            }
+        };
+        measured_rows = measured_rows.saturating_add(1);
+        if check {
+            match check_row(&mut stats, &measurement, &calibration) {
+                Ok(found) => violations = violations.saturating_add(found),
+                Err(error) => {
+                    refused = refused.saturating_add(1);
+                    refuse(&case.name, &error);
+                }
+            }
+        } else {
+            match json_line(&measurement) {
+                Ok(line) => println!("{line}"),
+                Err(error) => {
+                    refused = refused.saturating_add(1);
+                    refuse(&case.name, &error);
+                }
             }
         }
     }
@@ -147,11 +137,34 @@ fn main() -> ExitCode {
     }
 }
 
-/// The first line: the contract the fit and the check read, and the number of ladder rows.
+/// Prints the line that names a refused row and the reason.
+fn refuse(name: &str, error: &str) {
+    println!("{{\"case\":\"{name}\",\"rejected\":\"{}\"}}", escape(error));
+}
+
+/// The first line: the contract the fit and the check read, the constants' scale, the constants and the IR layouts in
+/// their table order, and the number of ladder rows.
 fn meta_line(rows: usize) -> String {
+    let constants: Vec<String> = Constant::ALL
+        .iter()
+        .map(|constant| {
+            format!(
+                "{{\"symbol\":\"{}\",\"variant\":\"{constant:?}\"}}",
+                constant.symbol()
+            )
+        })
+        .collect();
+    let layouts: Vec<String> = LAYOUTS
+        .iter()
+        .map(|layout| format!("\"{}\"", layout_name(*layout)))
+        .collect();
     format!(
-        "{{\"tolerance\":{{\"ratio_permille\":{},\"memory_slack_bytes\":{},\"fit_target_permille\":{}}},\"constant_scale\":{RATIO_SCALE},\"ladder\":{{\"rows\":{rows}}}}}",
-        TOLERANCE.ratio_permille, TOLERANCE.memory_slack_bytes, TOLERANCE.fit_target_permille
+        "{{\"tolerance\":{{\"ratio_permille\":{},\"memory_slack_bytes\":{},\"fit_target_permille\":{}}},\"constant_scale\":{RATIO_SCALE},\"constants\":[{}],\"layouts\":[{}],\"ladder\":{{\"rows\":{rows}}}}}",
+        TOLERANCE.ratio_permille,
+        TOLERANCE.memory_slack_bytes,
+        TOLERANCE.fit_target_permille,
+        constants.join(","),
+        layouts.join(",")
     )
 }
 
@@ -167,20 +180,15 @@ fn check_row(
     calibration: &Calibration,
 ) -> Result<usize, String> {
     let shape = shape_of(m);
-    let reference = Reference {
-        decode: m.case.ref_decode(),
-        encode: m.case.ref_encode(),
-    };
-    let measured = measured_of(m);
+    let reference = reference_of(m);
     let mut found = 0_usize;
-    for (index, ((name, quantity), value)) in CHECKED.iter().zip(measured).enumerate() {
+    for (index, ((name, quantity), value)) in CHECKED.iter().zip(measured_of(m)).enumerate() {
         let model = png_value(&shape, *quantity, calibration)
             .map_err(|error| format!("{}: {name}: {error}", m.case.name))?;
-        let verdict = breach(*quantity, value, model, reference);
         if let Some(stat) = stats.get_mut(index) {
             stat.record(value, model, upper_bound(*quantity, reference).is_some());
         }
-        if let Some(kind) = verdict {
+        if let Some(kind) = breach(*quantity, value, model, reference) {
             found = found.saturating_add(1);
             println!(
                 "violation: {} {name} measured {value} model {model} ({})",
@@ -197,6 +205,14 @@ fn breach_name(kind: Breach) -> &'static str {
         Breach::Unsound => "unsound: the model is below the measurement",
         Breach::Loose => "loose: the model is above its bound",
         Breach::Mismatch => "mismatch: IR bytes must equal the model, which has no constant",
+    }
+}
+
+/// The reference flags of a measured row.
+fn reference_of(m: &Measurement) -> Reference {
+    Reference {
+        decode: m.case.ref_decode(),
+        encode: m.case.ref_encode(),
     }
 }
 
@@ -252,7 +268,7 @@ fn escape(text: &str) -> String {
 }
 
 /// One measurement as a single-line JSON object: the row's parameters and references, the input, the fitted output,
-/// the stream's shape, the three VMs' peak memory and fuel, and the basis of the model for the row's features.
+/// the stream's shape, the three VMs' peak memory and fuel, the row's bounds and the basis of the model for its features.
 ///
 /// # Errors
 ///
@@ -274,9 +290,10 @@ fn json_line(m: &Measurement) -> Result<String, String> {
     let (output_bytes, ir_bytes, band_rows, frames) =
         (m.output_bytes, m.ir_bytes, m.band_rows, m.frames);
     let (dec, ver, enc) = (m.decoder, m.verifier, m.encoder);
+    let bounds = bounds_json(reference_of(m));
     let basis = basis_json(&png_basis(&shape_of(m)).map_err(|error| format!("{name}: {error}"))?)?;
     Ok(format!(
-        "{{\"case\":\"{name}\",\"width\":{width},\"height\":{height},\"layout\":\"{layout}\",\"interlaced\":{interlaced},\"compressed\":{compressed},\"content\":\"{content}\",\"writer\":\"{writer}\",\"ref_decode\":{ref_decode},\"ref_encode\":{ref_encode},\"out_channels\":\"{channels}\",\"out_depth\":{depth},\"out_layout\":\"{out_layout}\",\"input_bytes\":{input_bytes},\"fitted\":{fitted},\"fitted_width\":{fitted_width},\"fitted_height\":{fitted_height},\"pages\":{pages},\"output_c\":{output_c},\"output_bytes\":{output_bytes},\"ir_bytes\":{ir_bytes},\"band_rows\":{band_rows},\"frames\":{frames},\"decoder_memory\":{},\"decoder_fuel\":{},\"verifier_memory\":{},\"verifier_fuel\":{},\"encoder_memory\":{},\"encoder_fuel\":{},{basis}}}",
+        "{{\"case\":\"{name}\",\"width\":{width},\"height\":{height},\"layout\":\"{layout}\",\"interlaced\":{interlaced},\"compressed\":{compressed},\"content\":\"{content}\",\"writer\":\"{writer}\",\"ref_decode\":{ref_decode},\"ref_encode\":{ref_encode},\"out_channels\":\"{channels}\",\"out_depth\":{depth},\"out_layout\":\"{out_layout}\",\"input_bytes\":{input_bytes},\"fitted\":{fitted},\"fitted_width\":{fitted_width},\"fitted_height\":{fitted_height},\"pages\":{pages},\"output_c\":{output_c},\"output_bytes\":{output_bytes},\"ir_bytes\":{ir_bytes},\"band_rows\":{band_rows},\"frames\":{frames},\"decoder_memory\":{},\"decoder_fuel\":{},\"verifier_memory\":{},\"verifier_fuel\":{},\"encoder_memory\":{},\"encoder_fuel\":{},{bounds},{basis}}}",
         dec.memory_bytes, dec.fuel, ver.memory_bytes, ver.fuel, enc.memory_bytes, enc.fuel,
     ))
 }
@@ -293,6 +310,26 @@ fn shape_of(m: &Measurement) -> PngShape {
         interlaced: m.case.interlaced,
         file_bytes: m.input_bytes,
     }
+}
+
+/// The bounds of a row: per checked quantity its ratio and slack, `null` where only a lower bound holds. IR bytes carry
+/// `"exact": true`: they have no constant, so the model must equal the measurement.
+fn bounds_json(reference: Reference) -> String {
+    let entries: Vec<String> = CHECKED
+        .iter()
+        .map(|(name, quantity)| {
+            let bound = upper_bound(*quantity, reference);
+            let permille = bound.map_or_else(|| "null".to_owned(), |b| b.permille.to_string());
+            let slack = bound.map_or(0, |b| b.slack);
+            let exact = if *quantity == Quantity::IrBytes {
+                ",\"exact\":true"
+            } else {
+                ""
+            };
+            format!("\"{name}\":{{\"ratio_permille\":{permille},\"slack\":{slack}{exact}}}")
+        })
+        .collect();
+    format!("\"bounds\":{{{}}}", entries.join(","))
 }
 
 /// The basis rows as one JSON member: per quantity, its `fixed` value and the non-zero `cols` by constant or cell.

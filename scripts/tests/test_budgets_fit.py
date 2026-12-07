@@ -1,9 +1,13 @@
 """Story RES-5 (#33): the PNG constants are fitted by a real linear program and re-verified in integers.
 
-Each test writes a small synthetic measurement (the jsonl `measure_png` prints, with the model's basis per row) and runs
-the real fit, `scripts/budgets_fit.py`, through `uv run` (its inline dependencies are the pinned numpy and scipy). Nothing
-is mocked: the linear program, the rounding and the integer verification are the script's own. The synthetic model is
-exact, so the fit must recover its constants, and a measurement the contract cannot bound must fail loudly.
+Each test writes a small synthetic measurement (the jsonl `measure_png` prints: its first line is the contract, and every row
+carries the model's basis and its bounds) and runs the real fit, `scripts/budgets_fit.py`, through `uv run` (its inline
+dependencies are the pinned numpy and scipy). Nothing is mocked: the linear program, the rounding and the integer
+verification are the script's own. The synthetic model is exact, so the fit must recover its constants, and a measurement
+the contract cannot bound must fail loudly.
+
+The fixture states the contract the way `measure_png` prints it (the tolerance, the constants and the layouts); the script
+must read it from there, never from a copy of its own.
 """
 
 from __future__ import annotations
@@ -24,6 +28,37 @@ TOLERANCE = {
     "memory_slack_bytes": 327680,
     "fit_target_permille": 1245,
 }
+LAYOUTS = [
+    "rgb8",
+    "rgba8",
+    "gray8",
+    "gray-alpha8",
+    "rgb16",
+    "rgba16",
+    "gray16",
+    "gray-alpha16",
+]
+CONSTANTS = [
+    ("c_dec", "CDec"),
+    ("k_band", "KBand"),
+    ("k_bandin", "KBandIn"),
+    ("k_acc", "KAcc"),
+    ("k_in", "KIn"),
+    ("k_adam", "KAdam"),
+    ("c_ver", "CVer"),
+    ("c_enc", "CEnc"),
+    ("k_row", "KRow"),
+    ("k_eband", "KEBand"),
+    ("f0", "FZero"),
+    ("f_row", "FRow"),
+    ("f_fit", "FFit"),
+    ("f_adam", "FAdam"),
+    ("v0", "VZero"),
+    ("v_f", "VFrame"),
+    ("v_b", "VWindow"),
+    ("e0", "EZero"),
+    ("e_row", "ERow"),
+]
 ROWS = 12
 
 
@@ -90,14 +125,41 @@ def synthetic_row(index: int) -> dict:
     }
 
 
-def write_measurement(directory: Path, rows: list[dict]) -> Path:
-    """The jsonl: the contract as its first line, then one row per line."""
+def bounds_of(row: dict) -> dict:
+    """The bounds the measurement states for a row: what `measure_png` prints for it, per quantity."""
+    memory = {
+        "ratio_permille": TOLERANCE["ratio_permille"],
+        "slack": TOLERANCE["memory_slack_bytes"],
+    }
+    bounded = {"ratio_permille": TOLERANCE["ratio_permille"], "slack": 0}
+    unbounded = {"ratio_permille": None, "slack": 0}
+    return {
+        "decoder_memory": memory,
+        "encoder_memory": memory,
+        "verifier_memory": bounded,
+        "ir_bytes": {**bounded, "exact": True},
+        "verifier_fuel": bounded,
+        "decoder_fuel": bounded if row["ref_decode"] else unbounded,
+        "encoder_fuel": bounded if row["ref_encode"] else unbounded,
+    }
+
+
+def write_measurement(
+    directory: Path, rows: list[dict], layouts: list[str] = LAYOUTS
+) -> Path:
+    """The jsonl: the contract as its first line, then one row per line, each with its bounds."""
     meta = {
         "tolerance": TOLERANCE,
         "constant_scale": SCALE,
+        "constants": [
+            {"symbol": symbol, "variant": variant} for symbol, variant in CONSTANTS
+        ],
+        "layouts": layouts,
         "ladder": {"rows": len(rows)},
     }
-    lines = [json.dumps(meta)] + [json.dumps(row) for row in rows]
+    lines = [json.dumps(meta)] + [
+        json.dumps({**row, "bounds": bounds_of(row)}) for row in rows
+    ]
     path = directory / "measurements.jsonl"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -121,11 +183,14 @@ def scalar(text: str, variant: str) -> int:
     return int(found.group(1))
 
 
-def decode_cell(text: str) -> int:
-    """`DEC[rgb8][rgb8]`, the first cell of the generated decoder table."""
-    block = text.split("pub const DECODE: Table = [", 1)[1]
-    first_row = block.split("\n", 2)[1]
-    return int(first_row.strip().strip("[],").split(",")[0])
+def decode_table(text: str) -> list[list[int]]:
+    """The generated decoder table, `[input layout][output layout]`."""
+    block = text.split("pub const DECODE: Table = [", 1)[1].split("];", 1)[0]
+    return [
+        [int(value) for value in line.strip().strip("[],").split(",")]
+        for line in block.splitlines()
+        if line.strip()
+    ]
 
 
 class BudgetsFitTest(unittest.TestCase):
@@ -153,7 +218,7 @@ class BudgetsFitTest(unittest.TestCase):
                     abs(scalar(text, variant) - real * SCALE), 1, variant
                 )
             self.assertLessEqual(
-                abs(decode_cell(text) - 2 * SCALE), 1, "DEC[rgb8][rgb8]"
+                abs(decode_table(text)[0][0] - 2 * SCALE), 1, "DEC[rgb8][rgb8]"
             )
             self.assertIn(f"rows: {ROWS},", text)
 
@@ -168,6 +233,24 @@ class BudgetsFitTest(unittest.TestCase):
             self.assertEqual(run_fit(measurement, first).returncode, 0)
             self.assertEqual(run_fit(measurement, second).returncode, 0)
             self.assertEqual(first.read_bytes(), second.read_bytes())
+
+    def test_the_layout_order_comes_from_the_measurement(self) -> None:
+        """Story RES-5: the rate table's index order is the one the contract states, not the script's own list."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            reversed_layouts = list(reversed(LAYOUTS))
+            measurement = write_measurement(
+                root, [synthetic_row(i) for i in range(ROWS)], reversed_layouts
+            )
+            out = root / "reversed.rs"
+            result = run_fit(measurement, out)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            table = decode_table(out.read_text(encoding="utf-8"))
+            self.assertLessEqual(
+                abs(table[7][7] - 2 * SCALE),
+                1,
+                "rgb8 is the eighth layout of the reversed contract",
+            )
 
     def test_a_noisy_memory_stays_sound_and_bounded(self) -> None:
         """Story RES-5: a decoder measurement 10% under its model is still bounded and sound after rounding."""
@@ -195,6 +278,24 @@ class BudgetsFitTest(unittest.TestCase):
             result = run_fit(write_measurement(root, rows + [twin]), out)
             self.assertEqual(result.returncode, 1)
             self.assertIn("decoder_memory", result.stderr)
+            self.assertFalse(out.exists(), "a failed fit writes nothing")
+
+    def test_a_row_without_its_bounds_is_an_error(self) -> None:
+        """Story RES-5: the bounds are the measurement's; a row that lacks them is not a measurement the fit reads."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            measurement = write_measurement(
+                root, [synthetic_row(i) for i in range(ROWS)]
+            )
+            lines = measurement.read_text(encoding="utf-8").splitlines()
+            row = json.loads(lines[1])
+            del row["bounds"]
+            lines[1] = json.dumps(row)
+            measurement.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            out = root / "unbounded.rs"
+            result = run_fit(measurement, out)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("carries no bounds", result.stderr)
             self.assertFalse(out.exists(), "a failed fit writes nothing")
 
     def test_a_refused_row_is_an_error(self) -> None:

@@ -735,6 +735,14 @@ name = "opencdr-core"
 version = "0.0.0"
 
 [[package]]
+name = "opencdr-docgen"
+version = "0.0.0"
+dependencies = [
+ "opencdr-ir",
+ "opencdr-policy",
+]
+
+[[package]]
 name = "opencdr-guest"
 version = "0.0.0"
 dependencies = [
@@ -825,6 +833,7 @@ dependencies = [
  "opencdr-core",
  "opencdr-ir",
  "opencdr-metadata",
+ "opencdr-testkit",
 ]
 
 [[package]]

@@ -5,8 +5,8 @@
 
 use opencdr_ir::Layout;
 use opencdr_policy::resource::{
-    BudgetReport, DEFAULT_MAX_TIME, PngInput, REFERENCE_WORKLOAD, Source, generated_defaults,
-    png_budget_report,
+    BudgetReport, DEFAULT_MAX_TIME, Figure, Fit, PngInput, REFERENCE_WORKLOAD, Source,
+    generated_defaults, png_budget_report,
 };
 use opencdr_policy::{Format, Kind, Policy};
 
@@ -32,6 +32,13 @@ fn reference(input_layout: Option<Layout>) -> PngInput {
 
 fn report(input: &PngInput) -> Result<BudgetReport, String> {
     png_budget_report(&default_policy()?, input).map_err(|rejected| rejected.render())
+}
+
+/// The value of a figure that must have one: a figure without a value fails the test by name.
+fn known(figure: Figure) -> Result<u64, String> {
+    figure
+        .value
+        .ok_or_else(|| format!("{figure:?} has no value"))
 }
 
 #[test]
@@ -60,9 +67,9 @@ fn res_4_the_caps_bound_the_reference_workload_and_round_it_up_once() -> TestRes
     let worst = report(&reference(None))?;
 
     let memory = [
-        worst.decoder.memory.value,
-        worst.encoder.memory.value,
-        worst.verifier.memory.value,
+        known(worst.decoder.memory)?,
+        known(worst.encoder.memory)?,
+        known(worst.verifier.memory)?,
     ];
     let largest_memory = memory.into_iter().max().unwrap_or(0);
     let memory_cap = limits.max_memory.ok_or("max_memory is not generated")?;
@@ -73,9 +80,9 @@ fn res_4_the_caps_bound_the_reference_workload_and_round_it_up_once() -> TestRes
     );
 
     let fuel = [
-        worst.decoder.fuel.value,
-        worst.encoder.fuel.value,
-        worst.verifier.fuel.value,
+        known(worst.decoder.fuel)?,
+        known(worst.encoder.fuel)?,
+        known(worst.verifier.fuel)?,
     ];
     let largest_fuel = fuel.into_iter().max().unwrap_or(0);
     let fuel_cap = limits.max_fuel.ok_or("max_fuel is not generated")?;
@@ -85,28 +92,29 @@ fn res_4_the_caps_bound_the_reference_workload_and_round_it_up_once() -> TestRes
         "the fuel cap is more than a rounding above"
     );
 
+    let input_file = known(worst.input_bytes)?;
     let input_cap = limits
         .max_input_bytes
         .ok_or("max_input_bytes is not generated")?;
     assert!(
-        input_cap >= worst.input_bytes.value,
+        input_cap >= input_file,
         "the input cap is below the largest file"
     );
     assert!(
-        input_cap / 2 < worst.input_bytes.value,
+        input_cap / 2 < input_file,
         "the input cap is more than a rounding above"
     );
 
     let ir_cap = limits.max_ir_bytes.ok_or("max_ir_bytes is not generated")?;
     assert!(
-        ir_cap >= worst.ir_bytes.value,
+        ir_cap >= known(worst.ir_bytes)?,
         "the IR cap is below the auto-output IR bytes"
     );
     let output_cap = limits
         .max_output_bytes
         .ok_or("max_output_bytes is not generated")?;
     assert!(
-        output_cap >= worst.input_bytes.value,
+        output_cap >= input_file,
         "the output cap is below a PNG of the workload"
     );
     Ok(())
@@ -124,10 +132,11 @@ fn res_4_a_4096_square_rgba8_png_fits_the_generated_defaults() -> TestResult {
         ("verifier fuel", rgba8.verifier.fits_fuel),
         ("encoder fuel", rgba8.encoder.fits_fuel),
     ] {
-        assert_eq!(fit, Some(true), "{name} does not fit the generated default");
+        assert_eq!(fit, Fit::Fits, "{name} does not fit the generated default");
     }
-    assert!(
+    assert_eq!(
         rgba8.input_fits,
+        Fit::Fits,
         "the input file does not fit the generated input cap"
     );
     assert_ne!(rgba8.decoder.memory.source, Source::Unmeasured);

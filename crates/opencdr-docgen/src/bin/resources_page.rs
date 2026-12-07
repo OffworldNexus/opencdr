@@ -1,15 +1,14 @@
-//! Prints the resource reference page, `docs/reference/resources.md`, rendered from the resource model (ADR-0003
-//! decision 10; RES-4). The one argument is the template, `scripts/resources/page.md.tmpl`; any other argument list is a
-//! usage error (exit 2). Nothing is read from the environment. The rendering is `tests/common/page.rs`, shared with the
-//! test that checks the committed page.
+//! Prints one generated reference page, rendered from the resource model: `resources_page TEMPLATE`. The one argument is
+//! the template, `scripts/resources/page.md.tmpl` or `scripts/resources/model.md.tmpl`; the output is the page that
+//! template renders to, byte for byte. Any other argument list is a usage error (exit 2). Nothing is read from the
+//! environment.
 //!
-//! Run: `cargo run -q -p opencdr-policy --example resources_page -- scripts/resources/page.md.tmpl`
+//! Run: `cargo run -q -p opencdr-docgen --bin resources_page -- scripts/resources/page.md.tmpl`
 
 use std::io::Write;
 use std::process::ExitCode;
 
-#[path = "../tests/common/page.rs"]
-mod page;
+use render::render;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -24,7 +23,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match page::render(&text) {
+    match render(&text) {
         Ok(rendered) => {
             let mut out = std::io::stdout().lock();
             if out.write_all(rendered.as_bytes()).is_err() {

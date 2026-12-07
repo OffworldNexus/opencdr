@@ -191,7 +191,7 @@ fn unit_cell(input: Layout, output: Layout) -> Table {
 }
 
 /// The name of a layout in a column id, as the IR spells it.
-const fn layout_name(layout: Layout) -> &'static str {
+pub const fn layout_name(layout: Layout) -> &'static str {
     match layout {
         Layout::Rgb8 => "rgb8",
         Layout::Rgba8 => "rgba8",

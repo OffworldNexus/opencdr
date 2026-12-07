@@ -1,20 +1,21 @@
-//! The rendering of the resource reference page (ADR-0003 decision 10; RES-4). `docs/reference/resources.md` is generated
-//! from the model: every number and formula in it is read here from the resource model (the PNG terms, the shipped
-//! calibration, the budget report, the generated defaults, the contract and the ladder record). The template is prose
-//! and `{{generated:<name>}}` markers only. The example `resources_page` prints the page; the test `res_4_page` checks the
-//! committed file against this same rendering, and the CLI test checks the figures against it.
+//! The rendering of the generated reference pages (ADR-0003 decision 10; RES-4). Each page is written from a template: prose
+//! and `{{generated:<name>}}` markers only. Every number and formula a marker produces is read here from the resource
+//! model's public API (the PNG terms, the shipped calibration, the budget report, the generated defaults, the contract and
+//! the ladder record). A figure with no value fails the page by name; it is never printed as a number.
 
 #![allow(
     clippy::arithmetic_side_effects,
     reason = "the page's own fixed-point and byte arithmetic, on values the model bounds"
 )]
 
+use opencdr_ir::Layout;
 use opencdr_policy::resource::{
-    BudgetReport, Calibration, Constant, DEFAULT_MAX_TIME, LAYOUTS, PngInput, PngShape, Quantity,
-    RATIO_SCALE, REFERENCE_WORKLOAD, RateTable, TOLERANCE, Tag, generated_defaults,
-    measured_ladder, natural_file_bytes, png_budget_report, png_model, png_value,
+    BudgetReport, Calibration, Constant, DEFAULT_MAX_TIME, Figure, Fit, LAYOUTS, PngInput,
+    PngShape, Quantity, RATIO_SCALE, REFERENCE_WORKLOAD, RateTable, TOLERANCE, Tag,
+    generated_defaults, layout_name, measured_ladder, natural_file_bytes, png_budget_report,
+    png_model, png_value,
 };
-use opencdr_policy::{Format, Kind, Orientation, Policy};
+use opencdr_policy::{Format, Kind, Limits, Orientation, Policy};
 
 /// The sizes the page's budget table states, in the order it prints them.
 const SIZES: [(u32, u32); 4] = [(640, 480), (1920, 1080), (4000, 3000), (8192, 8192)];
@@ -63,6 +64,13 @@ fn block(name: &str, calibration: &Calibration) -> Result<String, String> {
         "reference_description" => REFERENCE_WORKLOAD.description.to_owned(),
         other => return Err(format!("the template names an unknown block {other:?}")),
     })
+}
+
+/// The value of a figure the page prints. A figure with no value fails the page by name.
+fn known(figure: Figure) -> Result<u64, String> {
+    figure
+        .value
+        .ok_or_else(|| format!("the page cannot print {figure:?}: it has no value"))
 }
 
 /// The PNG model's terms: quantity, formula, tag and reason, read from the terms themselves.
@@ -144,17 +152,17 @@ fn budget_sizes() -> Result<String, String> {
     );
     for (width, height) in SIZES {
         let report = reference_report(width, height)?;
-        let over = over_defaults(&report, &defaults);
+        let over = over_defaults(&report, &defaults)?;
         out.push_str(&format!(
             "| {width}x{height} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
-            grouped(report.decoder.memory.value),
-            grouped(report.encoder.memory.value),
-            grouped(report.verifier.memory.value),
-            grouped(report.ir_bytes.value),
-            grouped(report.input_bytes.value),
-            grouped(report.decoder.fuel.value),
-            grouped(report.verifier.fuel.value),
-            grouped(report.encoder.fuel.value),
+            grouped(known(report.decoder.memory)?),
+            grouped(known(report.encoder.memory)?),
+            grouped(known(report.verifier.memory)?),
+            grouped(known(report.ir_bytes)?),
+            grouped(known(report.input_bytes)?),
+            grouped(known(report.decoder.fuel)?),
+            grouped(known(report.verifier.fuel)?),
+            grouped(known(report.encoder.fuel)?),
             if over.is_empty() {
                 "none".to_owned()
             } else {
@@ -174,15 +182,15 @@ fn defaults_table() -> Result<String, String> {
         in_height: REFERENCE_WORKLOAD.height,
         width: REFERENCE_WORKLOAD.width,
         height: REFERENCE_WORKLOAD.height,
-        in_layout: opencdr_ir::Layout::Rgb8,
-        out_layout: opencdr_ir::Layout::Rgba16,
+        in_layout: Layout::Rgb8,
+        out_layout: Layout::Rgba16,
         interlaced: false,
         file_bytes: 0,
     };
     let ir_widest = png_value(&widest, Quantity::IrBytes, &Calibration::png())
         .map_err(|error| error.to_string())?;
     let file_widest = natural_file_bytes(
-        opencdr_ir::Layout::Rgba16,
+        Layout::Rgba16,
         REFERENCE_WORKLOAD.width,
         REFERENCE_WORKLOAD.height,
         false,
@@ -190,24 +198,17 @@ fn defaults_table() -> Result<String, String> {
     .map_err(|error| error.to_string())?
     .checked_add(1 << 20)
     .ok_or("the output bound overflows")?;
-    let memory = reference
-        .decoder
-        .memory
-        .value
-        .max(reference.encoder.memory.value);
-    let fuel = reference
-        .decoder
-        .fuel
-        .value
-        .max(reference.encoder.fuel.value)
-        .max(reference.verifier.fuel.value);
+    let memory = known(reference.decoder.memory)?.max(known(reference.encoder.memory)?);
+    let fuel = known(reference.decoder.fuel)?
+        .max(known(reference.encoder.fuel)?)
+        .max(known(reference.verifier.fuel)?);
     let rows = [
         (
             "`max_input_bytes`",
             bytes_text(limits.max_input_bytes.unwrap_or(0)),
             format!(
                 "the largest natural PNG file of the reference workload, {} bytes",
-                grouped(reference.input_bytes.value)
+                grouped(known(reference.input_bytes)?)
             ),
         ),
         (
@@ -273,21 +274,21 @@ fn default_policy() -> Result<Policy, String> {
 }
 
 /// The names of the figures a report's worst case exceeds in the generated defaults.
-fn over_defaults(report: &BudgetReport, defaults: &opencdr_policy::Limits) -> Vec<&'static str> {
+fn over_defaults(report: &BudgetReport, defaults: &Limits) -> Result<Vec<&'static str>, String> {
     let mut over = Vec::new();
     for (name, fit) in [
         ("decoder memory", report.decoder.fits_memory),
         ("encoder memory", report.encoder.fits_memory),
         ("verifier memory", report.verifier.fits_memory),
     ] {
-        if fit == Some(false) {
+        if fit == Fit::DoesNotFit {
             over.push(name);
         }
     }
-    if report.ir_bytes.value > defaults.max_ir_bytes.unwrap_or(0) {
+    if known(report.ir_bytes)? > defaults.max_ir_bytes.unwrap_or(0) {
         over.push("IR bytes");
     }
-    if report.input_bytes.value > defaults.max_input_bytes.unwrap_or(0) {
+    if known(report.input_bytes)? > defaults.max_input_bytes.unwrap_or(0) {
         over.push("input bytes");
     }
     for (name, fit) in [
@@ -295,11 +296,11 @@ fn over_defaults(report: &BudgetReport, defaults: &opencdr_policy::Limits) -> Ve
         ("fuel verifier", report.verifier.fits_fuel),
         ("fuel encoder", report.encoder.fits_fuel),
     ] {
-        if fit == Some(false) {
+        if fit == Fit::DoesNotFit {
             over.push(name);
         }
     }
-    over
+    Ok(over)
 }
 
 fn value_of(calibration: &Calibration, constant: Constant) -> Result<u64, String> {
@@ -328,21 +329,6 @@ const fn tag_name(tag: Tag) -> &'static str {
         Tag::Band => "band",
         Tag::Page => "page",
         Tag::Frame => "frame",
-    }
-}
-
-/// An IR layout's name, as the IR spells it.
-const fn layout_name(layout: opencdr_ir::Layout) -> &'static str {
-    use opencdr_ir::Layout;
-    match layout {
-        Layout::Rgb8 => "rgb8",
-        Layout::Rgba8 => "rgba8",
-        Layout::Gray8 => "gray8",
-        Layout::GrayAlpha8 => "gray-alpha8",
-        Layout::Rgb16 => "rgb16",
-        Layout::Rgba16 => "rgba16",
-        Layout::Gray16 => "gray16",
-        Layout::GrayAlpha16 => "gray-alpha16",
     }
 }
 

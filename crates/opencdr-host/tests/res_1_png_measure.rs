@@ -71,7 +71,7 @@ fn res_1_the_ladder_subset_disarms_and_reports_every_vms_usage() -> TestResult {
 }
 
 #[test]
-fn res_2_decoder_and_encoder_memory_do_not_move_when_only_the_height_doubles() -> TestResult {
+fn res_2_streaming_memory_stays_flat_when_only_the_height_doubles() -> TestResult {
     let host = png_host()?;
     let short = measure(&host, &row("size-1024x1024-rgba8-alpha8")?)?;
     let tall = measure(&host, &row("pair-1024x2048-rgba8-alpha8")?)?;

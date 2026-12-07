@@ -17,7 +17,7 @@ mod report;
 mod terms_png;
 mod tolerance;
 
-pub use basis::{BasisRow, ColumnId, PngShape, png_basis, png_value, rate_column};
+pub use basis::{BasisRow, ColumnId, PngShape, layout_name, png_basis, png_value, rate_column};
 pub use calibration::measured_ladder;
 pub use calibration::{Calibration, Constant, LAYOUTS, LadderInfo, RATIO_SCALE, RateTable, Table};
 pub use defaults::{DEFAULT_MAX_TIME, REFERENCE_WORKLOAD, ReferenceWorkload, generated_defaults};
@@ -25,8 +25,8 @@ pub use expr::{Env, Expr, ModelError, eval};
 pub use features::{DocFeatures, Feature, PageFeatures};
 pub use file_size::natural_file_bytes;
 pub use report::{
-    Assumption, BudgetReport, Dimensions, EffectiveLimit, EffectiveLimits, Figure, Origin,
-    PngInput, Source, Unit, VmBudget, png_budget_report, png_budget_report_with,
+    Assumption, BudgetReport, Dimensions, EffectiveLimit, EffectiveLimits, Figure, Fit, Origin,
+    PngInput, Shortfall, Source, Unit, VmBudget, png_budget_report, png_budget_report_with,
 };
 pub use terms_png::png_model;
 pub use tolerance::{Breach, Ratio, Reference, TOLERANCE, Tolerance, breach, upper_bound};

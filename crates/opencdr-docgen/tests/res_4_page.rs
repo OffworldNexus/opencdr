@@ -1,11 +1,10 @@
-//! RES-4 (page): the two committed reference pages are the model's rendering of their templates, byte for byte. A drifting
+//! RES-4 (page): the committed reference pages are the model's rendering of their templates, byte for byte. A drifting
 //! page fails this test, so `make rs-test` and `make fast-check` catch it without the ladder. Each page stays under the
 //! 130-line charter and names neither a draft nor an unmeasured figure.
 
-#[path = "common/page.rs"]
-mod page;
-
 use std::path::{Path, PathBuf};
+
+use render::render;
 
 type TestResult = Result<(), String>;
 
@@ -34,7 +33,7 @@ fn read(path: &Path) -> Result<String, String> {
 fn res_4_the_committed_pages_are_the_models_rendering() -> TestResult {
     let root = workspace();
     for (template, committed) in PAGES {
-        let rendered = page::render(&read(&root.join(template))?)?;
+        let rendered = render(&read(&root.join(template))?)?;
         if rendered != read(&root.join(committed))? {
             return Err(format!(
                 "{committed} differs from the model's rendering of {template}: run `make budgets`"
