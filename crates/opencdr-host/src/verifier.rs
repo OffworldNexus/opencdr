@@ -70,7 +70,8 @@ impl VerifierVm {
     /// # Errors
     ///
     /// `Instantiate` when the module cannot be instantiated or lacks its export; `VerifierWindow` when
-    /// the window base is negative or the window does not fit the memory.
+    /// the window base is negative or the window does not fit the memory; `DeadlinePassed` when `deadline`
+    /// has passed before or during the setup.
     ///
     /// `deadline` is the attempt's deadline (ADR-0003 decision 7): the instance is interrupted once it has
     /// passed. The fuel per call is the constant budget of this module.
@@ -109,6 +110,11 @@ impl VerifierVm {
         params: [u8; VERIFIER_PARAMS_BYTES],
         deadline: Instant,
     ) -> Result<Self, HostError> {
+        // A deadline that has already passed is `time-exceeded` before any guest code runs: whether the first epoch
+        // tick lands during instantiation depends on the machine's load, the verdict must not.
+        if Instant::now() >= deadline {
+            return Err(HostError::DeadlinePassed);
+        }
         let mut store = Store::new(engine, vm::limits(MEMORY_BYTES));
         store.limiter(|limits| limits);
         vm::arm(
@@ -121,7 +127,14 @@ impl VerifierVm {
         let instantiate = HostError::Instantiate {
             role: Role::Verifier,
         };
-        let instance = Instance::new(&mut store, module, &[]).map_err(|_| instantiate)?;
+        // Instantiation runs the module's initialisers under the deadline: an epoch trap there is the deadline too.
+        let instance = Instance::new(&mut store, module, &[]).map_err(|error| {
+            if matches!(vm::trap_kind(&error), TrapKind::Interrupted) {
+                HostError::DeadlinePassed
+            } else {
+                instantiate
+            }
+        })?;
         let memory = instance
             .get_memory(&mut store, "memory")
             .ok_or(instantiate)?;

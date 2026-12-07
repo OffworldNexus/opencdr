@@ -5,7 +5,6 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::args::usage;
 use crate::exit::{Failure, io_message};
 use crate::render::{Label, Text};
 
@@ -28,12 +27,12 @@ pub fn read_capped(source: &mut dyn Read, cap: u64, hint: u64) -> std::io::Resul
 ///
 /// # Errors
 ///
-/// A usage error when a named file cannot be opened, an I/O error when a read fails.
+/// An I/O error (exit 1) when a named file cannot be opened or a read fails.
 pub fn read_input(path: Option<&str>, stdin: &mut dyn Read, cap: u64) -> Result<Vec<u8>, Failure> {
     match path {
         Some(path) if path != "-" => {
             let mut file = File::open(path).map_err(|_| {
-                Failure::usage(usage("cannot read the input file").row(
+                Failure::io(io_message("cannot read the input file").row(
                     Label::CHANGE,
                     Text::plain(
                         "pass an existing, readable file as INPUT, or pipe it to standard input",

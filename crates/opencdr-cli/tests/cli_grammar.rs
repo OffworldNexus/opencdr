@@ -309,7 +309,7 @@ fn host_3_a_double_dash_ends_the_options_so_the_next_word_is_the_input_file() ->
 #[test]
 fn host_3_a_value_flag_takes_the_next_word_even_when_it_looks_like_lossless() -> TestResult {
     // `--policy` takes `--lossless` as its file name; the word after it is then an input, not a lossless value. So the
-    // refusal is the policy file's, not the one about `--lossless` taking true or false.
+    // refusal is the policy file's (an I/O error, exit 1), not the one about `--lossless` taking true or false.
     let mut probe = Probe::default();
     let outcome = drive_with(
         &["disarm", "--policy", "--lossless", "maybe"],
@@ -317,7 +317,7 @@ fn host_3_a_value_flag_takes_the_next_word_even_when_it_looks_like_lossless() ->
         PLAIN,
         PIPES,
     );
-    if outcome.status != 2
+    if outcome.status != 1
         || probe.reads != 0
         || !outcome.stderr.contains("cannot read the policy file")
         || outcome.stderr.contains("--lossless takes true or false")

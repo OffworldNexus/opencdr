@@ -8,7 +8,7 @@ use opencdr_policy::{Code, Format};
 
 use super::{attempt, disarmed, limits, png_route, rejected, run};
 use crate::testkit::{
-    TestResult, decoder_module, decoder_writing, echo_encoder, golden_frames, host,
+    decoder_module, decoder_writing, echo_encoder, golden_frames, host, TestResult,
 };
 use crate::vm;
 
@@ -49,6 +49,28 @@ fn res_3_a_decoder_past_its_deadline_is_time_exceeded_naming_max_time() -> TestR
     if got.code() != Code::TimeExceeded || got.key() != Some("max_time") {
         return Err(format!(
             "a spinning decoder was {:?}, not time-exceeded",
+            got.code()
+        ));
+    }
+    Ok(())
+}
+
+/// The deadline is armed before the verifier VM starts: a budget of zero has passed by then, whatever the load, so the
+/// verifier's setup cannot be what reports it as an internal error (#313).
+#[test]
+fn res_3_a_deadline_already_past_when_the_verifier_starts_is_time_exceeded_naming_max_time(
+) -> TestResult {
+    let host = host(
+        &[(Format::Png, decoder_writing(&[], 0))],
+        &[(Format::Png, echo_encoder())],
+    )?;
+    let mut expired = limits();
+    expired.max_time = Some(Duration::ZERO);
+    let (outcome, _) = run(&host, png_route(), &attempt(&[])?, &expired);
+    let got = rejected(outcome)?;
+    if got.code() != Code::TimeExceeded || got.key() != Some("max_time") {
+        return Err(format!(
+            "a deadline past before the verifier started was {:?}, not time-exceeded",
             got.code()
         ));
     }

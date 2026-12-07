@@ -137,7 +137,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 | Exit | Meaning |
 |---|---|
 | 0 | Disarmed: the fresh image was written |
-| 1 | I/O error: the input or the output could not be read or written; nothing was replaced |
+| 1 | I/O error: the input or the output could not be read or written, a missing input file included; nothing was replaced |
 | 2 | Usage error: a bad key or value, a missing `kind`, or an option that does not apply to the output, naming the valid choices; stopped before any input is read. An existing `-o` file without `--force` is a usage error too |
 | 3 | Rejected: a limit was reached, or the input was refused |
 | 4 | Internal error: a fault in the encoder or host core |
