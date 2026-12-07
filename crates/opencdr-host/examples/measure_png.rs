@@ -1,16 +1,20 @@
 //! The PNG size-ladder measurement (ADR-0003 decision 10; issue #33). Runs every row of `png_ladder()` through the real
-//! PNG host and prints one JSON object per line, with every field of the measurement and the model's basis for the row's
-//! features (`opencdr_policy::resource::png_basis`), so a fit reads the columns and never re-implements a formula. A row
-//! the host refuses prints one line naming it and the refusal, and the run goes on; the exit status is then a failure.
-//! The output is deterministic: no clock is read, and the pictures come from seeded generators. The text is written by
-//! hand (no serde).
+//! PNG host. The first line is the contract (`TOLERANCE`) and the ladder's size. Then, without a flag, one JSON object per
+//! row with every field of the measurement and the model's basis for the row's features (`png_basis`), which the fit
+//! (`scripts/budgets_fit.py`) reads. With `--check`, no JSON: every row is evaluated against the committed constants
+//! (`Calibration::png`), violations are printed, and a summary table closes the run. A row the host refuses, a row that
+//! breaks the contract, or a run of zero rows is a failure. The output is deterministic: no clock is read, and the
+//! pictures come from seeded generators. The text is written by hand (no serde).
 //!
-//! Run: `cargo run --release -p opencdr-host --features testkit --example measure_png`
+//! Run: `cargo run --release -p opencdr-host --features testkit --example measure_png [-- --check]`
 
 use std::process::ExitCode;
 
 use opencdr_host::testkit::ladder::{Measurement, channels_name, measure, png_host, png_ladder};
-use opencdr_policy::resource::{BasisRow, PngShape, Quantity, png_basis};
+use opencdr_policy::resource::{
+    BasisRow, Breach, Calibration, PngShape, Quantity, RATIO_SCALE, Reference, TOLERANCE, breach,
+    png_basis, png_value, upper_bound,
+};
 
 /// The quantities a row's basis reports, with the names the output uses.
 const BASIS: [(&str, Quantity); 8] = [
@@ -24,7 +28,62 @@ const BASIS: [(&str, Quantity); 8] = [
     ("encoder_fuel", Quantity::FuelEncode),
 ];
 
+/// The quantities the check holds to their measurements, in the order of the summary table.
+const CHECKED: [(&str, Quantity); 7] = [
+    ("decoder_memory", Quantity::DecoderMemory),
+    ("encoder_memory", Quantity::EncoderMemory),
+    ("verifier_memory", Quantity::VerifierMemory),
+    ("ir_bytes", Quantity::IrBytes),
+    ("decoder_fuel", Quantity::FuelDecode),
+    ("verifier_fuel", Quantity::FuelVerify),
+    ("encoder_fuel", Quantity::FuelEncode),
+];
+
+/// The minimum and maximum model-to-measured ratio of one quantity over the rows of a run.
+#[derive(Debug, Clone, Copy)]
+struct Stats {
+    /// Rows measured.
+    rows: usize,
+    /// Rows where the contract bounds the model from above.
+    bounded: usize,
+    /// The smallest ratio over every row.
+    min_ratio: f64,
+    /// The largest ratio over the bounded rows.
+    max_ratio: f64,
+}
+
+impl Stats {
+    const EMPTY: Self = Self {
+        rows: 0,
+        bounded: 0,
+        min_ratio: f64::INFINITY,
+        max_ratio: f64::NEG_INFINITY,
+    };
+
+    fn record(&mut self, measured: u64, model: u64, bounded: bool) {
+        self.rows = self.rows.saturating_add(1);
+        if measured == 0 {
+            return;
+        }
+        let ratio = model as f64 / measured as f64;
+        self.min_ratio = self.min_ratio.min(ratio);
+        if bounded {
+            self.bounded = self.bounded.saturating_add(1);
+            self.max_ratio = self.max_ratio.max(ratio);
+        }
+    }
+}
+
 fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let check = match args.as_slice() {
+        [] => false,
+        [flag] if flag == "--check" => true,
+        _ => {
+            eprintln!("usage: measure_png [--check]");
+            return ExitCode::from(2);
+        }
+    };
     let host = match png_host() {
         Ok(host) => host,
         Err(error) => {
@@ -32,10 +91,41 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut refused = 0_usize;
-    for case in png_ladder() {
-        match measure(&host, &case).and_then(|measurement| json_line(&measurement)) {
-            Ok(line) => println!("{line}"),
+    let ladder = png_ladder();
+    println!("{}", meta_line(ladder.len()));
+    let calibration = Calibration::png();
+    let mut stats = [Stats::EMPTY; CHECKED.len()];
+    let (mut measured_rows, mut refused, mut violations) = (0_usize, 0_usize, 0_usize);
+    for case in &ladder {
+        match measure(&host, case) {
+            Ok(measurement) => {
+                measured_rows = measured_rows.saturating_add(1);
+                if check {
+                    match check_row(&mut stats, &measurement, &calibration) {
+                        Ok(found) => violations = violations.saturating_add(found),
+                        Err(error) => {
+                            refused = refused.saturating_add(1);
+                            println!(
+                                "{{\"case\":\"{}\",\"rejected\":\"{}\"}}",
+                                case.name,
+                                escape(&error)
+                            );
+                        }
+                    }
+                } else {
+                    match json_line(&measurement) {
+                        Ok(line) => println!("{line}"),
+                        Err(error) => {
+                            refused = refused.saturating_add(1);
+                            println!(
+                                "{{\"case\":\"{}\",\"rejected\":\"{}\"}}",
+                                case.name,
+                                escape(&error)
+                            );
+                        }
+                    }
+                }
+            }
             Err(error) => {
                 refused = refused.saturating_add(1);
                 println!(
@@ -46,10 +136,106 @@ fn main() -> ExitCode {
             }
         }
     }
-    if refused == 0 {
+    if check {
+        print_summary(&stats);
+        println!("rows {measured_rows}, refused {refused}, violations {violations}");
+    }
+    if refused == 0 && violations == 0 && measured_rows > 0 {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// The first line: the contract the fit and the check read, and the number of ladder rows.
+fn meta_line(rows: usize) -> String {
+    format!(
+        "{{\"tolerance\":{{\"ratio_permille\":{},\"memory_slack_bytes\":{},\"fit_target_permille\":{}}},\"constant_scale\":{RATIO_SCALE},\"ladder\":{{\"rows\":{rows}}}}}",
+        TOLERANCE.ratio_permille, TOLERANCE.memory_slack_bytes, TOLERANCE.fit_target_permille
+    )
+}
+
+/// Evaluates one measured row against the committed constants: records its ratios and prints each breach. Returns the
+/// number of breaches.
+///
+/// # Errors
+///
+/// A message when the model cannot evaluate the row's features (a fault of the model, never of the input).
+fn check_row(
+    stats: &mut [Stats; CHECKED.len()],
+    m: &Measurement,
+    calibration: &Calibration,
+) -> Result<usize, String> {
+    let shape = shape_of(m);
+    let reference = Reference {
+        decode: m.case.ref_decode(),
+        encode: m.case.ref_encode(),
+    };
+    let measured = measured_of(m);
+    let mut found = 0_usize;
+    for (index, ((name, quantity), value)) in CHECKED.iter().zip(measured).enumerate() {
+        let model = png_value(&shape, *quantity, calibration)
+            .map_err(|error| format!("{}: {name}: {error}", m.case.name))?;
+        let verdict = breach(*quantity, value, model, reference);
+        if let Some(stat) = stats.get_mut(index) {
+            stat.record(value, model, upper_bound(*quantity, reference).is_some());
+        }
+        if let Some(kind) = verdict {
+            found = found.saturating_add(1);
+            println!(
+                "violation: {} {name} measured {value} model {model} ({})",
+                m.case.name,
+                breach_name(kind)
+            );
+        }
+    }
+    Ok(found)
+}
+
+fn breach_name(kind: Breach) -> &'static str {
+    match kind {
+        Breach::Unsound => "unsound: the model is below the measurement",
+        Breach::Loose => "loose: the model is above its bound",
+        Breach::Mismatch => "mismatch: IR bytes must equal the model, which has no constant",
+    }
+}
+
+/// The measured value of each checked quantity, in the order of `CHECKED`.
+fn measured_of(m: &Measurement) -> [u64; CHECKED.len()] {
+    [
+        m.decoder.memory_bytes,
+        m.encoder.memory_bytes,
+        m.verifier.memory_bytes,
+        m.ir_bytes,
+        m.decoder.fuel,
+        m.verifier.fuel,
+        m.encoder.fuel,
+    ]
+}
+
+/// The summary table of a check run: each quantity's rows, the bounded ones, and its smallest and largest ratio.
+fn print_summary(stats: &[Stats; CHECKED.len()]) {
+    println!(
+        "{:<18}{:>6}{:>9}{:>11}{:>11}",
+        "quantity", "rows", "bounded", "min ratio", "max ratio"
+    );
+    for ((name, _), stat) in CHECKED.iter().zip(stats) {
+        println!(
+            "{:<18}{:>6}{:>9}{:>11}{:>11}",
+            name,
+            stat.rows,
+            stat.bounded,
+            ratio_text(stat.min_ratio),
+            ratio_text(stat.max_ratio)
+        );
+    }
+}
+
+fn ratio_text(ratio: f64) -> String {
+    if ratio.is_finite() {
+        format!("{ratio:.4}")
+    } else {
+        "-".to_owned()
     }
 }
 

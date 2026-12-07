@@ -1,13 +1,14 @@
 //! The basis of the PNG model (ADR-0003 decision 1): for each quantity, its value with every constant zero (`fixed`),
-//! and for each constant or rate-table cell the value with that one set to 1, less `fixed`. The model is linear in
-//! its constants, so `value = fixed + Σ constant × column`. A fit reads these numbers and never a formula: the Rust
+//! and for each constant or rate-table cell the value with that one set to one unit (`RATIO_SCALE`), less `fixed`. A
+//! constant's contribution is linear in its value before the quantity's one rounding, so
+//! `value = fixed + ceil(Σ constant × column / RATIO_SCALE)`. A fit reads these numbers and never a formula: the Rust
 //! model stays the only place the formulas live.
 
 use opencdr_core::Orientation;
 use opencdr_ir::Layout;
 
 use super::calibration::{
-    Calibration, Constant, LAYOUT_COUNT, LAYOUTS, RateTable, Table, table_index,
+    Calibration, Constant, LAYOUT_COUNT, LAYOUTS, RATIO_SCALE, RateTable, Table, table_index,
 };
 use super::expr::{Env, ModelError};
 use super::features::{DocFeatures, PageFeatures};
@@ -120,7 +121,7 @@ pub fn png_basis(shape: &PngShape) -> Result<Vec<BasisRow>, ModelError> {
         let fixed = probe.value(quantity, &zero)?;
         let mut columns = Vec::new();
         for constant in Constant::ALL {
-            let calibration = zero.clone().with(constant, 1);
+            let calibration = zero.clone().with(constant, RATIO_SCALE);
             let column = probe.column(quantity, &calibration, fixed)?;
             if column > 0 {
                 columns.push((constant.symbol().to_owned(), column));
@@ -184,7 +185,7 @@ fn unit_cell(input: Layout, output: Layout) -> Table {
         .get_mut(table_index(input))
         .and_then(|row| row.get_mut(table_index(output)))
     {
-        *cell = 1;
+        *cell = RATIO_SCALE;
     }
     table
 }

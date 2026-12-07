@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use opencdr_ir::Layout;
 use opencdr_policy::resource::{
-    Calibration, Constant, LAYOUTS, PngShape, Quantity, RateTable, png_basis, png_value,
-    rate_column,
+    Calibration, Constant, LAYOUTS, PngShape, Quantity, RATIO_SCALE, RateTable, png_basis,
+    png_value, rate_column,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -77,17 +77,20 @@ fn res_3_the_basis_is_the_model_on_twenty_random_calibrations() -> TestResult {
                 .iter()
                 .find(|row| row.quantity == quantity)
                 .ok_or("no basis row for the quantity")?;
-            let mut linear = u128::from(row.fixed);
+            let mut scaled: u128 = 0;
             for (id, column) in &row.columns {
                 let value = values.get(id).ok_or("a column names no constant")?;
                 let term = u128::from(*column)
                     .checked_mul(u128::from(*value))
                     .ok_or("overflow")?;
-                linear = linear.checked_add(term).ok_or("overflow")?;
+                scaled = scaled.checked_add(term).ok_or("overflow")?;
             }
+            let linear = u128::from(row.fixed)
+                .checked_add(scaled.div_ceil(u128::from(RATIO_SCALE)))
+                .ok_or("overflow")?;
             assert_eq!(
                 modelled, linear,
-                "{quantity:?}: the model is not fixed + Σ constant × column"
+                "{quantity:?}: the model is not fixed + ceil(Σ constant × column / scale)"
             );
         }
     }

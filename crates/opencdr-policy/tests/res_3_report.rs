@@ -6,8 +6,8 @@
 
 use opencdr_ir::Layout;
 use opencdr_policy::resource::{
-    Assumption, BudgetReport, Calibration, Constant, PngInput, Source, png_budget_report,
-    png_budget_report_with,
+    Assumption, BudgetReport, Calibration, Constant, PngInput, RATIO_SCALE, Source,
+    png_budget_report, png_budget_report_with,
 };
 use opencdr_policy::{BitDepth, Channels, Code, Format, Kind, Oversize, Policy};
 
@@ -32,11 +32,11 @@ fn input(width: u32, height: u32) -> PngInput {
 }
 
 fn unit_calibration() -> Calibration {
-    let ones = [[1; 8]; 8];
+    let ones = [[RATIO_SCALE; 8]; 8];
     Constant::ALL
         .into_iter()
         .fold(Calibration::unmeasured(), |calibration, constant| {
-            calibration.with(constant, 1)
+            calibration.with(constant, RATIO_SCALE)
         })
         .with_table(opencdr_policy::resource::RateTable::Decode, ones)
         .with_table(opencdr_policy::resource::RateTable::Encode, ones)
@@ -175,13 +175,35 @@ fn res_3_interlacing_adds_the_adam7_term() -> TestResult {
 }
 
 #[test]
-fn res_3_an_unmeasured_constant_is_said_to_be_unmeasured() -> TestResult {
-    let report = png_budget_report(&base()?, &input(200, 200)).map_err(|r| r.render())?;
-    assert_eq!(report.decoder.memory.source, Source::Unmeasured);
-    assert_eq!(report.decoder.fits_memory, None);
-    assert_eq!(report.ir_bytes.source, Source::Fixed);
-    assert!(report.ir_bytes.value > 0, "the IR total needs no constant");
-    assert_eq!(report.host_buffer.value, 524_296);
+fn res_3_the_shipped_report_has_no_unmeasured_figure_and_follows_the_size() -> TestResult {
+    // The shipped calibration is the measurement (`png_measured.rs`): every PNG figure is a number, not "unmeasured".
+    let policy = base()?;
+    let small = png_budget_report(&policy, &input(200, 200)).map_err(|r| r.render())?;
+    let big = png_budget_report(&policy, &input(4_000, 4_000)).map_err(|r| r.render())?;
+    for report in [&small, &big] {
+        for figure in [
+            report.decoder.memory,
+            report.decoder.fuel,
+            report.verifier.memory,
+            report.verifier.fuel,
+            report.encoder.memory,
+            report.encoder.fuel,
+            report.host_buffer,
+            report.host_result,
+            report.ir_bytes,
+            report.input_bytes,
+        ] {
+            assert_ne!(figure.source, Source::Unmeasured, "{figure:?}");
+        }
+        assert!(
+            report.decoder.fits_memory.is_some(),
+            "the memory fit is known"
+        );
+    }
+    assert!(big.decoder.memory.value > small.decoder.memory.value);
+    assert!(big.decoder.fuel.value > small.decoder.fuel.value);
+    assert!(big.ir_bytes.value > small.ir_bytes.value);
+    assert_eq!(big.host_buffer.value, 524_296);
     Ok(())
 }
 

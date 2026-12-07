@@ -6,8 +6,8 @@
 use opencdr_core::Orientation;
 use opencdr_ir::{AnimFrame, ColorSpace, Document, Layout, Page, serialise};
 use opencdr_policy::resource::{
-    Calibration, Constant, DocFeatures, Env, ModelError, PageFeatures, Quantity, RateTable,
-    evaluate, png_model,
+    Calibration, Constant, DocFeatures, Env, ModelError, PageFeatures, Quantity, RATIO_SCALE,
+    RateTable, evaluate, png_model,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -35,11 +35,11 @@ fn page(width: u32, height: u32, frames: u32) -> PageFeatures {
 
 /// Every constant and every rate cell set to one: a shape check, not a measurement.
 fn unit_calibration() -> Calibration {
-    let ones = [[1; 8]; 8];
+    let ones = [[RATIO_SCALE; 8]; 8];
     Constant::ALL
         .into_iter()
         .fold(Calibration::unmeasured(), |calibration, constant| {
-            calibration.with(constant, 1)
+            calibration.with(constant, RATIO_SCALE)
         })
         .with_table(RateTable::Decode, ones)
         .with_table(RateTable::Encode, ones)
@@ -85,7 +85,8 @@ fn res_3_host_buffer_needs_no_measurement_and_the_verifier_needs_its_constant() 
         evaluate(&terms, Quantity::VerifierMemory, &env),
         Err(ModelError::Unmeasured(Constant::CVer))
     );
-    let measured = unmeasured.with(Constant::CVer, 1_048_576);
+    // Constants are stored at RATIO_SCALE: one byte is RATIO_SCALE units.
+    let measured = unmeasured.with(Constant::CVer, 1_048_576 * RATIO_SCALE);
     let env = Env {
         doc: &doc,
         calibration: &measured,

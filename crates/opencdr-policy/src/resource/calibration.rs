@@ -10,6 +10,11 @@ use super::png_measured;
 /// The number of scalar constants; the length of a [`Calibration`]'s scalars.
 const SCALAR_COUNT: usize = 19;
 
+/// The unit of every constant: a stored constant `c` is `c / RATIO_SCALE` of the constant's unit. Ratios such as 2.59
+/// bytes per band byte are integers at this scale. A quantity's constant part is rounded up once, in `evaluate`; a term
+/// with no constant is exact. The fit (`scripts/budgets_fit.py`) reads this value from the measurement's first line.
+pub const RATIO_SCALE: u64 = 1 << 16;
+
 /// The number of pixel layouts the IR carries; a rate table is this square.
 pub const LAYOUT_COUNT: usize = 8;
 
@@ -34,7 +39,8 @@ pub fn table_index(layout: Layout) -> usize {
     usize::from(layout.code().saturating_sub(1))
 }
 
-/// A scalar constant of the model.
+/// A scalar constant of the model. Its value is stored in fixed point: the stored integer `v` is `v / RATIO_SCALE` of
+/// the constant's unit (see [`Constant::unit`]), so a ratio such as 2.59 bytes per band byte is stored as 169 942.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Constant {
@@ -128,7 +134,8 @@ impl Constant {
         }
     }
 
-    /// The unit the constant's value is counted in.
+    /// The unit the constant's value is counted in, before the fixed-point scale: the stored value is `value / RATIO_SCALE`
+    /// of this unit.
     #[must_use]
     pub const fn unit(self) -> &'static str {
         match self {
@@ -178,7 +185,8 @@ impl Constant {
     }
 }
 
-/// Which rate table a formula reads: fuel units per pixel, by input and output layout.
+/// Which rate table a formula reads: fuel units per pixel, by input and output layout, stored in fixed point (each cell
+/// is `value / RATIO_SCALE` fuel units per pixel).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateTable {
     /// `DEC`: the decoder's work per input pixel.

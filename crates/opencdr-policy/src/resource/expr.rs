@@ -34,6 +34,24 @@ pub enum Expr {
     SumPages(&'static Expr),
 }
 
+impl Expr {
+    /// Whether the expression reads a measured constant or a rate table: such a term is rounded at the quantity's scale.
+    #[must_use]
+    pub fn has_constant(&self) -> bool {
+        match self {
+            Self::Const(_) | Self::Rate(_) => true,
+            Self::Num(_) | Self::Feature(_) => false,
+            Self::Sum(items) | Self::Product(items) | Self::Max(items) | Self::Min(items) => {
+                items.iter().any(Self::has_constant)
+            }
+            Self::CeilDiv(left, right) | Self::FloorDiv(left, right) => {
+                left.has_constant() || right.has_constant()
+            }
+            Self::SumPages(body) => body.has_constant(),
+        }
+    }
+}
+
 impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

@@ -40,23 +40,36 @@ fn res_4_the_documented_figures_print_as_documented() -> TestResult {
 }
 
 #[test]
-fn res_4_a_figure_the_documentation_leaves_unmeasured_prints_as_unmeasured() -> TestResult {
-    let text = budget_text(&["budget", "image", "4000x3000"])?;
+fn res_4_the_shipped_figures_are_numbers_and_follow_the_size() -> TestResult {
+    // The shipped constants are the measurement: no PNG row prints "unmeasured", and the figures grow with the size.
+    let small = budget_text(&["budget", "image", "200x200"])?;
+    let big = budget_text(&["budget", "image", "4000x4000"])?;
+    for text in [&small, &big] {
+        if text.contains("unmeasured") {
+            return Err(format!("a PNG row prints unmeasured: {text}"));
+        }
+    }
     for label in [
         "decoder memory",
-        "verifier memory",
         "encoder memory",
         "fuel: decoder",
         "fuel: verifier",
         "fuel: encoder",
+        "IR bytes",
     ] {
-        if !row(&text, label)?.ends_with("unmeasured") {
-            return Err(format!("{label} is not unmeasured: {}", row(&text, label)?));
+        if row(&big, label)? == row(&small, label)? {
+            return Err(format!(
+                "{label} does not change with the size: {}",
+                row(&big, label)?
+            ));
         }
     }
-    // The IR total is an exact formula of the IR: it needs no constant, so it prints a number.
-    if row(&text, "IR bytes")?.ends_with("unmeasured") {
-        return Err(format!("IR bytes: {}", row(&text, "IR bytes")?));
+    // The verifier's memory is its module's constant: the same at every size.
+    if row(&big, "verifier memory")? != row(&small, "verifier memory")? {
+        return Err(format!(
+            "verifier memory moves with the size: {}",
+            row(&big, "verifier memory")?
+        ));
     }
     Ok(())
 }

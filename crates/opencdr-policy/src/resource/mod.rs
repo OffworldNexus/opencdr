@@ -14,9 +14,10 @@ mod file_size;
 mod png_measured;
 mod report;
 mod terms_png;
+mod tolerance;
 
 pub use basis::{BasisRow, ColumnId, PngShape, png_basis, png_value, rate_column};
-pub use calibration::{Calibration, Constant, LAYOUTS, LadderInfo, RateTable, Table};
+pub use calibration::{Calibration, Constant, LAYOUTS, LadderInfo, RATIO_SCALE, RateTable, Table};
 pub use expr::{Env, Expr, ModelError, eval};
 pub use features::{DocFeatures, Feature, PageFeatures};
 pub use report::{
@@ -24,6 +25,7 @@ pub use report::{
     PngInput, Source, Unit, VmBudget, png_budget_report, png_budget_report_with,
 };
 pub use terms_png::png_model;
+pub use tolerance::{Breach, Ratio, Reference, TOLERANCE, Tolerance, breach, upper_bound};
 
 /// A quantity the model bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,13 +115,16 @@ impl Term {
 /// # Errors
 ///
 /// The first [`ModelError`] an involved formula raises.
+///
+/// Every term is summed at `RATIO_SCALE`: a term with no constant is multiplied up, so the total is rounded up once,
+/// and only the constant part can round. A quantity with no constant is exact.
 pub fn evaluate(terms: &[Term], quantity: Quantity, env: &Env<'_>) -> Result<u64, ModelError> {
     let mut document_total: u64 = 0;
     for term in terms
         .iter()
         .filter(|term| term.quantity == quantity && term.scope == Scope::Document)
     {
-        let value = eval(&term.expr, env, None)?;
+        let value = scaled(term, env, None)?;
         document_total = document_total
             .checked_add(value)
             .ok_or(ModelError::Overflow)?;
@@ -131,12 +136,24 @@ pub fn evaluate(terms: &[Term], quantity: Quantity, env: &Env<'_>) -> Result<u64
             .iter()
             .filter(|term| term.quantity == quantity && term.scope == Scope::LargestPage)
         {
-            let value = eval(&term.expr, env, Some(page))?;
+            let value = scaled(term, env, Some(page))?;
             page_total = page_total.checked_add(value).ok_or(ModelError::Overflow)?;
         }
         largest_page = largest_page.max(page_total);
     }
-    document_total
+    let total = document_total
         .checked_add(largest_page)
-        .ok_or(ModelError::Overflow)
+        .ok_or(ModelError::Overflow)?;
+    Ok(total.div_ceil(RATIO_SCALE))
+}
+
+/// A term's value at `RATIO_SCALE`: a constant-bearing term as it is (its constants are already at that scale), an exact
+/// term multiplied up.
+fn scaled(term: &Term, env: &Env<'_>, page: Option<&PageFeatures>) -> Result<u64, ModelError> {
+    let value = eval(&term.expr, env, page)?;
+    if term.expr.has_constant() {
+        Ok(value)
+    } else {
+        value.checked_mul(RATIO_SCALE).ok_or(ModelError::Overflow)
+    }
 }
