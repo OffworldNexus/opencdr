@@ -15,8 +15,14 @@ test("HOST-2 the quickstart resolves a disarmed object with its bytes", async ()
   const result = await engine.disarm(read("gray8.png"), {
     kind: "image",
     maxDimensions: [2048, 2048],
-    outputFormat: "png",
   });
+  assert.equal(result.status, "disarmed");
+  assert.equal(result.format, "png");
+  assert.ok(result.bytes.subarray(0, 8).equals(PNG_SIGNATURE));
+});
+
+test("DX-1 a policy with no outputFormat resolves a PNG, the default this build offers", async () => {
+  const result = await engine.disarm(read("gray8.png"), { kind: "image" });
   assert.equal(result.status, "disarmed");
   assert.equal(result.format, "png");
   assert.ok(result.bytes.subarray(0, 8).equals(PNG_SIGNATURE));

@@ -116,6 +116,7 @@ pub struct Rejected {
     page: Option<(u32, u32)>,
     value: Option<&'static str>,
     output: Option<Format>,
+    drop_setting: Option<&'static str>,
     reasons: Vec<Reason>,
     usage: Option<String>,
 }
@@ -134,6 +135,7 @@ impl Rejected {
             page: None,
             value: None,
             output: None,
+            drop_setting: None,
             reasons: Vec::new(),
             usage: None,
         }
@@ -143,6 +145,14 @@ impl Rejected {
     #[must_use]
     pub const fn unsupported_format(row: &FormatRow) -> Self {
         Self::new(Code::UnsupportedFormat).with_input_format(row.name)
+    }
+
+    /// The setting the remedy drops: with `output-not-available` for a WebP-only setting (`quality`, `lossless`), the
+    /// change is the enabled output without it, such as `--output-format png and drop --quality`.
+    #[must_use]
+    pub const fn with_drop_setting(mut self, setting: &'static str) -> Self {
+        self.drop_setting = Some(setting);
+        self
     }
 
     /// An output this build cannot write: `output-not-available`, keyed by `output_format`, naming the format.
@@ -470,10 +480,13 @@ impl Rejected {
                 .map(|output| format!("--output-format {}", output.name())),
         );
         if options.is_empty() {
-            "none in this release".to_owned()
-        } else {
-            options.join(", or ")
+            return "none in this release".to_owned();
         }
+        let mut change = options.join(", or ");
+        if let Some(setting) = self.drop_setting {
+            change.push_str(&format!(" and drop {}", key::flag(setting)));
+        }
+        change
     }
 }
 

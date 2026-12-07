@@ -7,7 +7,7 @@ documents; the output depends only on the verified representation and the policy
     from opencdr import Engine, Policy
 
     engine = Engine()  # keep one per process: the first disarm compiles the modules
-    result = engine.disarm(data, Policy(kind="image", max_dimensions=(2048, 2048), output_format="png"))
+    result = engine.disarm(data, Policy(kind="image", max_dimensions=(2048, 2048)))
     if result.status == "disarmed":
         open("clean.png", "wb").write(result.bytes)
 

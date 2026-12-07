@@ -12,7 +12,6 @@ const engine = new Engine(); // keep one per process: the first disarm compiles 
 const result = await engine.disarm(await readFile("upload.png"), {
   kind: "image",
   maxDimensions: [2048, 2048],
-  outputFormat: "png",
 });
 if (result.status === "disarmed") await writeFile("clean.png", result.bytes);
 else console.log(result.code, result.key, result.message);
