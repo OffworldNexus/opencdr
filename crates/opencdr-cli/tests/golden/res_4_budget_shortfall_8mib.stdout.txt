@@ -10,7 +10,7 @@ IR bytes                      48,000,824 bytes       fixed
 input bytes                   96,013,013 bytes       assumed         fits
 output bytes                  48,006,728 bytes       assumed
 fuel: decoder                 24,034,574,318 units   measured model  fits
-fuel: verifier                74,144,798 units       measured model  fits
+fuel: verifier                78,053,431 units       measured model  fits
 fuel: encoder                 156,517,478,051 units  measured model  fits
 budgets: the policy's own value, else the default
   max_input_bytes   256 MiB                              default

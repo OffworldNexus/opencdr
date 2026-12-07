@@ -25,9 +25,9 @@ pub const SCALARS: [(Constant, u64); 19] = [
     (Constant::FRow, 135042973),
     (Constant::FFit, 46828066),
     (Constant::FAdam, 9083291),
-    (Constant::VZero, 4053204993),
-    (Constant::VFrame, 482934784),
-    (Constant::VWindow, 12484608),
+    (Constant::VZero, 43394657528),
+    (Constant::VFrame, 0),
+    (Constant::VWindow, 13170521),
     (Constant::EZero, 1093547209),
     (Constant::ERow, 0),
 ];

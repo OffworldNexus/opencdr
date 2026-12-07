@@ -21,7 +21,7 @@ Each row is one term. A tag says what the term grows with: `band` follows the wi
 | host results | `12 × N` | frame | Disarmed.pages: one record per verified page |
 | IR bytes | `24 + M + Σ_p (36 + F × (12 + 8 × bands + C × P))` | frame | Begin and End, one ImageHeader per page, FrameStart and Rows headers, samples |
 | fuel decoder | `f0 + Σ_p (f_row × H_in + DEC[in][out] × P_in + f_fit × fit × P_in + f_adam × adam × P_in)` | frame | fixed work, per input row, per input pixel of every page, and per resized page |
-| fuel verifier | `v0 + v_f × frames_ir + v_b × window` | frame | a Rows frame costs its header: samples are never parsed; the window is what the verifier reads |
+| fuel verifier | `v0 + v_f × frames_ir + v_b × window` | frame | a fixed cost per document: a fresh instance's first call runs the verifier's initialisers (the range trees, 589,588 fuel measured); a Rows frame costs nothing measurable (its constant fits to zero); the window is what the verifier reads, and samples are never parsed |
 | fuel encoder | `e0 + Σ_p (e_row × H + ENC[in][out] × P)` | frame | measured per layout: encoder work per output row and per output pixel |
 
 ## Constants
@@ -44,9 +44,9 @@ Each constant is fitted to the ladder. Stored values are fixed-point: the value 
 | `f_row` | 2,060.5922 | fuel units per row |
 | `f_fit` | 714.5396 | fuel units per input pixel |
 | `f_adam` | 138.6000 | fuel units per input pixel |
-| `v0` | 61,847.0000 | fuel units |
-| `v_f` | 7,369.0000 | fuel units |
-| `v_b` | 190.5000 | fuel units per window byte |
+| `v0` | 662,149.9257 | fuel units |
+| `v_f` | 0 (no measurable term) | fuel units |
+| `v_b` | 200.9662 | fuel units per window byte |
 | `e0` | 16,686.2062 | fuel units |
 | `e_row` | 0 (no measurable term) | fuel units per row |
 

@@ -177,7 +177,7 @@ const FUEL_VERIFY: Term = Term {
     quantity: Quantity::FuelVerify,
     tag: Tag::Frame,
     scope: Scope::Document,
-    reason: "a Rows frame costs its header: samples are never parsed; the window is what the verifier reads",
+    reason: "a fixed cost per document: a fresh instance's first call runs the verifier's initialisers (the range trees, 589,588 fuel measured); a Rows frame costs nothing measurable (its constant fits to zero); the window is what the verifier reads, and samples are never parsed",
     expr: Expr::Sum(&[
         Expr::Const(Constant::VZero),
         Expr::Product(&[

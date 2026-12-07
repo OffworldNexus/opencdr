@@ -12,7 +12,7 @@ IR bytes           [35m48,000,824 bytes[0m       [2mfixed[0m
 input bytes        [35m96,013,013 bytes[0m       [2massumed[0m         fits
 output bytes       [35m48,006,728 bytes[0m       [2massumed[0m
 fuel: decoder      [35m24,034,574,318 units[0m   [2mmeasured model[0m  fits
-fuel: verifier     [35m74,144,798 units[0m       [2mmeasured model[0m  fits
+fuel: verifier     [35m78,053,431 units[0m       [2mmeasured model[0m  fits
 fuel: encoder      [35m156,517,478,051 units[0m  [2mmeasured model[0m  fits
 [1mbudgets: the policy's own value, else the default[0m
   [1mmax_input_bytes[0m   [35m256 MiB[0m                              [2mdefault[0m
