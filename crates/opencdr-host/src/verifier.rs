@@ -77,6 +77,29 @@ impl VerifierVm {
         params: &AttemptParams,
         deadline: Instant,
     ) -> Result<Self, HostError> {
+        Self::instantiate_raw(engine, module, params.verifier().to_bytes(), deadline)
+    }
+
+    /// A verifier instance under 32 raw parameter bytes, written as they are. The differential
+    /// (`tests/wall_1_verifier_differential.rs`) needs the words `AttemptParams` cannot express: reserved metadata bits,
+    /// zero sides, a zero pixel cap. Test and `testkit` builds only: a shipped host hands the verifier the bytes a policy
+    /// derived, never bytes it made up.
+    #[cfg(any(test, feature = "testkit"))]
+    pub fn from_raw_params(
+        host: &Host,
+        params: [u8; VERIFIER_PARAMS_BYTES],
+        deadline: Instant,
+    ) -> Result<Self, HostError> {
+        Self::instantiate_raw(&host.engine, &host.verifier, params, deadline)
+    }
+
+    /// The one body of both constructors: the module's instance, its window checked once, the parameter bytes kept.
+    fn instantiate_raw(
+        engine: &Engine,
+        module: &Module,
+        params: [u8; VERIFIER_PARAMS_BYTES],
+        deadline: Instant,
+    ) -> Result<Self, HostError> {
         let mut store = Store::new(engine, vm::limits(MEMORY_BYTES));
         store.limiter(|limits| limits);
         vm::arm(
@@ -125,7 +148,7 @@ impl VerifierVm {
             step,
             end,
             window,
-            params: params.verifier().to_bytes(),
+            params,
             state: [0; VERIFIER_STATE_BYTES],
         })
     }

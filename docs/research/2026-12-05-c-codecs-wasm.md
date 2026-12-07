@@ -313,7 +313,7 @@ Forcing glibc's non-FMA path changed nothing, so the difference is in the librar
 
 ## How a zero-import C guest is built here
 
-The build scripts and host harnesses are not committed. A reader cannot reproduce these builds from the repository; the commit of the build recipe is a follow-up (open items). The pins and commands below are what the rebuild needs.
+The pins and commands below are what the rebuild needs. The committed recipe for the probe and the library pins is `scripts/c-guest.sh` (with `scripts/wasi-sdk.sh`; see [C guest build recipe](../design/c-guest-build.md)).
 
 **Pins**
 

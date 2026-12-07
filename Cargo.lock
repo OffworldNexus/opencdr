@@ -807,6 +807,9 @@ dependencies = [
 [[package]]
 name = "opencdr-ir"
 version = "0.0.0"
+dependencies = [
+ "opencdr-ir",
+]
 
 [[package]]
 name = "opencdr-metadata"
