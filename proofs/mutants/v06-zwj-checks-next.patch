@@ -1,0 +1,15 @@
+Mutant: ZWJ: the virama test reads the next code point instead of the previous one
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/TextBridge.lean
+Why: the rule looks in the wrong direction: a ZWJ after a virama is refused, one after a non-virama accepted (ir-proofs.md section 3)
+
+--- a/OpenCDR/IR/Verifier/Predicate.lean
++++ b/OpenCDR/IR/Verifier/Predicate.lean
+@@ -92,7 +92,7 @@
+ /-- May `c` follow `rev` (reversed) with `after` still to come? `s` is the carried state (the last starter and the
+ class of the previous code point), and `k` is the class of `c` (one lookup, shared with the order check). -/
+ def okAt (L : Lookups) (rev : List UInt64) (s : Carry) (k c : UInt64) (after : List UInt64) : Bool :=
+-  if decide (c = zwj) then viramaBefore L rev
++  if decide (c = zwj) then viramaBefore L after
+   else if decide (c = zwnj) then viramaBefore L rev || (joinsLeft L rev && joinsRight L after)
+   else if decide (c = vs15) || decide (c = vs16) then
+     match rev with

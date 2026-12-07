@@ -1,0 +1,15 @@
+Mutant: canonicallyOrdered uses <
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Refuses canonically ordered NFC text; case 'two marks of one class' (a U+0316 U+0316).
+
+--- a/OpenCDR/IR/Text.lean
++++ b/OpenCDR/IR/Text.lean
+@@ -210,7 +210,7 @@
+ /-- Canonical ordering: a non-starter never follows a code point of higher combining class. -/
+ def canonicallyOrdered (T : Tables) : Nat → List Nat → Bool
+   | _, [] => true
+-  | prev, c :: rest => (T.cccOf c == 0 || prev ≤ T.cccOf c) && canonicallyOrdered T (T.cccOf c) rest
++  | prev, c :: rest => (T.cccOf c == 0 || prev < T.cccOf c) && canonicallyOrdered T (T.cccOf c) rest
+ 
+ /-- Isolate structure: every LRI/RLI/FSI is closed by a PDI later in the same string, every PDI
+ closes one, and nesting never exceeds `MAX_ISOLATE_DEPTH`. -/

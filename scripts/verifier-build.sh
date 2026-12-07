@@ -16,6 +16,9 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROOFS="$REPO/proofs"
+# The toolchain is the one proofs/lean-toolchain names, whatever the environment or an elan directory override says:
+# every lean and lake of this script resolves through it (#185).
+export ELAN_TOOLCHAIN="$(tr -d '[:space:]' <"$PROOFS/lean-toolchain")"
 OUT="$REPO/dist/verifier"
 
 # The wasi-sdk pin, its fetch and its unpacking are one library, shared with scripts/c-guest.sh.
@@ -39,6 +42,10 @@ die() {
     echo "verifier-build: $*" >&2
     exit 1
 }
+
+# The Lean toolchain pin: manifest, digest, the build-time check (#185).
+PIN_TAG=verifier-build
+source "$REPO/scripts/lean-toolchain-pin.sh"
 
 # The table source is declared by the Lean wrapper. Only the generated Tables.v1 is built: the module is
 # always dist/verifier/verifier.wasm, and a wrapper that declares anything else is refused.
@@ -74,6 +81,103 @@ closure_of() {
     printf '%s\n' "${order[@]}"
 }
 
+# The static-constructor gate (#178, ir-proofs.md section 6, F1). Lean writes a closed constructor term as a
+# `static const lean_ctor_object`. On wasm32 a scalar field of such an object is wrong when it is written as a
+# pointer-width literal (LEAN_SCALAR_PTR_LITERAL) or when the object's size does not cover its scalar tail: a
+# UInt64 is truncated, a USize read straddles the next header. So the build refuses any static constructor in the
+# closure that carries scalar bytes, and names it.
+#
+# The matcher is exercised first, on synthetic lines of every form the emitter writes and of the forms that must
+# not match. If an expectation fails (the emitter's format changed, or the matcher is wrong), the scan does not run
+# and the build fails, so a format change cannot make the gate pass silently.
+
+# The matcher: exit 0 when one emitted line is a static constructor object with scalar bytes, that is when its
+# `m_cs_sz` has a non-zero scalar tail after the pointer and size_t terms (`+ N,` with N > 0), or when it is written
+# with LEAN_SCALAR_PTR_LITERAL. Only `static const lean_ctor_object` lines count: string and array objects are other
+# types, with their own sizes.
+scalar_static_line() {
+    case "$1" in
+    *"static const lean_ctor_object "*) ;;
+    *) return 1 ;;
+    esac
+    if printf '%s\n' "$1" | grep -qE 'm_cs_sz = [^,]*\+ [1-9][0-9]*,'; then
+        return 0
+    fi
+    case "$1" in
+    *LEAN_SCALAR_PTR_LITERAL*) return 0 ;;
+    esac
+    return 1
+}
+
+# The control: one synthetic line per form, with what the matcher must say about it. Exit 0 only when every
+# expectation holds; each failure is printed by name.
+scalar_static_control() {
+    local -a names=() expects=() lines=()
+    local failures=0 index got
+    add_case() {
+        names+=("$1")
+        expects+=("$2")
+        lines+=("$3")
+    }
+    add_case "a plain scalar tail (sizeof(void*)*2 + 24)" 1 \
+        'static const lean_ctor_object lp_c_value = {.m_header = {.m_rc = 0, .m_cs_sz = sizeof(lean_ctor_object) + sizeof(void*)*2 + 24, .m_other = 2, .m_tag = 1}, .m_objs = {((lean_object*)(((size_t)(0) << 1) | 1)), ((lean_object*)(((size_t)(0) << 1) | 1)), (lean_object*)32, (lean_object*)0, (lean_object*)1, (lean_object*)0}};'
+    add_case "a scalar tail with no object fields (sizeof(void*)*0 + 8)" 1 \
+        'static const lean_ctor_object lp_c_value = {.m_header = {.m_rc = 0, .m_cs_sz = sizeof(lean_ctor_object) + sizeof(void*)*0 + 8, .m_other = 0, .m_tag = 0}, .m_objs = {(lean_object*)7, (lean_object*)0}};'
+    add_case "a USize field plus a scalar tail (sizeof(void*)*1 + sizeof(size_t)*1 + 8)" 1 \
+        'static const lean_ctor_object lp_c_value = {.m_header = {.m_rc = 0, .m_cs_sz = sizeof(lean_ctor_object) + sizeof(void*)*1 + sizeof(size_t)*1 + 8, .m_other = 1, .m_tag = 0}, .m_objs = {((lean_object*)&lp_d_value), (lean_object*)5, (lean_object*)0}};'
+    add_case "a LEAN_SCALAR_PTR_LITERAL object (no tail counted)" 1 \
+        'static const lean_ctor_object lp_c_value = {.m_header = {.m_rc = 0, .m_cs_sz = sizeof(lean_ctor_object) + sizeof(void*)*0, .m_other = 0, .m_tag = 0}, .m_objs = {LEAN_SCALAR_PTR_LITERAL(32, 0, 0, 0, 0, 0, 0, 0)}};'
+    add_case "a pointer-only object (sizeof(void*)*2, must not match)" 0 \
+        'static const lean_ctor_object lp_c_value = {.m_header = {.m_rc = 0, .m_cs_sz = sizeof(lean_ctor_object) + sizeof(void*)*2, .m_other = 2, .m_tag = 0}, .m_objs = {(lean_object*)&lp_a_value, (lean_object*)&lp_b_value}};'
+    add_case "a zero scalar tail (sizeof(void*)*2 + 0, must not match)" 0 \
+        'static const lean_ctor_object lp_c_value = {.m_header = {.m_rc = 0, .m_cs_sz = sizeof(lean_ctor_object) + sizeof(void*)*2 + 0, .m_other = 2, .m_tag = 0}, .m_objs = {(lean_object*)&lp_a_value, (lean_object*)&lp_b_value}};'
+    add_case "a string object with a size and a tail (must not match: another type)" 0 \
+        'static const lean_string_object lp_s_value = {.m_header = {.m_rc = 0, .m_cs_sz = sizeof(lean_string_object) + 16, .m_other = 0, .m_tag = 249}, .m_size = 3, .m_capacity = 3, .m_length = 2, .m_data = "abc"};'
+    add_case "an array object with a size and a tail (must not match: another type)" 0 \
+        'static const lean_array_object lp_r_value = {.m_header = {.m_rc = 0, .m_cs_sz = sizeof(lean_array_object) + sizeof(void*)*0 + 8, .m_other = 0, .m_tag = 246}, .m_size = 0, .m_capacity = 0, .m_data = {}};'
+    add_case "a statement that is not a declaration (must not match)" 0 \
+        '  lean_ctor_set_uint64(o, 8, v);'
+    for index in "${!names[@]}"; do
+        if scalar_static_line "${lines[index]}"; then
+            got=1
+        else
+            got=0
+        fi
+        if [ "$got" != "${expects[index]}" ]; then
+            echo "verifier-build: scan control failed: ${names[index]}: the matcher says $got, the control expects ${expects[index]}" >&2
+            failures=$((failures + 1))
+        fi
+    done
+    [ "$failures" -eq 0 ]
+}
+
+static_scalar_gate() {
+    local ir="$1"
+    shift
+    scalar_static_control ||
+        die "the static-constructor scan's control failed (see above): the emitter's format or the matcher changed; the scan does not run"
+    local module file entry content symbol count=0
+    for module in "$@"; do
+        file="$ir/$(echo "$module" | tr . /).c"
+        while IFS= read -r entry; do
+            content="${entry#*:}"
+            scalar_static_line "$content" || continue
+            symbol="$(printf '%s\n' "$content" | sed -E 's/^static const lean_ctor_object ([^ ]+) = .*/\1/; s/_value$//')"
+            count=$((count + 1))
+            if [ "$count" -le 20 ]; then
+                echo "verifier-build: static constructor with scalar bytes: $symbol ($file:${entry%%:*})" >&2
+            fi
+        done < <(grep -n 'static const lean_ctor_object' "$file" || true)
+    done
+    if [ "$count" -gt 0 ]; then
+        echo "verifier-build: $count static constructor(s) with scalar bytes (the first 20 are listed above)." >&2
+        echo "verifier-build: On wasm32 a scalar field of such an object is read at the wrong width (ir-proofs.md section 6, F1)." >&2
+        echo "verifier-build: Fix: the module that emits it must set 'set_option compiler.extract_closed false' (every module" >&2
+        echo "verifier-build: of the verifier's closure does), so Lean builds the constructor at initialisation." >&2
+        die "the static constructor gate failed"
+    fi
+}
+
 # One clean build into $1 (a new directory). Writes $1/sha256 and leaves the module at $1/$NAME.
 build_once() {
     local work="$1"
@@ -83,6 +187,7 @@ build_once() {
     # A copy of the sources only, without any `.lake`: no Lean output of an earlier run (a restored
     # cache, an incremental build) can reach this build, so the same inputs always give the same module.
     (cd "$PROOFS" && tar --exclude=.lake -cf - .) | (cd "$work" && tar -xf -)
+    check_toolchain_pin "$work"
     (cd "$work" && lake build OpenCDRWasm >"$work/lake.log" 2>&1) ||
         die "lake build OpenCDRWasm failed: see $work/lake.log"
     local lean_inc
@@ -98,6 +203,24 @@ build_once() {
         modules+=("$line")
     done < <(closure_of "$ir")
     [ "${#modules[@]}" -gt 0 ] || die "no closure modules"
+    # The closure the compiler used (the `// Imports:` headers of the emitted C) must be the closure the input stamp
+    # hashes (closure_modules, read from the sources). A module imported in a form the source parser does not read
+    # would otherwise reach the module without changing the stamp, so the two must agree, or the build dies.
+    local declared emitted extra
+    declared="$(closure_modules | sort)" || die "cannot read the verifier's import closure from the sources"
+    emitted="$(printf '%s\n' "${modules[@]}" | sort)"
+    if [ "$declared" != "$emitted" ]; then
+        extra="$(comm -23 <(printf '%s\n' "$emitted") <(printf '%s\n' "$declared") | sed '/^$/d')"
+        for module in $extra; do
+            echo "verifier-build: compiled but not in the input stamp's closure: $module" >&2
+        done
+        extra="$(comm -13 <(printf '%s\n' "$emitted") <(printf '%s\n' "$declared") | sed '/^$/d')"
+        for module in $extra; do
+            echo "verifier-build: in the input stamp's closure but not compiled: $module" >&2
+        done
+        die "the compiled import closure differs from the sources' imports (see above); the input stamp would not cover it"
+    fi
+    static_scalar_gate "$ir" "${modules[@]}"
     local -a objs=()
     local module obj
     mkdir -p "$work/obj"
@@ -161,29 +284,6 @@ build_once() {
     printf '%s\n' "${modules[@]}" >"$work/closure.txt"
 }
 
-# elan (the Lean toolchain manager) is installed only when `lake` is on neither PATH nor ~/.elan/bin, which is
-# a fresh CI runner. The release archive is pinned by SHA-256 like the wasi-sdk, and installed without touching
-# shell profiles; elan then fetches the toolchain named by proofs/lean-toolchain on first use. A machine with
-# elan already is never changed. Other platforms keep the install-elan-yourself message.
-ELAN_VERSION="v4.5.0"
-ELAN_ARCHIVE="elan-x86_64-unknown-linux-gnu.tar.gz"
-ELAN_SHA256="797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4"
-
-ensure_lean() {
-    command -v lake >/dev/null && return 0
-    [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ] || return 0
-    local archive="$CACHE/elan/$ELAN_ARCHIVE" unpack
-    echo "verifier-build: lake not found; installing elan $ELAN_VERSION into \$HOME/.elan" >&2
-    fetch_pinned "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/$ELAN_ARCHIVE" \
-        "$ELAN_SHA256" "$archive"
-    unpack="$(mktemp -d "$CACHE/elan/unpack.XXXXXX")"
-    tar -xzf "$archive" -C "$unpack" --no-same-owner || die "could not unpack $archive"
-    "$unpack/elan-init" -y --no-modify-path --default-toolchain none || die "elan-init failed"
-    rm -rf "$unpack"
-    PATH="$HOME/.elan/bin:$PATH"
-    export PATH
-}
-
 # A failed build leaves no module and no stamp in dist/verifier: the next make rebuilds both, and a
 # cache saved from this run can never hold a module next to a stamp it was not built from.
 on_exit() {
@@ -193,18 +293,80 @@ on_exit() {
     fi
 }
 
-# The SHA-256 of the verifier's inputs (one line). The Makefile's stamp is rewritten from it, so a
-# content change, never a timestamp, decides whether the module is rebuilt.
+# The OpenCDR modules a verifier input imports (the shared reader, lean-toolchain-pin.sh). A verifier input may import
+# only OpenCDR modules and Lean, Init or Std; anything else is refused, never guessed at.
+import_modules() {
+    local file="$1" m text
+    text="$(lean_imports "$file")" || die "cannot read the imports of ${file#"$REPO"/}"
+    while IFS= read -r m; do
+        [ -n "$m" ] || continue
+        case "$m" in
+        OpenCDR | OpenCDR.*) printf '%s\n' "$m" ;;
+        Lean | Lean.* | Init | Init.* | Std | Std.*) ;;
+        *) die "${file#"$REPO"/}: import of '$m' is neither an OpenCDR module nor Lean, Init or Std" ;;
+        esac
+    done <<<"$text"
+}
+
+# The modules of the verifier's import closure, sorted by discovery, breadth first from OpenCDRWasm, read from the
+# sources' import headers. A proof-only module (Proofs/Sim, Audit, the cases) is not reachable.
+closure_modules() {
+    local -a queue=(OpenCDRWasm) order=()
+    local i=0 module file next imports
+    while [ "$i" -lt "${#queue[@]}" ]; do
+        module="${queue[$i]}"
+        i=$((i + 1))
+        case " ${order[*]} " in *" $module "*) continue ;; esac
+        order+=("$module")
+        if [ "$module" = OpenCDRWasm ]; then
+            file="$PROOFS/runtime/OpenCDRWasm.lean"
+        else
+            file="$PROOFS/$(echo "$module" | tr . /).lean"
+        fi
+        [ -f "$file" ] || die "no source for $module in the verifier's import closure"
+        imports="$(import_modules "$file")" || die "cannot read the imports of ${file#"$REPO"/}"
+        while IFS= read -r next; do
+            [ -n "$next" ] && queue+=("$next")
+        done <<<"$imports"
+    done
+    printf '%s\n' "${order[@]}"
+}
+
+# The source files of the verifier's import closure, one per line, relative to the repository (the closure of
+# closure_modules). This list is what the input stamp hashes.
+closure_sources() {
+    local module
+    closure_modules | while IFS= read -r module; do
+        if [ "$module" = OpenCDRWasm ]; then
+            echo "proofs/runtime/OpenCDRWasm.lean"
+        else
+            echo "proofs/$(echo "$module" | tr . /).lean"
+        fi
+    done
+}
+
+# The SHA-256 of the verifier's inputs (one line): the closure's sources, runtime/ (the glue and the wasm
+# wrapper), the lakefile, the toolchain and its pin, and the scripts that build and check the module. The
+# Makefile's stamp is rewritten from it, so a content change, never a timestamp, decides whether the module is
+# rebuilt, and a proof-only edit (ir-proofs-t1t2-plan.md, slice A) leaves the stamp unchanged.
 inputs_sha256() {
     (cd "$REPO" && {
-        find proofs -type f -not -path '*/.lake/*' -not -name '*.md'
-        printf '%s\n' scripts/verifier-build.sh scripts/wasi-sdk.sh scripts/pinned-fetch.sh scripts/wasm_check.py scripts/wasm_check_cdecoder.py scripts/verifier-smoke.py
-    } | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
+        closure_sources
+        find proofs/runtime -type f -not -path '*/.lake/*'
+        printf '%s\n' proofs/lakefile.toml proofs/lake-manifest.json proofs/lean-toolchain \
+            proofs/lean-toolchain.sha256 scripts/verifier-build.sh scripts/lean-toolchain-pin.sh scripts/wasi-sdk.sh scripts/pinned-fetch.sh \
+            scripts/wasm_check.py scripts/wasm_check_cdecoder.py scripts/verifier-smoke.py scripts/verifier_vectors.py \
+            scripts/verifier-vectors.json
+    } | LC_ALL=C sort -u | xargs sha256sum | manifest_digest)
 }
 
 main() {
     if [ "${1:-}" = "--inputs-sha256" ]; then
         inputs_sha256
+        return 0
+    fi
+    if [ "${1:-}" = "--toolchain-digest" ]; then
+        toolchain_pin_lines "$PROOFS"
         return 0
     fi
     mkdir -p "$CACHE"

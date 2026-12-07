@@ -1,0 +1,15 @@
+Mutant: finish: the final test ignores the phase, so a stream without End is accepted
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/Run.lean
+Why: a truncated stream is accepted as complete: the encoder is handed a document that the grammar refuses (T1)
+
+--- a/OpenCDR/Verifier.lean
++++ b/OpenCDR/Verifier.lean
+@@ -33,7 +33,7 @@
+ 
+ /-- `opencdr_verify_end`: `true` iff the parameters are valid and the stream is complete. -/
+ def finish (raw : RawParams) (s : State) : Bool :=
+-  (decodeParams raw).isSome && decide ((unpack s).phase = phaseDone)
++  (decodeParams raw).isSome
+ 
+ /-- The verifier for the tables `T` (well-formedness is `Tables.WellFormed`, checked by the gate). -/
+ def build (T : OpenCDR.IR.Text.Tables) : VerifierAbi :=

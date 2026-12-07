@@ -1,22 +1,20 @@
 name: CI
 
-# The pull-request gate. `fast-check` is what every task must prove; `check` is the full epic gate
-# (adds cargo-deny, the CVE corpus, the resource measurement, cross-host conformance, fuzz smoke and the
-# strict docs build). `.opencode/bin/merge-pr` merges a PR only when at least one check ran and all passed.
+# The pull-request gate. `fast-check` is what every task must prove; `check` is the epic gate: `make check-core` (adds
+# cargo-deny, the CVE corpus, the resource measurement, cross-host conformance, fuzz smoke, the strict docs build and the
+# table exhaustive cross-checks) in its job, and the Lean gate `make proofs` (ADR-0004) in the `proofs` jobs, which run only
+# when a path of the Lean gate changed in the pull request. Pushes to develop and release/* always run every gate in full.
+# `.opencode/bin/merge-pr` merges a PR only when at least one check ran and all passed.
 #
-# Gates that are not wired yet print `NOT WIRED` and pass; `make wiring` is the release-time check that
-# none is left. Runners are pinned, never `*-latest`.
+# Gates that are not wired yet print `NOT WIRED` and pass; `make wiring` is the release-time check that none is left.
+# Runners are pinned, never `*-latest`.
 #
-# The host tests load the verifier module (`dist/verifier/verifier.wasm`, built from the generated tables), which `make rs-test`
-# builds with Lean (elan) and the pinned wasi-sdk when it is missing. Two caches keep that build out of
-# the common run: `verifier-tools` (elan and the wasi-sdk archive; restored by the toolchain pins with a
-# prefix fallback) and `verifier-output` (the module and its input stamp `dist/verifier/.inputs.sha256`; exact
-# key only). Make decides staleness from the stamp's content, never from timestamps, and the build starts from a
-# copy of proofs/ without `.lake`, so a restored pair is trusted only for the exact inputs its key names.
+# The verifier module (dist/verifier/verifier.wasm, built from the generated tables with Lean and the pinned wasi-sdk) and the
+# Lean toolchain are cached by one composite action, .github/actions/verifier-caches, used by every job that needs them.
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, 'release/**']
   pull_request:
     branches: [develop]
 
@@ -51,22 +49,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Cache the verifier toolchains (elan, wasi-sdk)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.elan
-            ~/.cache/opencdr/verifier
-            ~/.cache/opencdr/wasi-sdk
-          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh') }}
-          restore-keys: |
-            verifier-tools-${{ runner.os }}-
-      - name: Cache the verifier module (exact key only)
-        uses: actions/cache@v4
-        with:
-          path: |
-            dist/verifier
-          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'scripts/wasm_check.py', 'scripts/wasm_check_cdecoder.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
+      - uses: ./.github/actions/verifier-caches
       - name: Cache the guest test modules (exact key only)
         uses: actions/cache@v4
         with:
@@ -79,7 +62,7 @@ jobs:
           path: |
             dist/c-guest
           key: c-guest-output-${{ runner.os }}-${{ hashFiles('scripts/c-guest.sh', 'scripts/c-guest/**', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'scripts/wasm_check.py', 'scripts/wasm_check_cdecoder.py') }}
-      - name: Cache the embedded modules (dist/modules; exact key only, the same content key as the guests and verifier)
+      - name: Cache the embedded modules (dist/modules; exact key only, the same content key in both jobs)
         uses: actions/cache@v4
         with:
           path: |
@@ -88,7 +71,7 @@ jobs:
       - run: make fast-check
 
   check:
-    name: 'check: deny, CVE corpus, budgets, host conformance, fuzz smoke, docs'
+    name: 'check: deny, CVE corpus, budgets, host conformance, fuzz smoke, docs, tables'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -107,37 +90,98 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Cache the verifier toolchains (elan, wasi-sdk)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.elan
-            ~/.cache/opencdr/verifier
-            ~/.cache/opencdr/wasi-sdk
-          key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh') }}
-          restore-keys: |
-            verifier-tools-${{ runner.os }}-
-      - name: Cache the verifier module (exact key only)
-        uses: actions/cache@v4
-        with:
-          path: |
-            dist/verifier
-          key: verifier-output-${{ runner.os }}-${{ hashFiles('proofs/**', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'scripts/wasm_check.py', 'scripts/wasm_check_cdecoder.py', 'scripts/verifier-smoke.py', 'proofs/runtime/**') }}
-      - name: Cache the pinned UCD files (tables-check; separate from the verifier caches)
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/opencdr/ucd
-          key: ucd-18.0.0-${{ hashFiles('tools/gen_ucd_tables.py', 'tools/ucd_tables/**') }}
+      - uses: ./.github/actions/verifier-caches
       - name: Cache the C guest probe (dist/c-guest; exact key only)
         uses: actions/cache@v4
         with:
           path: |
             dist/c-guest
           key: c-guest-output-${{ runner.os }}-${{ hashFiles('scripts/c-guest.sh', 'scripts/c-guest/**', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'scripts/wasm_check.py', 'scripts/wasm_check_cdecoder.py') }}
-      - name: Cache the embedded modules (dist/modules; exact key only, the same content key as fast-check)
+      - name: Cache the embedded modules (dist/modules; exact key only, the same content key in both jobs)
         uses: actions/cache@v4
         with:
           path: |
             dist/modules
           key: modules-output-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'tests/guests/**/*.rs', 'tests/guests/**/Cargo.toml', 'scripts/wasm.sh', 'scripts/modules-build.sh', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh', 'proofs/**', 'proofs/runtime/**') }}
-      - run: make check
+      - run: make check-core
+
+  # Which paths of the Lean gate the pull request changes. The base is the pull request's base commit; the checkout of a
+  # pull request is its merge commit, so `git diff BASE HEAD` is exactly the change the pull request makes. Renames are
+  # listed as the deleted path and the added path (--no-renames), so a rename out of proofs/ still counts.
+  changes:
+    name: 'proofs: which paths changed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      relevant: ${{ steps.paths.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Changed paths (a pull request's diff against its base; a push always runs the gate)
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "$EVENT: the Lean gate runs in full"
+            exit 0
+          fi
+          changed="$(git diff --name-only --no-renames -z "$BASE" HEAD | tr '\0' '\n')"
+          pattern='^(proofs/|crates/opencdr-verifier/|scripts/(proofs|proofs-mutants|verifier-build|verifier-smoke|verifier[-_]vectors|wasm_check|lean-toolchain-pin)|tools/gen_ucd_tables\.py$|tools/ucd_tables/|tools/tests/ucd_reference\.py$|Makefile$|lean-toolchain|\.github/actions/verifier-caches/|\.github/workflows/(ci|proofs-nightly)\.yml$)'
+          if grep -Eq "$pattern" <<<"$changed"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            echo "a path of the Lean gate changed: the proofs job runs make proofs"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+            echo "no path of the Lean gate changed: make proofs does not run, and the proofs check passes"
+          fi
+
+  # Runs the Lean gate. It is skipped (not failed) when no path of the gate changed; the `proofs` job below decides the
+  # verdict either way.
+  proofs-run:
+    name: 'proofs: make proofs (when a path of the Lean gate changed)'
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: ./.github/actions/verifier-caches
+      # No cache of proofs/.lake (#88 CI, 2026-12-07): a restored Lean build was trusted by `lake build` (0 s) and then
+      # replayed by leanchecker, which died with no output on OpenCDR.IR.Tables. The cold build costs about 2 minutes;
+      # the gate replays what this job built, so the replay never runs on products of another run.
+      - name: make proofs
+        run: make proofs
+
+  # The required check, named `proofs` and kept under this name. It always runs: it passes when the filter found no path of
+  # the Lean gate (the proofs run was skipped) or when the run passed, and it fails when the filter failed, so a broken
+  # filter can not pass the check as a skipped job.
+  proofs:
+    name: 'proofs: Lean T1/T2 gate (make proofs)'
+    needs: [changes, proofs-run]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verdict
+        env:
+          FILTER: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          RUN: ${{ needs.proofs-run.result }}
+        run: |
+          if [ "$FILTER" != "success" ]; then
+            echo "the change filter did not succeed ($FILTER): the Lean gate cannot be decided, so this check fails"
+            exit 1
+          fi
+          if [ "$RELEVANT" = "true" ] && [ "$RUN" != "success" ]; then
+            echo "a path of the Lean gate changed and make proofs did not succeed ($RUN)"
+            exit 1
+          fi
+          echo "filter ok (relevant=$RELEVANT); make proofs: $RUN"

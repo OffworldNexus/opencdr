@@ -1,0 +1,36 @@
+Mutant: the proof of T4 replaced by sorry (audit mutant)
+Killed-by: OpenCDR/IR/Theorems.lean
+Why: #assert_standard_axioms in Theorems.lean refuses sorryAx in the default build.
+
+--- a/OpenCDR/IR/Proofs/Canonical.lean
++++ b/OpenCDR/IR/Proofs/Canonical.lean
+@@ -290,28 +290,6 @@
+ /-- T4, proved here and restated as `canonical` in `Theorems.lean`. -/
+ theorem parse_serialise (P : Profile) (p : Params) (d : Doc) (h : docOk P p d = true) :
+     parse (serialise d) = some d := by
+-  obtain ⟨m, pages⟩ := d
+-  unfold docOk at h
+-  simp only [Bool.and_eq_true, List.all_eq_true] at h
+-  obtain ⟨⟨⟨⟨⟨⟨hp, hne⟩, _⟩, _⟩, hm⟩, hpages⟩, _⟩ := h
+-  cases pages with
+-  | nil => simp at hne
+-  | cons pg rest =>
+-    have hmeta : ∀ e ∈ m, metaEntryOk P.text e = true := metaOk_entries hm
+-    have hfits : ∀ q ∈ pg :: rest, PageFits q := fun q hq => pageFits_of_ok P p q hp (hpages q hq)
+-    obtain ⟨f, tl, hft, htag⟩ := laterFrames_head rest
+-    let X := headerFrame pg m.length (rest.length + 1) ::
+-      (m.map metaFrame ++ ((pg.frames.map animFrames).flatten ++ laterFrames rest))
+-    have hlen : (laterFrames rest).length ≤ X.length := by simp [X]; omega
+-    have htail := parsePages_later rest X.length
+-      (Nat.le_trans (laterFrames_length rest) hlen) (fun q h => hfits q (by simp [h]))
+-    have hpage : parsePages (X.length + 1) true X = some (m, pg :: rest) :=
+-      parsePages_page X.length true pg m.length (rest.length + 1) m (laterFrames rest) hft (fun h => by cases h) (mapM_metas P.text m hmeta) (hfits pg (by simp))
+-      htag htail
+-    have hser : serialise ⟨m, pg :: rest⟩ = beginFrame :: X := by
+-      simp [serialise, pageFrames, laterFrames, X]
+-    rw [hser]
+-    simp only [parse, hpage]
+-    rfl
++  sorry
+ 
+ end OpenCDR.IR.Proofs

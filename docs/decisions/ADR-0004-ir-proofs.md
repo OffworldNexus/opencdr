@@ -1,7 +1,7 @@
 # ADR-0004: IR v1 proofs: spec, theorem list, trusted base and the `make proofs` gate
 
-- Status: Accepted (strategist, 2026-12-05, with the edits recorded on #86; the owner may override any of decisions 4, 7, 8 and 9 there; amended by #181, strategist, 2026-12-06)
-- Date: 2026-12-05; amended 2026-12-06 (#181)
+- Status: Accepted (strategist, 2026-12-05, with the edits recorded on #86; the owner may override any of decisions 4, 7, 8 and 9 there; amended by #181, strategist, 2026-12-06; amended by #178, strategist, 2026-12-06; amended by #87, strategist, 2026-12-06)
+- Date: 2026-12-05; amended 2026-12-06 (#181, #178, #87)
 - Issue: #86 (epic #83); fills the proof hook of [ADR-0002](ADR-0002-image-ir.md) §8
 - Design: [ir-proofs.md](../design/ir-proofs.md) (detail, slots, mutants, fallback measures, review resolution); Lean in `proofs/`
 - Inputs: `lean-ir-proofs.md` and its spike (on branch `83-lean-ir-proofs` only); owner decisions on #86 (guardrail), #105 (option 1A), #3 (text predicate), #125 and #128 (layouts, pages, `BAND_BYTES`)
@@ -18,10 +18,10 @@ A new ADR rather than an ADR-0002 section: trusted base, gate and fallback conce
 
 | Id | Lean name | Statement | Rules out | Relied on by | Evidence | Status |
 |---|---|---|---|---|---|---|
-| T1 | `Sound` | the host accepted ⇒ the 32 parameter bytes (`PARAMS_BYTES`, #181) are a valid `p` and `SafeIR P p frames` | any stream the encoder cannot safely consume (unknown tags, lying geometry, wrong band lengths, out-of-range metadata, a field outside `meta_fields`, text outside the predicate, trailing frames, wrapped `u32`) | the security argument of `images-ir.md` §5; encoders sizing buffers from the header; `images-ir.md` §3 R7, R9 | proof over abstract tables + Rust reference differential | obligation; proof at #87 |
-| T2 | `Complete` | `SafeIR P p frames` ⇒ accepted | a verifier refusing honest images, and a vacuous T1 (reject-all satisfies T1) | honest decoders; the differential oracle; R8 | proof + kernel cases | obligation; proof at #87 |
+| T1 | `Sound` | the host accepted ⇒ the 32 parameter bytes (`PARAMS_BYTES`, #181) are a valid `p` and `SafeIR P p frames` | any stream the encoder cannot safely consume (unknown tags, lying geometry, wrong band lengths, out-of-range metadata, a field outside `meta_fields`, text outside the predicate, trailing frames, wrapped `u32`) | the security argument of `images-ir.md` §5; encoders sizing buffers from the header; `images-ir.md` §3 R7, R9 | proof over abstract tables + Rust reference differential | **proved** (#87; Gate: `lake build --wfail Gate`; whole accepted streams, #333) |
+| T2 | `Complete` | `SafeIR P p frames` ⇒ accepted | a verifier refusing honest images, and a vacuous T1 (reject-all satisfies T1) | honest decoders; the differential oracle; R8 | proof + kernel cases | **proved** (#87; Gate: `lake build --wfail Gate`; whole accepted streams, #333) |
 | T3 | `#assert_verifier_subset` | every loop the compiled step can run is structural on the window, a literal table or a byte value; no 16/32/64-bit value or byte reader becomes a `Nat` | algorithmic denial of service through declared fields or `frame_len` | ADR-0003 `fuel_verify` (constant per call) | environment audit + measured worst-case fuel | audit works (`AuditCases.lean`) |
-| T4 | `canonical` | `docOk P p d` ⇒ `parse (serialise d) = some d` | two readings of one byte stream; two byte forms of one document | the encoder's stream reader (differential against `parse`); R8; `safeIRb_iff` | proof (spec only) | `sorry` (slice 1) |
+| T4 | `canonical` | `docOk P p d` ⇒ `parse (serialise d) = some d` | two readings of one byte stream (one byte form per document is `SafeIR`'s definition) | the encoder's stream reader (differential against `parse`); R8; `safeIRb_iff` | proof (spec only; `Proofs/Canonical.lean`) | **proved** (#131) |
 | T5 | `text_bidi_contained` | accepted text leaves every UAX #9 explicit-embedding state unchanged, for every FSI resolution and every table | explicit-formatting spoofing: embeddings, overrides, unbalanced isolates (Trojan Source, CVE-2021-42574) | consumers that wrap a field in FSI…PDI or `<bdi>` | proof | **proved** |
 
 Mapping of ADR-0002's properties:
@@ -55,7 +55,7 @@ Safety therefore never depends on the measurement. An unmeasured worst case can 
 
 - **The spec and its inputs:** the spec's fidelity to intent; `Tables.v1`'s fidelity to the UCD; `Bidi.xRun` as a model of UAX #9.
 - **The host and readers:** the host core's match with `Abi.lean` (window size set per call, lockstep single buffer); the encoder's reader matching `parse`.
-- **The toolchain:** Lean's compiler with its `@[extern]`, `@[implemented_by]` and `@[csimp]` substitutions; the IR → C emitter; `lean.h`; the shim headers; clang, wasm-ld and flags.
+- **The toolchain:** Lean's compiler with its `@[extern]`, `@[implemented_by]` and `@[csimp]` substitutions; the compiler's static constructor emission for scalar fields on wasm32, checked by the build scan (`scripts/verifier-build.sh`); the IR → C emitter; `lean.h`; the shim headers; clang, wasm-ld and flags. The toolchain is pinned by digest in `proofs/lean-toolchain.sha256`: every file under `bin/lean`, `bin/lake`, `include/lean` and `lib/lean` (symlinks by target), checked by the build in its own work directory before it builds. The pin is trust on first use (the digest of the local x86_64-Linux install, not an upstream checksum), and a built module reused by `make rs-test` is not re-checked (#185).
 - **Our C and the engine:** `runtime.c` and `glue.c`; wasmtime and its fuel.
 
 Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The independent oracle is the kernel cases plus the Rust reference verifier in `opencdr-ir`, written from the spec by a different author and differential-tested.
@@ -101,7 +101,7 @@ Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The indep
 - **`NFC_Quick_Check = Maybe` (Q7, option b, extended).** Refusing these code points would drop ordinary Bengali, Tamil, Malayalam, Oriya, Kannada, Telugu and Sinhala text, and the Hindi nukta. Instead, a `Maybe` code point `C` is admitted when it cannot compose:
   - **`ccc(C) = 0`:** no primary composite exists for (previous code point, `C`), Hangul arithmetic included.
   - **`ccc(C) > 0`:** the field has no starter before `C`, or its last starter `S` has no canonical decomposition. In addition, either (`S`, `C`) has no primary composite, or a mark between `S` and `C` already has the class of `C`.
-  Both checks are exact for NFC and refuse in the rare doubtful case (a precomposed starter followed by a `Maybe` mark). They need one pair table, the existing `ccc` table and one set of decomposable starters. The exhaustive differential against an independent normaliser checks them (`ir-proofs.md` §4). A full NFC check in the verifier (option c) is rejected: it means more trusted code and more tables for no extra text.
+  Both checks are exact for NFC except in one case, where they refuse NFC-stable text: a `Maybe` mark whose last starter is decomposable (for example a precomposed `é` followed by a `Maybe` mark). A pair `(p, C)` composes when it has a primary composite, or, for a `Maybe` `C` with a canonical decomposition, when `(p, d)` has one, where `d` is the first code point of `C`'s full decomposition (#178 amendment, decomposition-led). They need one pair table, the existing `ccc` table and one set of decomposable starters. The exhaustive differential against an independent normaliser checks them (`ir-proofs.md` §4). A full NFC check in the verifier (option c) is rejected: it means more trusted code and more tables for no extra text.
 - **Hard deny:** every `Cc`, `Cf`, `Zl`, `Zp` and `Default_Ignorable_Code_Point` of UCD 18.0.0 is denied in the spec itself, independent of the generated tables (the context set excepted).
 - **Kept:** the ZWNJ joining context, and Q4 default (a).
 
@@ -111,6 +111,29 @@ Mitigations follow research go/no-go items 1–8 (`ir-proofs.md` §4). The indep
 
 - Decision 3: T1 quantifies over `PARAMS_BYTES = 32` parameter bytes; `RawParams` (the host model, `Abi.lean`) is four `u64` words. The trusted-base item "the host core's match with `Abi.lean`" now includes the 32-byte params and the window offsets 0, 32 and 96.
 - Decision 6: the kernel cases gain the mask cases and the mutants of `ir-proofs.md` §2.1 and §5; the differential smoke and the F6 hostile values include the fourth params word.
+
+**2026-12-06, #178** (accepted by the strategist, 2026-12-06, with the conditions recorded on #178). The decision 9 rule for `NFC_Quick_Check = Maybe` enters the spec, the tables and the verifier (`ir-proofs.md` §3.1). Nothing proved changes: T5 never reads the tables and holds as before, because the `Maybe` branch is still behind `!hardDeny`. T1, T2 and T4 are still #87's obligations.
+
+- **Decision 9, clarified (narrowing only).** "No primary composite for (previous code point, `C`)" means that `p` directly followed by `C` does not compose under NFC. When `C` has a canonical decomposition, the first code point `d` of its full decomposition decides: `p` followed by `C` composes when `(p, d)` has a primary composite. Twelve `Maybe` code points of UCD 18.0.0 have one (U+113C5, U+113C7, U+113C8, U+16121–U+16128, U+16D68), and the literal reading admits non-NFC text with them (U+1611E U+16121). The rule is otherwise as decided: the last starter of a `ccc > 0` mark must have no canonical decomposition, the Hangul syllables included.
+- **The data.** `Tables` gains `maybe` (132 code points, 49 ranges), `decomposable` (12,133 code points, 202 ranges) and `composing` (727 pairs, 560 rows). `WellFormed` checks their order and bounds, and that `maybe` is disjoint from `allowed`. It also fails closed when the composition data is missing. The trusted-base item "`Tables.v1`'s fidelity to the UCD" (decision 5) now includes them. `make tables-check` adds an independent derivation from a newly pinned `CompositionExclusions.txt`. A reference normaliser built from the pinned files, cross-checked against `unicodedata`, is the oracle for the shipped module's verdicts. The rule itself is checked by tests, not proved. A proof would mean writing UAX #15 normalisation in Lean as yet another trusted spec over tables that only tests can check; the property is canonicity, not safety, and T5 and `hardDeny` hold whatever the tables say.
+- **Per field.** The predicate is per field. A field that starts with a lone `Maybe` mark is accepted on its own, since no starter precedes it; a consumer that concatenates fields must not assume NFC across the boundary, because a mark at the start of one field can compose with the end of the previous one.
+- **Decision 4 resources.** The verifier's memory stays one fixed memory of at most 1 MiB. The arena grows from 512 to 640 KiB, and its persistent region from 128 to 160 KiB. The range trees are built in linear time, so the first call stays under the 4,000,000-fuel F3 gate. The F3 and F5 thresholds are unchanged.
+
+**2026-12-06, #87** (plan [ir-proofs-t1t2-plan.md](../design/ir-proofs-t1t2-plan.md), finding S1; accepted by the strategist, 2026-12-06). As first stated, `Gate.t1_t2` was false. `Tables.WellFormed` bounded neither range ends nor classes, and the verifier's trees store them as 64-bit words (`UInt64.ofNat`). So `allowed = [(0x41, 2⁶⁴)]` breaks T2, and a class of 2⁶⁴ + 9, read as 9, breaks T1. The fix narrows the hypothesis only: `Gate`, `SafeIR`, the verifier and `Tables.v1` do not change.
+
+- **Decision 3, the hypothesis.** `Tables.WellFormed` adds `Bounded`. In every list of `Tables`, every range end and every `composing` `b`, `aLo` and `aHi` is below 0x110000, and every class is below 256. T1 and T2 hold for every table that passes this check, which means every table whose values are code points and classes. `Tables.v1` passes it, and `v1_wellFormed` is re-proved by `decide +kernel`. T5 still holds for every table. Read the rejected alternative "The proofs hold for every table" this way: T5 holds for every table, T1 and T2 for every well-formed table. Two other options are rejected:
+  - Stating T1 and T2 for `Tables.v1` only. It gives up the generality that a regenerated table relies on.
+  - Range checks in the verifier. They add trusted code for rows the shipped module never reads, since it reads only the literal trees of `Tables.v1`.
+- **Decision 5, the kernel replay.** The pinned toolchain ships `leanchecker`. `make proofs` uses it to replay `OpenCDR` and `Gate`, and the toolchain digest also covers `bin/leanchecker`. The replay guards against meta-code that tampers with the environment. It does not guard against a bug in the kernel itself: the Lean kernel stays trusted. An independent kernel shipped with the toolchain may run nightly, for measurement only.
+- **Decision 6, the gate.** `make proofs` also checks three things:
+  - the statement pin, `proofs/statements.sha256`, over `Wire`, `Abi`, `Spec`, `Text`, `Tables`, `Theorems`, `Audit` and `Gate`;
+  - the kernel replay;
+  - the printed list of checked names.
+
+  The person sign-off covers `Wire`, `Abi`, `Spec`, `Text`, `Tables`, `Theorems` and `Gate` at a pinned hash. A verifier mutant counts as killed only when both a kernel-evaluated case and the proof fail.
+- **Decision 7, F4.** F4 is an oracle row, so it escalates and never turns the gate red (`ir-proofs.md` §6 is corrected to match). When its window ends, the lead escalates, and the strategist re-plans #133. If #133 is still not done after that, the strategist files the `human:decision` issue that this decision requires. The recommendation stays Lean-first, because Rust + Aeneas also needs an independent oracle.
+
+**2026-12-07, #269 and #270** (status only; no decision changed). T1 and T2 are proved for the shipped verifier (`Certified.lean`, #87), so the "obligation" wording above is history. The owner signed off `Spec.lean`, `Text.lean` and `Wire.lean` as the reference reading of `images-ir.md` §4.4–§4.7 (#269); no sign-off is recorded for the other pinned files. T1 covers whole accepted streams, not an accepted prefix (#333). The NFC `Maybe` over-refusal and the per-field scope stay in v1 (#270).
 
 ## Rejected alternatives
 

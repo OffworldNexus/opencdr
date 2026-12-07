@@ -1,0 +1,15 @@
+Mutant: Rational fields: the reduced test (gcd = 1) is removed
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/Gcd.lean
+Why: a non-reduced rational is accepted: the decoder's canonical form is not enforced (images-ir section 4.6)
+
+--- a/OpenCDR/IR/Verifier/Meta.lean
++++ b/OpenCDR/IR/Verifier/Meta.lean
+@@ -86,7 +86,7 @@
+ 
+ /-- A reduced rational: both terms at least 1 and `gcd = 1`. -/
+ def ratOk (n d : UInt64) : Bool :=
+-  leW 1 n && leW 1 d && decide (gcdFuel fuel64 n d = 1)
++  leW 1 n && leW 1 d
+ 
+ def countOk (n : UInt64) : Bool := leW 1 n && leW n 16777215
+ 

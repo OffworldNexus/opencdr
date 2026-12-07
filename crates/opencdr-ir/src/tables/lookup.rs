@@ -21,6 +21,18 @@ pub(super) fn contains(ranges: &[(u32, u32)], cp: u32) -> bool {
         .is_ok()
 }
 
+/// Whether the composition rows `(b, lo, hi)` hold the pair `(a, b)`: `a` in `lo..=hi` on the row of `b`. The rows are
+/// sorted by `(b, lo)` and disjoint within one `b`, so the search compares `b` first and then `a` against the range.
+#[cfg(any(test, feature = "testkit"))]
+#[must_use]
+pub(super) fn contains_pair(rows: &[(u32, u32, u32)], a: u32, b: u32) -> bool {
+    rows.binary_search_by(|&(row_b, lo, hi)| match row_b.cmp(&b) {
+        Ordering::Equal => band(lo, hi, a),
+        other => other,
+    })
+    .is_ok()
+}
+
 /// The value of the sorted, non-overlapping range that holds `cp`, if one does. The generated value tables are read
 /// through this by the cross-checks and by the honest decoder's combining class ([`super::text::combining_class`]).
 #[must_use]
@@ -38,6 +50,11 @@ mod tests {
 
     fn linear_contains(ranges: &[(u32, u32)], cp: u32) -> bool {
         ranges.iter().any(|&(lo, hi)| lo <= cp && cp <= hi)
+    }
+
+    fn linear_pair(rows: &[(u32, u32, u32)], a: u32, b: u32) -> bool {
+        rows.iter()
+            .any(|&(row_b, lo, hi)| row_b == b && lo <= a && a <= hi)
     }
 
     fn linear_value<T: Copy>(ranges: &[(u32, u32, T)], cp: u32) -> Option<T> {
@@ -116,11 +133,65 @@ mod tests {
     }
 
     #[test]
+    fn img_4_pair_lookup_agrees_with_a_linear_scan_at_every_composing_row_edge() {
+        for &(b, lo, hi) in v1::COMPOSING {
+            for a in edge_probes(lo, hi) {
+                for second in [b.saturating_sub(1), b, b.saturating_add(1)] {
+                    assert_eq!(
+                        contains_pair(v1::COMPOSING, a, second),
+                        linear_pair(v1::COMPOSING, a, second),
+                        "pair ({a:#x}, {second:#x})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn img_4_the_generated_tables_are_sorted_and_disjoint() {
         assert_sorted("allowed", v1::ALLOWED.iter().copied());
         assert_sorted("ccc", v1::CCC.iter().map(|&(lo, hi, _)| (lo, hi)));
         assert_sorted("joining", v1::JOINING.iter().map(|&(lo, hi, _)| (lo, hi)));
         assert_sorted("emojiVsBases", v1::EMOJI_VS_BASES.iter().copied());
         assert_sorted("invisible", v1::INVISIBLE.iter().copied());
+        assert_sorted("decomposable", v1::DECOMPOSABLE.iter().copied());
+        assert_composing_sorted(v1::COMPOSING);
+    }
+
+    /// The composition rows are sorted by `(b, aLo)`, each `aLo <= aHi`, and within one `b` the ranges are disjoint.
+    fn assert_composing_sorted(rows: &[(u32, u32, u32)]) {
+        assert!(!rows.is_empty(), "composing: the table is empty");
+        for &(b, lo, hi) in rows {
+            assert!(lo <= hi, "composing: a row starts after it ends");
+            assert!(
+                b <= 0x0010_FFFF && hi <= 0x0010_FFFF,
+                "composing: a code point leaves Unicode"
+            );
+        }
+        for pair in rows.windows(2) {
+            if let [(b1, lo1, hi1), (b2, lo2, _)] = pair {
+                assert!((b1, lo1) < (b2, lo2), "composing: rows out of order");
+                assert!(
+                    b1 != b2 || hi1 < lo2,
+                    "composing: ranges overlap within one second code point"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn img_4_the_maybe_table_is_sorted_disjoint_and_not_allowed() {
+        // `maybe` is sorted and disjoint from `allowed` (`maybeOk` is the only way in; #178): every one of its code
+        // points (132 of them) is checked, not only the edges. The decomposition tables are read by `maybeOk` in the
+        // reference (`tables::text`), by the Lean proofs and by `tools/tests/tables_exhaustive.py`.
+        assert_sorted("maybe", v1::MAYBE.iter().copied());
+        for &(lo, hi) in v1::MAYBE {
+            for cp in lo..=hi {
+                assert!(
+                    !contains(v1::ALLOWED, cp),
+                    "maybe U+{cp:04X} is also allowed"
+                );
+            }
+        }
     }
 }

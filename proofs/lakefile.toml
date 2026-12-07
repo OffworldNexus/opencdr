@@ -1,18 +1,27 @@
 name = "opencdr-proofs"
 version = "0.1.0"
-defaultTargets = ["OpenCDR"]
+defaultTargets = ["OpenCDR", "Gate"]
+# Closed constructor terms are built at initialisation, not emitted as static data: each module of the verifier's
+# closure sets `compiler.extract_closed false` (a lakefile `leanOptions` entry is refused by this toolchain's `-D`
+# check). The build's static-constructor gate (scripts/verifier-build.sh) refuses any static object with scalar bytes.
 
 # Spec, ABI model, theorem statements and kernel-evaluated cases.
 [[lean_lib]]
 name = "OpenCDR"
 
 # The final gate (`make proofs`): fails while any listed theorem depends on `sorryAx` or on an axiom
-# other than propext, Classical.choice and Quot.sound. Not a default target until #87 lands.
+# other than propext, Classical.choice and Quot.sound, and prints the names it checked. A default target (#87).
 [[lean_lib]]
 name = "Gate"
 
-# The verifier's wasm module (#166): `@[export]` wrappers in runtime/, built only by
-# scripts/verifier-build.sh (`make verifier`). Not a default target.
+# The verifier's wasm module (#166): `@[export]` wrappers in runtime/. The module itself is built only by
+# scripts/verifier-build.sh (`make verifier`), from a fresh copy of the sources without `.lake`. Not a default target;
+# the default build still elaborates the `OpenCDRWasm` Lean module, because `AuditCases` and `Exports` import it (the
+# audits and `exports_eq` are about it). Nothing the default build writes is read by the wasm build.
 [[lean_lib]]
 name = "OpenCDRWasm"
 srcDir = "runtime"
+
+# The gate checker (proofs/Checker.lean, ADR-0004 decision 6) is not a target of this package: `make proofs` builds it out
+# of tree, in a temporary directory, with the pinned toolchain (scripts/proofs.sh), so an elaborated module cannot place
+# or replace the binary that runs.

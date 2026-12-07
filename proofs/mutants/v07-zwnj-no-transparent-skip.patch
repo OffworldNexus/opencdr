@@ -1,0 +1,15 @@
+Mutant: ZWNJ: the right context is the first code point only, so a transparent mark between ZWNJ and a joining letter is not skipped
+Killed-by: case=OpenCDR/IR/VerifierKillCases.lean proof=OpenCDR/IR/Proofs/Sim/TextBridge.lean
+Why: a joining sequence the spec accepts is refused, and the check silently differs from Text.lean's joins rule
+
+--- a/OpenCDR/IR/Verifier/Predicate.lean
++++ b/OpenCDR/IR/Verifier/Predicate.lean
+@@ -93,7 +93,7 @@
+ class of the previous code point), and `k` is the class of `c` (one lookup, shared with the order check). -/
+ def okAt (L : Lookups) (rev : List UInt64) (s : Carry) (k c : UInt64) (after : List UInt64) : Bool :=
+   if decide (c = zwj) then viramaBefore L rev
+-  else if decide (c = zwnj) then viramaBefore L rev || (joinsLeft L rev && joinsRight L after)
++  else if decide (c = zwnj) then viramaBefore L rev || (joinsLeft L rev && joinsRight L (after.take 1))
+   else if decide (c = vs15) || decide (c = vs16) then
+     match rev with
+     | p :: _ => inTree L.emojiVsBases p

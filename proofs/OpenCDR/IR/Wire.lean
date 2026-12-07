@@ -1,3 +1,5 @@
+set_option compiler.extract_closed false
+
 /-!
 # Wire constants and little-endian fields (IR v1)
 

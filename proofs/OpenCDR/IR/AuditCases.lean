@@ -4,6 +4,19 @@ import OpenCDR.Audit
 import OpenCDR.Verifier
 import OpenCDR.IR.Text
 import OpenCDR.IR.Tables.V1
+import OpenCDR.IR.Verifier.TreeBridge
+import OpenCDR.IR.Verifier.TreeBridgeMaybe
+import OpenCDR.IR.Tables.V1Trees
+import OpenCDR.IR.Verifier.HelperBridge
+import OpenCDR.IR.Proofs.Sim.Words
+import OpenCDR.IR.Proofs.Sim.Gcd
+import OpenCDR.IR.Proofs.Sim.Params
+import OpenCDR.IR.Proofs.Sim.StepFrames
+import OpenCDR.IR.Proofs.Sim.ParamsBytes
+import OpenCDR.IR.Proofs.Sim.StepHeaderMachine
+import OpenCDR.IR.Proofs.Sim.TextUtf8
+import OpenCDR.IR.Proofs.Sim.StepMeta
+import OpenCDRWasm
 
 /-!
 # The audits refuse what they must (non-vacuity of T3 and of the independence boundary)
@@ -109,6 +122,24 @@ def readsParams : VerifierAbi :=
 #guard_msgs in
 example : (10 : Nat) < 20 := by native_decide
 
+/-! The forms that trust the compiler through `Lean.ofReduceBool` without a `native_decide` token (S5): an `example`
+leaves no constant, so the refusal is the only guard. `decide +kernel` stays allowed (the kernel checks it). -/
+
+/-- error: decide with native is refused in proofs/ (ADR-0004): it trusts the compiler through Lean.ofReduceBool -/
+#guard_msgs in
+example : (10 : Nat) < 20 := by decide +native
+
+/-- error: decide with native is refused in proofs/ (ADR-0004): it trusts the compiler through Lean.ofReduceBool -/
+#guard_msgs in
+example : (10 : Nat) < 20 := by decide (config := { native := true })
+
+/-- error: bv_decide is refused in proofs/ (ADR-0004): it trusts its proof through Lean.ofReduceBool -/
+#guard_msgs in
+example : (3 : BitVec 4) + 1 = 4 := by bv_decide
+
+#guard_msgs in
+example : (10 : Nat) < 20 := by decide +kernel
+
 /-! ## The hard-deny list and the context set cover exactly the generated invisible set (IMG-4)
 
 `hardDenyRanges` is the spec's fixed list; `invisibleRanges` is the UCD set of Cc, Cf, Zl, Zp and
@@ -130,5 +161,330 @@ def coverBreakpoints : List Nat :=
 example : coverBreakpoints.all (fun c =>
     hardOrContext c == OpenCDR.IR.Text.inRanges OpenCDR.IR.Text.invisibleRanges c) = true := by
   decide +kernel
+
+/-! ## The range trees answer as the list functions (#245, TreeBridge.lean)
+
+The bridge is lookup-level and lives in `TreeBridge.lean`, which imports no table. The instances at
+the shipped tables and the depth facts are here, where `Tables.v1` may be imported. They relate, for
+each tree of `Lookups.ofTables Tables.v1`: `allowed` to `inSorted`, `emojiVsBases` to `inSorted`,
+`ccc` to `cccOf`, `joining` to `joiningOf`, and `hardDeny` to `inAny hardDenyRanges`. -/
+
+open OpenCDR.IR.Verifier
+
+theorem v1_allowed_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.allowed,
+    r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_emoji_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.emojiVsBases,
+    r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_ccc_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.ccc,
+    r.2.1 < 18446744073709551616 := by decide +kernel
+
+theorem v1_joining_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.joining,
+    r.2.1 < 18446744073709551616 := by decide +kernel
+
+theorem hardDeny_sorted : OpenCDR.IR.Text.sortedRanges hardDenyRanges = true := by decide +kernel
+
+theorem hardDeny_fits : ∀ r ∈ hardDenyRanges, r.2 < 18446744073709551616 := by decide +kernel
+
+theorem v1_allowed_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).allowed c =
+      inSorted OpenCDR.IR.Text.Tables.v1.allowed c :=
+  lookups_allowed _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_allowed_fits c
+
+theorem v1_emoji_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).emojiVsBases c =
+      inSorted OpenCDR.IR.Text.Tables.v1.emojiVsBases c :=
+  lookups_emoji _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_emoji_fits c
+
+theorem v1_ccc_bridge (c : UInt64) :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).ccc.find c =
+      cccOf OpenCDR.IR.Text.Tables.v1.ccc c :=
+  lookups_ccc _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_ccc_fits c
+
+theorem v1_joining_bridge (c : UInt64) :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).joining.find c =
+      joiningOf OpenCDR.IR.Text.Tables.v1.joining c :=
+  lookups_joining _ OpenCDR.IR.Text.Tables.v1_wellFormed v1_joining_fits c
+
+theorem v1_hardDeny_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).hardDeny c =
+      inAny hardDenyRanges c :=
+  lookups_hardDeny _ hardDeny_sorted hardDeny_fits c
+
+/-- The shipped trees are shallow (measured depth 10, 9, 10 and 8 at #245). -/
+theorem v1_allowed_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).allowed.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_ccc_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).ccc.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_joining_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).joining.depth ≤ 12 := by
+  decide +kernel
+
+theorem v1_emoji_depth :
+    (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).emojiVsBases.depth ≤ 12 := by
+  decide +kernel
+
+/-! ### The #178 trees under `Tables.v1` (TreeBridgeMaybe.lean)
+
+Every row of each table fits the budget (no leftover, so no chain: `fill` places all rows), the three new trees
+answer as their lists, and their depths are named. -/
+
+theorem v1_maybe_sorted : OpenCDR.IR.Text.sortedRanges OpenCDR.IR.Text.Tables.v1.maybe = true := by
+  decide +kernel
+
+theorem v1_decomposable_sorted :
+    OpenCDR.IR.Text.sortedRanges OpenCDR.IR.Text.Tables.v1.decomposable = true := by
+  decide +kernel
+
+theorem v1_composing_sorted : OpenCDR.IR.Text.sortedRanges
+    (OpenCDR.IR.Text.Tables.v1.composing.map fun r =>
+      (OpenCDR.IR.Text.pairKey r.1 r.2.1, OpenCDR.IR.Text.pairKey r.1 r.2.2)) = true := by
+  decide +kernel
+
+theorem v1_maybe_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.maybe, r.2 < 18446744073709551616 := by
+  decide +kernel
+
+theorem v1_decomposable_fits :
+    ∀ r ∈ OpenCDR.IR.Text.Tables.v1.decomposable, r.2 < 18446744073709551616 := by
+  decide +kernel
+
+theorem v1_composing_fits : ∀ r ∈ OpenCDR.IR.Text.Tables.v1.composing,
+    r.1 < 2097152 ∧ r.2.1 < 2097152 ∧ r.2.2 < 2097152 := by
+  decide +kernel
+
+theorem v1_maybe_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).maybe c =
+      inSorted OpenCDR.IR.Text.Tables.v1.maybe c :=
+  maybe_bridge _ v1_maybe_sorted v1_maybe_fits c
+
+theorem v1_decomposable_bridge (c : UInt64) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).decomposable c =
+      inSorted OpenCDR.IR.Text.Tables.v1.decomposable c :=
+  decomposable_bridge _ v1_decomposable_sorted v1_decomposable_fits c
+
+theorem v1_composing_bridge (b a : Nat) (hb : b < 2097152) (ha : a < 2097152) :
+    inTree (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).composing
+        (packKey (UInt64.ofNat b) (UInt64.ofNat a)) =
+      OpenCDR.IR.Text.Tables.v1.composing.any
+        (fun r => r.1 == b && decide (r.2.1 ≤ a) && decide (a ≤ r.2.2)) :=
+  composing_bridge _ treeBudget v1_composing_sorted v1_composing_fits b a hb ha
+
+/-- No table of `Tables.v1` overflows the budget: `fill` places every row, so `build` makes no chain. -/
+theorem v1_allowed_places_all :
+    (fill projPair treeBudget OpenCDR.IR.Text.Tables.v1.allowed).2 = [] := by decide +kernel
+theorem v1_ccc_places_all :
+    (fill projCcc treeBudget OpenCDR.IR.Text.Tables.v1.ccc).2 = [] := by decide +kernel
+theorem v1_joining_places_all :
+    (fill projJoin treeBudget OpenCDR.IR.Text.Tables.v1.joining).2 = [] := by decide +kernel
+theorem v1_emoji_places_all :
+    (fill projPair treeBudget OpenCDR.IR.Text.Tables.v1.emojiVsBases).2 = [] := by decide +kernel
+theorem v1_maybe_places_all :
+    (fill projPair treeBudget OpenCDR.IR.Text.Tables.v1.maybe).2 = [] := by decide +kernel
+theorem v1_decomposable_places_all :
+    (fill projPair treeBudget OpenCDR.IR.Text.Tables.v1.decomposable).2 = [] := by decide +kernel
+theorem v1_composing_places_all :
+    (fill projComposing treeBudget OpenCDR.IR.Text.Tables.v1.composing).2 = [] := by decide +kernel
+
+/-- The depths of the trees of `Tables.v1`, each within the budget of twelve levels. The eight are the
+measured depths at #178; a growing table would move them, and this check would fail rather than chain. -/
+theorem v1_maybe_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).maybe.depth ≤ 12 := by
+  decide +kernel
+theorem v1_decomposable_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).decomposable.depth ≤ 12 := by
+  decide +kernel
+theorem v1_composing_depth : (Lookups.ofTables OpenCDR.IR.Text.Tables.v1).composing.depth ≤ 12 := by
+  decide +kernel
+
+#assert_standard_axioms OpenCDR.IR.Text.Tables.v1_wellFormed
+#assert_standard_axioms v1_maybe_bridge
+#assert_standard_axioms v1_decomposable_bridge
+#assert_standard_axioms v1_composing_bridge
+#assert_standard_axioms v1_allowed_bridge
+#assert_standard_axioms v1_emoji_bridge
+#assert_standard_axioms v1_ccc_bridge
+#assert_standard_axioms v1_joining_bridge
+#assert_standard_axioms v1_hardDeny_bridge
+
+/-! ## The `Maybe` tables of #178 under `Tables.v1` (generated by `tools/gen_ucd_tables.py`)
+
+The three fields are generated, so they are non-empty; `Tables.v1` stays well formed; and the spec's
+predicate (`textOk`, `Text.lean`) gives the verdicts the rule is written for: a Bengali vowel sign after a
+consonant and a nukta after a consonant are accepted, a Maybe mark after the decomposable `é` is refused.
+These are kernel checks here, not in `V1.lean`, which is generated. -/
+
+example : OpenCDR.IR.Text.Tables.v1.maybe.isEmpty = false := by decide +kernel
+example : OpenCDR.IR.Text.Tables.v1.decomposable.isEmpty = false := by decide +kernel
+example : OpenCDR.IR.Text.Tables.v1.composing.isEmpty = false := by decide +kernel
+example : OpenCDR.IR.Text.Tables.v1.WellFormed = true := OpenCDR.IR.Text.Tables.v1_wellFormed
+example : OpenCDR.IR.Text.textOk OpenCDR.IR.Text.Tables.v1
+    (OpenCDR.IR.Text.utf8EncodeAll [0x0995, 0x09BE]) = true := by decide +kernel
+example : OpenCDR.IR.Text.textOk OpenCDR.IR.Text.Tables.v1
+    (OpenCDR.IR.Text.utf8EncodeAll [0x0915, 0x093C]) = true := by decide +kernel
+example : OpenCDR.IR.Text.textOk OpenCDR.IR.Text.Tables.v1
+    (OpenCDR.IR.Text.utf8EncodeAll [0x00E9, 0x0323]) = false := by decide +kernel
+
+/-! ## The verifier modules do not reach the spec or the shipped tables (ADR-0004 decision 2)
+
+Every module of the verifier folder and the verifier itself is checked: none imports the spec
+(`Spec`), the spec's text (`Text`) or the generated tables (`Tables.V1`). -/
+
+#assert_imports_exclude OpenCDR.IR.Verifier.Bytes [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Layout [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Utf8 [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.RangeTree [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Predicate [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Lookups [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Meta [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Machine [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.Maybe [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.OrderBridge [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.TreeBridge [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Verifier.TreeBridgeMaybe [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.IR.Tables.V1Trees [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+
+/-! ### The literal trees of `Tables/V1Trees.lean` are the trees of the lists (task C)
+
+The runtime reads `Lookups.v1`, the static literals. Each literal must equal the tree that `build` makes from its
+list in `Tables/V1.lean`, so the lists stay the reference: a literal that drifts from its table fails here, and
+`make tables-check` fails when the generated file is stale. Kernel evaluation only, standard axioms only. -/
+
+deriving instance DecidableEq for OpenCDR.IR.Verifier.RangeTree
+deriving instance DecidableEq for OpenCDR.IR.Verifier.Lookups
+
+theorem v1_allowed_literal : OpenCDR.IR.Verifier.allowedTree =
+    OpenCDR.IR.Verifier.build OpenCDR.IR.Verifier.projPair OpenCDR.IR.Verifier.treeBudget
+      OpenCDR.IR.Text.Tables.v1.allowed := by decide +kernel
+theorem v1_ccc_literal : OpenCDR.IR.Verifier.cccTree =
+    OpenCDR.IR.Verifier.build OpenCDR.IR.Verifier.projCcc OpenCDR.IR.Verifier.treeBudget
+      OpenCDR.IR.Text.Tables.v1.ccc := by decide +kernel
+theorem v1_joining_literal : OpenCDR.IR.Verifier.joiningTree =
+    OpenCDR.IR.Verifier.build OpenCDR.IR.Verifier.projJoin OpenCDR.IR.Verifier.treeBudget
+      OpenCDR.IR.Text.Tables.v1.joining := by decide +kernel
+theorem v1_emoji_literal : OpenCDR.IR.Verifier.emojiVsBasesTree =
+    OpenCDR.IR.Verifier.build OpenCDR.IR.Verifier.projPair OpenCDR.IR.Verifier.treeBudget
+      OpenCDR.IR.Text.Tables.v1.emojiVsBases := by decide +kernel
+theorem v1_hardDeny_literal : OpenCDR.IR.Verifier.hardDenyTree =
+    OpenCDR.IR.Verifier.build OpenCDR.IR.Verifier.projPair OpenCDR.IR.Verifier.treeBudget
+      OpenCDR.IR.Verifier.hardDenyRanges := by decide +kernel
+theorem v1_maybe_literal : OpenCDR.IR.Verifier.maybeTree =
+    OpenCDR.IR.Verifier.build OpenCDR.IR.Verifier.projPair OpenCDR.IR.Verifier.treeBudget
+      OpenCDR.IR.Text.Tables.v1.maybe := by decide +kernel
+theorem v1_decomposable_literal : OpenCDR.IR.Verifier.decomposableTree =
+    OpenCDR.IR.Verifier.build OpenCDR.IR.Verifier.projPair OpenCDR.IR.Verifier.treeBudget
+      OpenCDR.IR.Text.Tables.v1.decomposable := by decide +kernel
+theorem v1_composing_literal : OpenCDR.IR.Verifier.composingTree =
+    OpenCDR.IR.Verifier.build OpenCDR.IR.Verifier.projComposing OpenCDR.IR.Verifier.treeBudget
+      OpenCDR.IR.Text.Tables.v1.composing := by decide +kernel
+theorem v1_lookups_literal :
+    OpenCDR.IR.Verifier.Lookups.v1 = OpenCDR.IR.Verifier.Lookups.ofTables OpenCDR.IR.Text.Tables.v1 := by
+  decide +kernel
+
+#assert_standard_axioms v1_allowed_literal
+#assert_standard_axioms v1_ccc_literal
+#assert_standard_axioms v1_joining_literal
+#assert_standard_axioms v1_emoji_literal
+#assert_standard_axioms v1_hardDeny_literal
+#assert_standard_axioms v1_maybe_literal
+#assert_standard_axioms v1_decomposable_literal
+#assert_standard_axioms v1_composing_literal
+#assert_standard_axioms v1_lookups_literal
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+
+/-! ### The helper bridges (#185)
+
+`HelperBridge.lean` states that the verifier's Init-free helpers equal their stdlib meanings. It is proof-only: the
+verifier's closure must not import it, and it must not reach the spec. -/
+
+#assert_imports_exclude OpenCDR.IR.Verifier.HelperBridge [OpenCDR.IR.Spec, OpenCDR.IR.Text, OpenCDR.IR.Tables.V1]
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Verifier.HelperBridge]
+#assert_standard_axioms OpenCDR.IR.Verifier.sameBytes_iff
+#assert_standard_axioms OpenCDR.IR.Verifier.dropW_eq
+#assert_standard_axioms OpenCDR.IR.Verifier.byteAt_eq
+#assert_standard_axioms OpenCDR.IR.Verifier.nearestNonT_eq
+
+/-! ## Slice A of the T1/T2 proof (#272): bytes, parameters, the gcd and the single-frame steps
+
+The `Sim` modules are proof-only: the verifier's closure must not reach them, and each main lemma depends only on
+the standard axioms. -/
+
+-- The proof-only modules: none of them may be in the verifier's closure or the shipped module's.
+#assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Proofs.Sim.Words, OpenCDR.IR.Proofs.Sim.Gcd,
+  OpenCDR.IR.Proofs.Sim.Params, OpenCDR.IR.Proofs.Sim.ParamsBytes, OpenCDR.IR.Proofs.Sim.Bridge,
+  OpenCDR.IR.Proofs.Sim.Context, OpenCDR.IR.Proofs.Sim.HeaderSpec, OpenCDR.IR.Proofs.Sim.StepFrames,
+  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine, OpenCDR.IR.Proofs.Sim.TextUtf8,
+  OpenCDR.IR.Proofs.Sim.TextLookups, OpenCDR.IR.Proofs.Sim.TextRules, OpenCDR.IR.Proofs.Sim.TextBridge,
+  OpenCDR.IR.Proofs.Sim.MetaValues, OpenCDR.IR.Proofs.Sim.MetaChecks, OpenCDR.IR.Proofs.Sim.MetaKinds,
+  OpenCDR.IR.Proofs.Sim.StepMeta]
+-- The shipped module root (`proofs/runtime/OpenCDRWasm.lean`, the closure the wasm module is built from) imports no
+-- proof-only module either: the same list, checked at the root the build compiles.
+#assert_imports_exclude OpenCDRWasm [OpenCDR.IR.Proofs.Sim.Words, OpenCDR.IR.Proofs.Sim.Gcd,
+  OpenCDR.IR.Proofs.Sim.Params, OpenCDR.IR.Proofs.Sim.ParamsBytes, OpenCDR.IR.Proofs.Sim.Bridge,
+  OpenCDR.IR.Proofs.Sim.Context, OpenCDR.IR.Proofs.Sim.HeaderSpec, OpenCDR.IR.Proofs.Sim.StepFrames,
+  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine, OpenCDR.IR.Proofs.Sim.TextUtf8,
+  OpenCDR.IR.Proofs.Sim.TextLookups, OpenCDR.IR.Proofs.Sim.TextRules, OpenCDR.IR.Proofs.Sim.TextBridge,
+  OpenCDR.IR.Proofs.Sim.MetaValues, OpenCDR.IR.Proofs.Sim.MetaChecks, OpenCDR.IR.Proofs.Sim.MetaKinds,
+  OpenCDR.IR.Proofs.Sim.StepMeta]
+/-- error: OpenCDR.IR.Proofs.Sim.StepFrames imports OpenCDR.IR.Proofs.Sim.Words -/
+#guard_msgs in
+#assert_imports_exclude OpenCDR.IR.Proofs.Sim.StepFrames [OpenCDR.IR.Proofs.Sim.Words]
+#assert_standard_axioms OpenCDR.IR.Verifier.ltW_iff
+#assert_standard_axioms OpenCDR.IR.Verifier.leW_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u16At_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.takeExact_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.field_split
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.window_bytes
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.lame
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.calls_bound
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.gcdFuel_spec
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.gcdFuel_fuel64
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.ratOk_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.fib_48_gt
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decodeParams_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decCond_iff_words
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decCond_iff_bytes
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.ok_paramsOf
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.bytes_paramsOf
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.NCf_of_params
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decodeParams_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decodeParams_sound
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.paramsOfV_decVP
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.params_bytes_length
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.colourFits_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.spec_colorFits
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.spec_alphaTwin
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.flags_facts
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.begin_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.start_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.end_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_frame_tag
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_val
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.frame_split
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.verifier_beginFrame
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.pixelBytes_specBpp
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerRec_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.hdr_frame_of
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.hdr_fields
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.loop_guard_iff
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_first_core
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerRecLater_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerFrame_facts
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_later_core
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_window
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_first_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.header_later_step
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.control_window_refuses
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.ok_bounds
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.flags_anim_pages
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.paramsOf_bytes
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.paramBounds_of_decode
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.specBpp_le
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.u32At_field
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.headerStep_guard
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.decodeUtf8_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.inByte_eq
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.val3
+#assert_standard_axioms OpenCDR.IR.Proofs.Sim.val4
 
 end OpenCDR.IR.AuditCases

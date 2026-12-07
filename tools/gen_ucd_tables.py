@@ -10,8 +10,9 @@ ranges, no timestamps):
 
 - crates/opencdr-ir/src/tables/v1.rs      Rust, `// @generated`, read by `opencdr-ir`'s `tables`
 - proofs/OpenCDR/IR/Tables/V1.lean        Lean, the `Tables.v1` instance and `invisibleRanges`
+- proofs/OpenCDR/IR/Tables/V1Trees.lean   Lean, the range trees of `Tables.v1` as static literals (the runtime's)
 
-The derivation lives in `tools/ucd_tables/` (`sources`, `derive`, `render_rust`, `render_lean`); this file
+The derivation lives in `tools/ucd_tables/` (`sources`, `derive`, `render_rust`, `render_lean`, `render_trees`); this file
 is the command line and the composition root: it alone reads the cache location from the environment.
 
 Usage (from the repository root):
@@ -39,6 +40,7 @@ from pathlib import Path
 from ucd_tables.derive import CODE_POINTS, JOINING_CODES, Tables, build_tables
 from ucd_tables.render_lean import render_lean
 from ucd_tables.render_rust import render_rust
+from ucd_tables.render_trees import render_trees
 from ucd_tables.sources import UCD_VERSION, UcdError, load_files
 
 __all__ = [
@@ -59,6 +61,7 @@ EXIT_UCD = 3
 REPO = Path(__file__).resolve().parents[1]
 RUST_OUT = REPO / "crates" / "opencdr-ir" / "src" / "tables" / "v1.rs"
 LEAN_OUT = REPO / "proofs" / "OpenCDR" / "IR" / "Tables" / "V1.lean"
+TREES_OUT = REPO / "proofs" / "OpenCDR" / "IR" / "Tables" / "V1Trees.lean"
 
 
 def cache_dir() -> Path:
@@ -72,7 +75,8 @@ def _summary(tables: Tables) -> str:
     return (
         f"allowed {len(tables.allowed)} ranges, ccc {len(tables.ccc)} ranges, "
         f"joining {len(tables.joining)} ranges, emoji base ranges {len(tables.emoji_vs_bases)}, "
-        f"invisible {len(tables.invisible)} ranges"
+        f"invisible {len(tables.invisible)} ranges, maybe {len(tables.maybe)} ranges, "
+        f"decomposable {len(tables.decomposable)} ranges, composing {len(tables.composing)} rows"
     )
 
 
@@ -105,19 +109,26 @@ def main(argv: list[str] | None = None) -> int:
     except UcdError as error:
         print(f"gen_ucd_tables: {error}", file=sys.stderr)
         return EXIT_UCD
-    outputs = ((RUST_OUT, render_rust(tables)), (LEAN_OUT, render_lean(tables)))
+    outputs = (
+        (RUST_OUT, render_rust(tables)),
+        (LEAN_OUT, render_lean(tables)),
+        (TREES_OUT, render_trees(tables)),
+    )
     if args.check:
         drift = [(path, diff) for path, text in outputs if (diff := _drift(path, text))]
         for path, diff in drift:
             print(diff, file=sys.stderr, end="" if diff.endswith("\n") else "\n")
-            print(f"gen_ucd_tables: {path.relative_to(REPO)} is stale", file=sys.stderr)
+            state = "is stale" if path.is_file() else "is missing"
+            print(f"gen_ucd_tables: {path.relative_to(REPO)} {state}", file=sys.stderr)
         if drift:
             print(
                 "gen_ucd_tables: run `uv run --no-project tools/gen_ucd_tables.py` and commit the result",
                 file=sys.stderr,
             )
             return EXIT_DRIFT
-        print(f"gen_ucd_tables: both outputs current ({_summary(tables)})")
+        print(
+            f"gen_ucd_tables: all {len(outputs)} outputs current ({_summary(tables)})"
+        )
         return EXIT_OK
     for path, text in outputs:
         path.parent.mkdir(parents=True, exist_ok=True)

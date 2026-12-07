@@ -1,5 +1,7 @@
 import OpenCDR.IR.Verifier.Bytes
 
+set_option compiler.extract_closed false
+
 /-!
 # UTF-8 decoding of metadata text (Unicode Table 3-7)
 

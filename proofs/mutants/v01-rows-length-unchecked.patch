@@ -1,0 +1,15 @@
+Mutant: Rows: the frame's body length is not checked against min(band rows, rows left) x row bytes
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/StepRows.lean
+Why: a Rows frame of the wrong length is accepted, and the stream's byte count no longer matches the declared geometry: the encoder would read past or short of the band
+
+--- a/OpenCDR/IR/Verifier/Machine.lean
++++ b/OpenCDR/IR/Verifier/Machine.lean
+@@ -161,7 +161,7 @@
+ def rowsStep (m : Machine) (tag blen : UInt64) : Option Machine := do
+   need (decide (tag = tagRows))
+   let rows := if leW m.bandRows m.rowsLeft then m.bandRows else m.rowsLeft
+-  need (decide (rows ≠ 0) && decide (blen = rows * m.rowBytes))
++  need (decide (rows ≠ 0))
+   let left := m.rowsLeft - rows
+   pure (if decide (left = 0) then afterFrame { m with rowsLeft := 0 } else { m with rowsLeft := left })
+ 

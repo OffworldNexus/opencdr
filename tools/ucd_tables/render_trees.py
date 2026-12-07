@@ -1,0 +1,160 @@
+"""Render `proofs/OpenCDR/IR/Tables/V1Trees.lean`: the range trees of `Tables.v1` as literal constructor terms (#178).
+
+The runtime reads these terms, not the row lists of `Tables/V1.lean`: building the trees from the lists at module
+initialisation cost about 3.9 M fuel against a 4 M gate (#245 measured 3.26 M before #178). Each term is the `fill`
+of its rows with the verifier's budget (`treeBudget`: twelve levels), computed here by the same recursion as the
+Lean `fill` and written out as constructor terms. The terms are built at initialisation, not emitted as static data:
+static constructor objects truncate UInt64 fields on wasm32, so this module sets `compiler.extract_closed false`, as
+every module of the verifier's closure does (the build's static-constructor gate checks the emitted C).
+`lake build OpenCDR` checks, by kernel evaluation (`OpenCDR.IR.AuditCases`), that each term
+equals `build projX treeBudget rows` of its list, so the lists stay the reference; `make tables-check` proves the
+file current.
+
+The key of a `composing` row is `b * 2^21 + a`, the Lean `packKey` (`Verifier/Maybe.lean`); the joining codes are
+`Verifier/Lookups.lean`'s `joinCode`.
+"""
+
+from __future__ import annotations
+
+from ucd_tables.derive import Tables
+
+BUDGET = 12  # treeBudget: twelve levels (proofs/OpenCDR/IR/Verifier/Lookups.lean)
+PACK = 0x200000  # 2^21: the word form of Tables.pairKey (packKey)
+JOIN_CODE = {"U": 0, "L": 1, "R": 2, "D": 3, "C": 4, "T": 5}  # joinCode
+# Predicate.hardDenyRanges. A kernel check in AuditCases proves it equal to the Lean list.
+HARD_DENY = (
+    (0x0000, 0x001F),
+    (0x007F, 0x009F),
+    (0x00AD, 0x00AD),
+    (0x034F, 0x034F),
+    (0x0600, 0x0605),
+    (0x061C, 0x061C),
+    (0x06DD, 0x06DD),
+    (0x070F, 0x070F),
+    (0x0890, 0x0891),
+    (0x08E2, 0x08E2),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x2028, 0x202E),
+    (0x2060, 0x206F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFFB),
+    (0x110BD, 0x110BD),
+    (0x110CD, 0x110CD),
+    (0x13430, 0x1343F),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+
+# (lo, hi, value) of the in-order rows; a node is (lo, hi, value, left, right), and None is a leaf.
+Node = tuple | None
+
+
+def fill(
+    rows: list[tuple[int, int, int]], depth: int
+) -> tuple[Node, list[tuple[int, int, int]]]:
+    """The Lean `fill`: the left subtree takes the first rows, the root the next, the right subtree the rest."""
+    if depth == 0:
+        return None, rows
+    left, rest = fill(rows, depth - 1)
+    if not rest:
+        return left, []
+    lo, hi, value = rest[0]
+    right, leftover = fill(rest[1:], depth - 1)
+    return (lo, hi, value, left, right), leftover
+
+
+def _hex(n: int) -> str:
+    return f"0x{n:X}"
+
+
+def _term(node: Node, indent: str) -> str:
+    if node is None:
+        return ".leaf"
+    lo, hi, value, left, right = node
+    inner = indent + "  "
+    return f"(.node {_hex(lo)} {_hex(hi)} {value}\n{inner}{_term(left, inner)}\n{inner}{_term(right, inner)})"
+
+
+def _tree(name: str, rows: list[tuple[int, int, int]]) -> str:
+    """One literal tree, checked to fit the budget (the Lean `build` would chain leftovers; `Tables.v1` never does)."""
+    node, leftover = fill(rows, BUDGET)
+    if leftover:
+        raise ValueError(f"{name}: {len(leftover)} rows do not fit {BUDGET} levels")
+    return f"def {name} : RangeTree :=\n  {_term(node, '  ')}\n"
+
+
+def trees(tables: Tables) -> list[tuple[str, str, list[tuple[int, int, int]]]]:
+    """(Lean name, table field, rows) of the eight trees, in the order of `Lookups`."""
+    return [
+        ("allowedTree", "allowed", [(lo, hi, 1) for lo, hi in tables.allowed]),
+        ("cccTree", "ccc", [(lo, hi, v) for lo, hi, v in tables.ccc]),
+        (
+            "joiningTree",
+            "joining",
+            [(lo, hi, JOIN_CODE[k]) for lo, hi, k in tables.joining],
+        ),
+        (
+            "emojiVsBasesTree",
+            "emojiVsBases",
+            [(lo, hi, 1) for lo, hi in tables.emoji_vs_bases],
+        ),
+        ("hardDenyTree", "hardDeny", [(lo, hi, 1) for lo, hi in HARD_DENY]),
+        ("maybeTree", "maybe", [(lo, hi, 1) for lo, hi in tables.maybe]),
+        (
+            "decomposableTree",
+            "decomposable",
+            [(lo, hi, 1) for lo, hi in tables.decomposable],
+        ),
+        (
+            "composingTree",
+            "composing",
+            [(b * PACK + lo, b * PACK + hi, 1) for b, lo, hi in tables.composing],
+        ),
+    ]
+
+
+def render_trees(tables: Tables) -> str:
+    """The Lean module text: eight literal trees and `Lookups.v1`, the trees of `Lookups.ofTables Tables.v1`."""
+    rendered = trees(tables)
+    out = [
+        "import OpenCDR.IR.Verifier.RangeTree",
+        "",
+        "/-!",
+        "# The range trees of `Tables.v1`: literal constructor terms (#178)",
+        "",
+        "@generated by tools/gen_ucd_tables.py; do not edit by hand. Each tree is the `fill` of the rows of the",
+        "matching table of `Tables/V1.lean` with `treeBudget` (twelve levels), written out as a constructor term.",
+        "The terms are literal constructor terms built at initialisation, not static data: static constructor",
+        "objects truncate UInt64 fields on wasm32 unless LEAN_EMSCRIPTEN is defined, so this module sets",
+        "`compiler.extract_closed false`, as every module of the verifier's closure does (the build's static-constructor",
+        "gate checks the emitted C). The runtime reads `Lookups.v1`; this module imports",
+        "only the verifier's `RangeTree`, so the row lists are not in the wasm module. `lake build OpenCDR` checks",
+        "(kernel evaluation, `OpenCDR.IR.AuditCases`) that each tree equals `build` of its list and that `Lookups.v1`",
+        "equals `Lookups.ofTables Tables.v1`; that suite runs under the `make proofs` gate (#87).",
+        "-/",
+        "",
+        "set_option compiler.extract_closed false",
+        "",
+        "namespace OpenCDR.IR.Verifier",
+        "",
+    ]
+    for name, field, rows in rendered:
+        out.append(
+            f"/-- The `{field}` tree of `Tables.v1` (its rows, `fill` with `treeBudget`). -/"
+        )
+        out.append(_tree(name, rows))
+    out += [
+        "/-- The trees of the text predicate for `Tables.v1`: `Lookups.ofTables Tables.v1`, written out. -/",
+        "def Lookups.v1 : Lookups where",
+    ]
+    for name, field, _ in rendered:
+        out.append(f"  {field} := {name}")
+    out += ["", "end OpenCDR.IR.Verifier", ""]
+    return "\n".join(out)

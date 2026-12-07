@@ -1,0 +1,15 @@
+Mutant: Isolates: a PDI with no open isolate is accepted (the depth stays at zero)
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/TextBridge.lean
+Why: an unmatched PDI is a bidi-text violation the spec refuses (T5 relies on the pairing)
+
+--- a/OpenCDR/IR/Verifier/Predicate.lean
++++ b/OpenCDR/IR/Verifier/Predicate.lean
+@@ -116,7 +116,7 @@
+   | depth, [] => decide (depth = 0)
+   | depth, c :: rest =>
+     if isIsolateOpen c then ltW depth maxIsolateDepth && isolatesBalanced (depth + 1) rest
+-    else if decide (c = pdi) then ltW 0 depth && isolatesBalanced (depth - 1) rest
++    else if decide (c = pdi) then isolatesBalanced (if ltW 0 depth then depth - 1 else 0) rest
+     else isolatesBalanced depth rest
+ 
+ /-- The code-point rules over a whole field: the carried-state pass, then the isolates. -/

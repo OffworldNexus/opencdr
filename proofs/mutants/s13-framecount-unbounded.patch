@@ -1,0 +1,15 @@
+Mutant: pageOk without frame_count < 2^32
+Killed-by: OpenCDR/IR/Proofs/Canonical.lean
+Why: T4 is false: a frame_count of 2^32 is written as 0 and reads back as another document.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -309,7 +309,7 @@
+     layoutAdmitted p pg.layout && pg.colorSpace == p.colorSpace
+       && 1 ≤ pg.width && pg.width ≤ p.maxWidth && 1 ≤ pg.height && pg.height ≤ p.maxHeight
+       && pg.width * pg.height ≤ p.maxPixels
+-      && 1 ≤ pg.frameCount && pg.frameCount < 2 ^ 32 && (pg.frameCount == 1 || p.animation)
++      && 1 ≤ pg.frameCount && (pg.frameCount == 1 || p.animation)
+       && (if pg.frameCount == 1 then pg.loopCount == 0 else pg.loopCount ≤ MAX_LOOP)
+       && pg.frames.length == pg.frameCount
+       && pg.frames.all (animFrameOk (pg.frameCount == 1) pg.width pg.height l)

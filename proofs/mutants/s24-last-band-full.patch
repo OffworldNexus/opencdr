@@ -1,0 +1,15 @@
+Mutant: every band full height (the short last band padded)
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Writes rows past the picture; case '8-bit RGBA at 65,535, three rows' ([524280, 262140]).
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -54,7 +54,7 @@
+ /-- The derived body length of every `Rows` frame of one picture, in order. -/
+ def bandLengths (width height : Nat) (l : Layout) : List Nat :=
+   (List.range (bandCount width height l)).map fun i =>
+-    min (bandRows width l) (height - i * bandRows width l) * rowBytes width l
++    bandRows width l * rowBytes width l
+ 
+ /-- The invariant "every band holds at least one row" for a layout at the maximum side. -/
+ def FitsBand (l : Layout) : Prop := MAX_SIDE * l.bytesPerPixel ≤ BAND_BYTES

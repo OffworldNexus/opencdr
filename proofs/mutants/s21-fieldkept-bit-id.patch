@@ -1,0 +1,15 @@
+Mutant: fieldKept tests bit id, not id - 1 (spec twin of the #87 row)
+Killed-by: OpenCDR/IR/Cases.lean
+Why: Refuses camera_make under mask 1; case 'a mask bit admits exactly its field'.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -171,7 +171,7 @@
+ 
+ /-- `fieldKept p id`: `Meta` field `id` may appear under the mask (bit `id − 1`, #181). -/
+ def fieldKept (p : Params) (id : Nat) : Bool :=
+-  1 ≤ id && (p.metaMask >>> (id - 1)) % 2 == 1
++  1 ≤ id && (p.metaMask >>> id) % 2 == 1
+ 
+ /-! ## The document value -/
+ 

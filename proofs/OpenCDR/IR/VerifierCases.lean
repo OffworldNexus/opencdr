@@ -53,11 +53,7 @@ def verdict (p : Params) (fs : List Frame) : Bool × Bool :=
 def winOf (bs : List UInt8) (h : bs.length ≤ CONTROL_WINDOW) : Window :=
   ⟨⟨bs.toArray⟩, by simpa [ByteArray.size] using h⟩
 
-theorem le_length : ∀ (k n : Nat), (le n k).length = k
-  | 0, _ => rfl
-  | k + 1, n => by simp [le, le_length k]
-
-theorem u32_length (n : Nat) : (u32 n).length = 4 := le_length 4 n
+open OpenCDR.IR.Proofs (u32_length)
 
 /-- A `Rows` window: its tag and body length only, the samples are never read. -/
 def rowsWin (blen : Nat) : Window :=
@@ -143,7 +139,8 @@ def hardDenyBreakpoints : List Nat :=
     ++ (List.range 18).map (fun p => p * 0x10000 + 0xFFFE)
 
 example : hardDenyBreakpoints.all (fun c =>
-    OpenCDR.IR.Verifier.hardDeny (UInt64.ofNat c) == OpenCDR.IR.Text.hardDeny c) = true := by
+    OpenCDR.IR.Verifier.hardDeny (OpenCDR.IR.Verifier.Lookups.ofTables fixture) (UInt64.ofNat c)
+      == OpenCDR.IR.Text.hardDeny c) = true := by
   decide +kernel
 
 /-! ### Accepted: each canonical v1 shape, and the boundaries -/

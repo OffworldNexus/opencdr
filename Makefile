@@ -2,7 +2,8 @@
 #
 #   make help          # list targets
 #   make fast-check    # per-task gate: guard + Rust fmt/clippy/rustdoc/tests + Python lint + tool and host tests
-#   make check         # epic/release gate: fast-check + deny + notices + cve-check + budgets --check + e2e-hosts + fuzz smoke + docs
+#   make check         # epic/release gate: check-core (fast-check + deny + notices + cve-check + budgets --check + e2e-hosts + fuzz smoke + docs + tables) + proofs (the Lean gate, ADR-0004)
+#   make proofs        # the Lean gate alone: toolchain pin, statement pin, lake build, Gate replay, kernel replay, tables, spec mutants, verifier (scripts/proofs.sh)
 #   make wiring        # fail while any gate below is still a stub (a milestone cannot ship with one)
 #
 # Gates that need real code (wasm, cve, budgets, e2e-hosts, fuzz) are implemented by `scripts/<name>.sh`.
@@ -11,6 +12,10 @@
 
 UV ?= uv
 UVX ?= uvx --offline
+# The interpreter of the exhaustive Unicode cross-check (tools/tests/tables_exhaustive.py, its `unicodedata` floor
+# UNICODE_17_ASSIGNED): CPython 3.15 ships Unicode 17.0.0. The runner's default Python (3.12) has 15.0.0 and fails the
+# floor. uv downloads 3.15 where it is missing. Change it only together with the floor.
+UNICODEDATA_PYTHON := 3.15
 CARGO ?= cargo
 
 CRATES := $(wildcard crates/*/Cargo.toml)
@@ -21,7 +26,7 @@ MODULES_BUILT := dist/modules/.built
 PY_HOST := $(wildcard hosts/python/pyproject.toml)
 NODE_HOST := $(wildcard hosts/node/package.json)
 PY_PATHS := tools scripts corpus $(if $(PY_HOST),hosts/python)
-GATES := wasm cve budgets e2e-hosts fuzz
+GATES := wasm cve budgets e2e-hosts fuzz proofs
 # The one list of shipped target triples (tools/notices.toml). Recursive: only the targets that use it evaluate it.
 SHIPPED_TRIPLES = $(shell $(UV) run --no-project tools/notices.py triples)
 
@@ -35,11 +40,11 @@ define gate
 @if [ -f scripts/$(1).sh ]; then bash scripts/$(1).sh $(2); else echo "NOT WIRED: $(1) (scripts/$(1).sh does not exist yet)" >&2; fi
 endef
 
-.PHONY: help setup fast-check check clean guard inputs-check forbid-gate wiring wiring-report \
+.PHONY: help setup fast-check check check-core clean guard inputs-check forbid-gate wiring wiring-report \
         rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants mutants-verifier \
         py-format py-lint host-test node-addon fixtures cve-test tools-test \
-        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier c-guest \
-        docs-check docs-serve tables-check
+        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier c-guest proofs \
+        docs-check docs-serve tables-check tables-exhaustive proofs-measure
 
 help: ## Show available Make targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -49,7 +54,9 @@ setup: ## One-time toolchain setup: the WASM target the guests build for
 
 fast-check: guard forbid-gate rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
-check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz c-guest docs-check tables-check ## Epic/release gate (run once per epic)
+check-core: fast-check deny notices cve-check budgets-check e2e-hosts fuzz c-guest docs-check tables-exhaustive ## Every epic gate except the Lean proofs (CI's `check` job runs this)
+
+check: check-core proofs ## Epic/release gate (run once per epic): check-core, then the Lean proofs
 
 clean: rs-format py-format ## Format Rust and Python
 
@@ -74,9 +81,11 @@ rs-lint: $(if $(CRATES),$(MODULES_BUILT)) ## Clippy with warnings denied
 rs-doc: $(if $(CRATES),$(MODULES_BUILT)) ## rustdoc with warnings denied
 	$(call rs,RUSTDOCFLAGS="-D warnings" $(CARGO) doc --workspace --no-deps --locked)
 
-# The verifier module the host tests load. It is rebuilt only when the content of its inputs changed (the Lean
-# proofs and runtime, the build and check scripts; see the stamp below), so a fresh checkout builds it once and
-# a current tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
+# The verifier module the host tests load. It is rebuilt only when the content of its inputs changed: the verifier's
+# import closure (the OpenCDR modules `OpenCDRWasm` imports, transitively, read from their import headers), runtime/,
+# the lakefile, the toolchain pin and the build and check scripts (see the stamp below). Proof-only modules (Sim,
+# Audit, the cases) are not inputs, so a proof edit leaves the stamp unchanged. A fresh checkout builds the module
+# once and a current tree skips it. `make verifier` forces the full two-build run. Markdown is not an input.
 VERIFIER_WASM := dist/verifier/verifier.wasm
 VERIFIER_STAMP := dist/verifier/.inputs.sha256
 
@@ -211,9 +220,13 @@ cve-test: ## Unit-test the CVE ledger generator (stdlib unittest)
 tools-test: ## Unit-test the tools/ scripts (notices generator: real cargo, real path crates; stdlib unittest)
 	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'test_*.py'
 
-tables-check: ## Unicode tables: regenerate from the pinned UCD 18.0.0 and diff, then the exhaustive cross-checks (ADR-0004; needs the UCD cache or network)
+# The exhaustive Unicode cross-checks run in check-core. The regeneration check (`gen_ucd_tables.py --check`) runs once per
+# `make check`, in the proofs gate's tables step (scripts/proofs.sh); `make tables-check` runs both, for a developer.
+tables-exhaustive: ## The exhaustive Unicode cross-checks against the reference normaliser (ADR-0004; needs the UCD cache or network)
+	$(UV) run --no-project --python $(UNICODEDATA_PYTHON) python -m unittest discover -s tools/tests -t tools -p 'tables_exhaustive.py'
+
+tables-check: tables-exhaustive ## Unicode tables: regenerate from the pinned UCD 18.0.0 and diff, then the exhaustive cross-checks (ADR-0004; needs the UCD cache or network)
 	$(UV) run --no-project tools/gen_ucd_tables.py --check
-	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'tables_exhaustive.py'
 
 budgets: ## Measure the PNG ladder, fit the resource constants and write png_measured.rs (scripts/budgets.sh; about 7 minutes)
 	$(call gate,budgets)
@@ -229,6 +242,15 @@ fuzz: ## Smoke-run every fuzz target (scripts/fuzz.sh)
 
 verifier: $(VERIFIER_STAMP) ## Verifier wasm, forced: two clean builds, smoke test (incl. the F3 fuel families), shape check -> dist/verifier/verifier.wasm (`make rs-test` builds it only when stale)
 	bash scripts/verifier-build.sh
+
+# The Lean gate (ADR-0004 decision 6). It runs scripts/proofs.sh directly, so a missing script fails here (the soft
+# `gate` helper would print NOT WIRED and pass). The verifier module is not a prerequisite: the gate's last step builds
+# it when stale, after the cheap steps have run.
+proofs: ## The Lean gate: toolchain and statement pins, lake build --wfail, checker, Gate replay, kernel replay, tables, spec mutants, verifier (scripts/proofs.sh)
+	bash scripts/proofs.sh
+
+proofs-measure: $(VERIFIER_WASM) ## The measured keys of the fallback conditions F1-F6 (ir-proofs.md section 6), one key=value line each (scripts/proofs-measure.py; the nightly job's summary)
+	$(UV) run --no-project scripts/proofs-measure.py
 
 wiring-report: # Non-failing status of the stub gates (part of fast-check)
 	@for g in $(GATES); do if [ -f scripts/$$g.sh ]; then s=wired; else s="NOT WIRED"; fi; printf '  gate %-10s %s\n' $$g "$$s"; done

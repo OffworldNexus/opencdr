@@ -19,8 +19,24 @@
  */
 #include <lean/lean.h>
 
-#define OPENCDR_ARENA_BYTES (256u * 1024u)
-#define OPENCDR_PERSISTENT_BYTES (64u * 1024u)
+/* The arena: the persistent region (module initialisers and closed terms) then the transient region (one
+ * call). The sizes are measured by scripts/verifier-smoke.py, which reads the words named in this file from
+ * the link map. The sizes are task C of #178: 640 KiB arena, 160 KiB persistent region (was 512 and 128 KiB,
+ * #245). The range trees of `Tables.v1` (#245, #178) are persistent objects built at initialisation, from the
+ * literal constructor terms of `proofs/OpenCDR/IR/Tables/V1Trees.lean`: 2,786 nodes (allowed 810, ccc 422,
+ * joining 533, emojiVsBases 183, hardDeny 27, maybe 49, decomposable 202, composing 560). Each node is a
+ * 40-byte object (8-byte header, two 4-byte pointers, three 8-byte words) in a 48-byte block (the 8-byte block
+ * prefix): 2,786 x 48 = 133,728 bytes. The measured persistent top after initialisation is 137,512 bytes, 83.9 %
+ * of the region; the other 1,592 bytes are not attributed per block. Init fuel is 589,588 (#245 measured
+ * 3,255,649 with the trees built from the row lists). The trees are built at run time, not emitted as static
+ * data: `Tables/V1Trees.lean` sets `compiler.extract_closed false`, because lean.h writes a `UInt64` field of a
+ * static constructor as a pointer-width literal unless `LEAN_EMSCRIPTEN` is defined, and this build does not
+ * define it.
+ * The transient region is 480 KiB; its peak is 123,736 bytes (25.2 %), one 1,024-byte ASCII frame.
+ * `g_transient_peak` is the highest transient top of the instance (an offset from the arena start), read by
+ * the smoke test. */
+#define OPENCDR_ARENA_BYTES (640u * 1024u)
+#define OPENCDR_PERSISTENT_BYTES (160u * 1024u)
 #define OPENCDR_TRANSIENT_START OPENCDR_PERSISTENT_BYTES
 /* The largest object is the window array of 4096 boxed bytes: 16 + 4 * 4096 = 16400 bytes on wasm32
  * (pointers are 4 bytes). Anything above this is a bug and traps. */
@@ -41,6 +57,7 @@ _Static_assert(OPENCDR_MAX_PAYLOAD >= 16u + 4u * OPENCDR_WINDOW_CAP, "the window
 static _Alignas(8) uint8_t g_arena[OPENCDR_ARENA_BYTES];
 static uint32_t g_persist_top = OPENCDR_PREFIX;
 static uint32_t g_transient_top = OPENCDR_TRANSIENT_START;
+static uint32_t g_transient_peak;
 static uint32_t g_free_persist[OPENCDR_CLASSES];
 static uint32_t g_free_transient[OPENCDR_CLASSES];
 static uint32_t g_persist_depth;
@@ -81,6 +98,9 @@ static lean_object *block_alloc(size_t payload) {
         }
         b = *top;
         *top += total;
+        if (!persist && *top > g_transient_peak) {
+            g_transient_peak = *top;
+        }
         *(uint32_t *)(g_arena + b) = cls;
     }
     return (lean_object *)(g_arena + b + OPENCDR_PREFIX);

@@ -1,0 +1,15 @@
+Mutant: Params.ok without max_width <= 65,535
+Killed-by: OpenCDR/IR/Proofs/Canonical.lean
+Why: T4 is false: a width of 2^32 under max_width 2^32 is written as 0.
+
+--- a/OpenCDR/IR/Spec.lean
++++ b/OpenCDR/IR/Spec.lean
+@@ -147,7 +147,7 @@
+   deriving DecidableEq, Repr
+ 
+ def Params.ok (P : Profile) (p : Params) : Bool :=
+-  p.maxWidth ≤ MAX_SIDE && p.maxHeight ≤ MAX_SIDE && p.maxPixels < 2 ^ 64
++  true && p.maxHeight ≤ MAX_SIDE && p.maxPixels < 2 ^ 64
+     -- a layout of the table, an enabled colour-space row, and a depth that meets the row's
+     && P.colorFits p.colorSpace p.layout
+     -- the twin flag only on a layout that has one (v1: 1 RGB8, 5 RGB16)

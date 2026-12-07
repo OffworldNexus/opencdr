@@ -1,0 +1,15 @@
+Mutant: Params: the reserved bits of meta_fields (bits 14 and 15 of the fourth word) are not checked to be zero
+Killed-by: case=OpenCDR/IR/VerifierMaskCases.lean proof=OpenCDR/IR/Proofs/Sim/Params.lean
+Why: a mask with reserved bits is accepted: the verifier's parameter block is not the spec's (#181)
+
+--- a/OpenCDR/IR/Verifier/Layout.lean
++++ b/OpenCDR/IR/Verifier/Layout.lean
+@@ -79,7 +79,7 @@
+   need (decide ((raw.w0 &&& 0xFFFF) = 1) && decide (((raw.w0 >>> 16) &&& 0xFFFF) = 1)
+     && decide ((flags &&& 0xE0) = 0) && leW p.metaMode 2 && leW p.maxWidth 65535
+     && leW p.maxHeight 65535 && colourFits p.colour p.layout && (!p.alphaTwin || isRGB p.layout)
+-    && decide ((raw.w3 >>> 14) = 0) && (!noneMode || zeroMask) && (!zeroMask || noneMode))
++    && (!noneMode || zeroMask) && (!zeroMask || noneMode))
+   pure p
+ 
+ end OpenCDR.IR.Verifier

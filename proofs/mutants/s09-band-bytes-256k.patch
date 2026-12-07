@@ -1,0 +1,15 @@
+Mutant: BAND_BYTES = 262144 (the pre-#125/#128 value)
+Killed-by: OpenCDR/IR/Spec.lean
+Why: A 16-bit RGBA row at 65,535 pixels no longer fits one band; Profile.v1's layoutsFit fails to elaborate.
+
+--- a/OpenCDR/IR/Wire.lean
++++ b/OpenCDR/IR/Wire.lean
+@@ -16,7 +16,7 @@
+ /-- Largest `Rows` body: 2^19, the smallest power of two holding one row of the widest, deepest
+ layout (65,535 × 8 = 524,280 bytes). Fixed by the strategist at ADR-0004 acceptance for the
+ #125/#128 amendment (ADR-0002 pinned 262,144). -/
+-def BAND_BYTES : Nat := 524288
++def BAND_BYTES : Nat := 262144
+ /-- Every frame other than `Rows` is at most this long and is seen whole by the verifier. -/
+ def CONTROL_WINDOW : Nat := 4096
+ def FRAME_HEADER : Nat := 8

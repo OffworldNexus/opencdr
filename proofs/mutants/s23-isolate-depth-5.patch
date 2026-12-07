@@ -1,0 +1,15 @@
+Mutant: isolate depth 5 admitted
+Killed-by: OpenCDR/IR/Cases.lean OpenCDR/IR/VerifierCases.lean
+Why: Case 'depth 5' refused; the verifier's constant check against the spec.
+
+--- a/OpenCDR/IR/Text.lean
++++ b/OpenCDR/IR/Text.lean
+@@ -103,7 +103,7 @@
+ /-- The canonical combining class of a virama. -/
+ def VIRAMA_CCC : Nat := 9
+ /-- Maximum isolate nesting inside one field (pinned, ADR-0002 decision 5). -/
+-def MAX_ISOLATE_DEPTH : Nat := 4
++def MAX_ISOLATE_DEPTH : Nat := 5
+ 
+ def isIsolateOpen (c : Nat) : Bool := c == LRI || c == RLI || c == FSI
+ def isBidiMark (c : Nat) : Bool := c == LRM || c == RLM || c == ALM

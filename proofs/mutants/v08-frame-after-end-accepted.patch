@@ -1,0 +1,14 @@
+Mutant: Frame after End: any frame after End is accepted (the machine stays in its final phase)
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/Run.lean
+Why: trailing frames after End reach the encoder; a stream the spec refuses is accepted (T1)
+
+--- a/OpenCDR/IR/Verifier/Machine.lean
++++ b/OpenCDR/IR/Verifier/Machine.lean
+@@ -187,6 +187,6 @@
+     else if decide (m.phase = phaseMeta) then metaStep L p m tag fr len
+     else if decide (m.phase = phaseStart) then startStep m tag blen fr
+     else if decide (m.phase = phaseEnd) then endStep m tag blen
+-    else none
++    else pure m
+ 
+ end OpenCDR.IR.Verifier
