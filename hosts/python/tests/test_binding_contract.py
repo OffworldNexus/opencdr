@@ -12,10 +12,19 @@ def test_host_2_the_quickstart_returns_a_disarmed_object(
 ) -> None:
     result = engine.disarm(
         (fixture / "gray8.png").read_bytes(),
-        Policy(kind="image", max_dimensions=(2048, 2048), output_format="png"),
+        Policy(kind="image", max_dimensions=(2048, 2048)),
     )
     assert isinstance(result, Disarmed)
     assert result.status == "disarmed"
+    assert result.bytes.startswith(b"\x89PNG")
+
+
+def test_dx_1_a_policy_with_no_output_format_writes_png(
+    engine: Engine, fixture
+) -> None:
+    result = engine.disarm((fixture / "gray8.png").read_bytes(), Policy(kind="image"))
+    assert isinstance(result, Disarmed)
+    assert result.format == "png"
     assert result.bytes.startswith(b"\x89PNG")
 
 

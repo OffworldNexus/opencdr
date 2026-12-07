@@ -20,8 +20,8 @@ opencdr budget image WxH [POLICY FLAGS] [--policy FILE]\n  \
 opencdr help [disarm|budget]\n  \
 opencdr --version\n\n\
 examples:\n  \
-opencdr disarm upload.png -o clean.png --kind image --output-format png --max-dimensions 2048x2048\n  \
-cat upload.png | opencdr disarm --kind image --output-format png > clean.png\n  \
+opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048\n  \
+cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png\n  \
 opencdr budget image 4000x3000 --max-memory 128MiB\n\n",
     );
     text.push_str(&exit_table());
@@ -40,8 +40,8 @@ Flags before the first --or form alternative 1; each --or starts the next, and t
 wins. --policy FILE reads the alternatives from a file; flags override it (--name cannot, with a file of several).\n\
 --force replaces an existing output. -q silences the notes; -v adds the encoder that wrote the output.\n\n\
 examples:\n  \
-opencdr disarm upload.png -o clean.png --kind image --output-format png --max-dimensions 2048x2048\n  \
-cat upload.png | opencdr disarm --kind image --output-format png > clean.png\n  \
+opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048\n  \
+cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png\n  \
 opencdr disarm upload.png -o clean.png --policy policy.toml --oversize reject\n\n{}",
             policy_flags()
         ),

@@ -102,7 +102,7 @@ fn finish(
         return fail(streams, env, failure);
     }
     if verbosity != Verbosity::Quiet {
-        for note in notes(done, alternatives.as_slice().len()) {
+        for note in notes(done, alternatives) {
             if matches!(note, Note::Encoder { .. }) && verbosity != Verbosity::Verbose {
                 continue;
             }

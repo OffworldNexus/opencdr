@@ -4,7 +4,7 @@
 use core::fmt;
 
 use opencdr_host::Disarmed;
-use opencdr_policy::{ReportName, colour_name};
+use opencdr_policy::{Alternatives, ReportName, colour_name};
 
 /// One note of a disarmed document.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +40,13 @@ pub enum Note {
     MetadataDropped {
         /// The number of fields.
         count: u8,
+    },
+    /// The output was defaulted: the preferred output is not offered in this build, so the run wrote `chosen`.
+    DefaultOutput {
+        /// The output written, by its name.
+        chosen: &'static str,
+        /// The preferred output this build does not offer, by its name.
+        preferred: &'static str,
     },
     /// The encoder that wrote the output, as its pinned name and version.
     Encoder {
@@ -106,17 +113,21 @@ impl fmt::Display for Note {
                 f,
                 "note[metadata]: {count} metadata field(s) dropped (not plain text)"
             ),
+            Self::DefaultOutput { chosen, preferred } => write!(
+                f,
+                "note[output]: default output format: {chosen} ({preferred} is not offered in this build)"
+            ),
             Self::Encoder { name, version } => write!(f, "note[encoder]: {name} {version}"),
         }
     }
 }
 
-/// The notes of a disarmed document, in the order they are reported. `alternatives` is the length of the list the run
-/// was given: `Matched` is reported only for a list of more than one.
+/// The notes of a disarmed document, in the order they are reported. `alternatives` is the list the run was given:
+/// `Matched` is reported only for a list of more than one, and `DefaultOutput` reads the matched alternative's policy.
 #[must_use]
-pub fn notes(done: &Disarmed, alternatives: usize) -> Vec<Note> {
+pub fn notes(done: &Disarmed, alternatives: &Alternatives) -> Vec<Note> {
     let mut notes = Vec::new();
-    if alternatives > 1 {
+    if alternatives.as_slice().len() > 1 {
         notes.push(Note::Matched {
             position: done.matched.position(),
             name: done.matched.name().to_owned(),
@@ -152,11 +163,27 @@ pub fn notes(done: &Disarmed, alternatives: usize) -> Vec<Note> {
             count: done.metadata_dropped,
         });
     }
+    if let Some(note) = default_output(done, alternatives) {
+        notes.push(note);
+    }
     notes.push(Note::Encoder {
         name: done.encoder.name.clone(),
         version: done.encoder.version.clone(),
     });
     notes
+}
+
+/// The output note of the matched alternative, when its output was defaulted away from the preferred one.
+fn default_output(done: &Disarmed, alternatives: &Alternatives) -> Option<Note> {
+    let policy = alternatives
+        .iter()
+        .find(|alternative| alternative.position() == done.matched.position())?
+        .policy();
+    let preferred = policy.unoffered_preference()?;
+    Some(Note::DefaultOutput {
+        chosen: policy.output_format().name(),
+        preferred: preferred.name(),
+    })
 }
 
 /// The spelling of a colour space in prose: `sRGB`, `Display P3`; any other name as the policy spells it.

@@ -6,7 +6,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2048x2048 --output-format png
+    $ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2048x2048
     $ opencdr budget image 4000x3000
     ```
 
@@ -20,7 +20,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
     from pathlib import Path
     from opencdr import Engine, Policy
     engine = Engine()
-    policy = Policy(kind="image", max_dimensions=(2048, 2048), output_format="png")
+    policy = Policy(kind="image", max_dimensions=(2048, 2048))
     clean = engine.disarm(Path("upload.bin").read_bytes(), policy)
     if clean.status == "disarmed":
         Path("clean.png").write_bytes(clean.bytes)
@@ -36,7 +36,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
     import { Engine } from "opencdr";
     import { readFile, writeFile } from "node:fs/promises";
     const engine = new Engine();
-    const clean = await engine.disarm(await readFile("upload.bin"), { kind: "image", maxDimensions: [2048, 2048], outputFormat: "png" });
+    const clean = await engine.disarm(await readFile("upload.bin"), { kind: "image", maxDimensions: [2048, 2048] });
     if (clean.status === "disarmed") await writeFile("clean.png", clean.bytes);
     ```
 
@@ -48,11 +48,10 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
-    use opencdr::{Format, Kind, Policy, disarm};
+    use opencdr::{Kind, Policy, disarm};
     let policy = Policy::builder()
         .kind(Kind::Image)
         .max_dimensions(2048, 2048)
-        .output_format(Format::Png)
         .build()?;
     let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
     ```
@@ -60,12 +59,12 @@ Disarm an image under a size and kind constraint with three commands, from the s
 !!! warning "Nothing is released yet"
     Package names, commands, keys and the output format are the design target until the first release settles them.
 
-!!! note "WebP arrives with its trust gate"
-    The default output of an image is lossy WebP. It is offered once `webp-lossy` passes its trust gate. Until then this build writes PNG: pass `--output-format png` (`output_format="png"`, `outputFormat: "png"`, `.output_format(Format::Png)`). A request for WebP exits `3` and names PNG as the output that works.
+!!! note "The default output"
+    The default output is the first format your build offers among webp, png, jpeg, tiff that can hold the kind; this build offers png, so the commands write PNG and print `note[output]`. Lossy WebP, the preferred output, arrives once `webp-lossy` passes its trust gate, and then the same commands write WebP. An explicit WebP request exits `3` and names PNG as the output that works.
 
 ## What the commands do
 
-`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The output depends only on the verified IR and your policy; metadata is dropped, and EXIF orientation is applied. `-o` refuses an existing file unless you pass `--force`, and writes through a temporary file that it renames into place. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 --output-format png > clean.png`.
+`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The output depends only on the verified IR and your policy; metadata is dropped, and EXIF orientation is applied. `-o` refuses an existing file unless you pass `--force`, and writes through a temporary file that it renames into place. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 > clean.png`.
 
 ```mermaid
 flowchart LR
@@ -79,9 +78,10 @@ flowchart LR
 A 4000×3000 photo against `--max-dimensions 2048x2048` is fitted by default: it is decoded at 2048×1536, never enlarged, and the result reports `fitted`. With `--oversize reject` it is refused instead. Above a target's side limit, `--oversize fit` or another `--output-format` is the change. Messages name the code, the limit and the setting to change, and never echo input bytes. The `note[fitted]` line goes to stderr and its wording is illustrative; the first run exits `0`, the second `3`.
 
 ```console
-$ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048 --output-format png
+$ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048
 note[fitted]: a page was fitted to its box; written at 2048x1536
-$ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048 --output-format png --oversize reject
+note[output]: default output format: png (webp is not offered in this build)
+$ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048 --oversize reject
 error[dimensions-exceeded]: a page is larger than max_dimensions
   why: max_dimensions is 2048x2048
   change: --oversize fit, or a larger --max-dimensions
@@ -101,7 +101,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
     from pathlib import Path
     from opencdr import Engine, Policy
     engine = Engine()
-    policy = Policy(kind="image", max_dimensions=(2048, 2048), output_format="png")
+    policy = Policy(kind="image", max_dimensions=(2048, 2048))
     result = engine.disarm(Path("upload.bin").read_bytes(), policy)
     if result.status == "rejected": print(result.code, result.key, result.limit)
     else: print("matched", result.matched.position, result.matched.name)
@@ -113,7 +113,7 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
     import { Engine } from "opencdr";
     import { readFile } from "node:fs/promises";
     const engine = new Engine();
-    const policy = { kind: "image", maxDimensions: [2048, 2048], outputFormat: "png" };
+    const policy = { kind: "image", maxDimensions: [2048, 2048] };
     const result = await engine.disarm(await readFile("upload.bin"), policy);
     if (result.status === "rejected") console.log(result.code, result.key, result.limit);
     else console.log("matched", result.matched.position, result.matched.name);
@@ -123,11 +123,10 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
-    use opencdr::{Format, Kind, Policy, disarm};
+    use opencdr::{Kind, Policy, disarm};
     let policy = Policy::builder()
         .kind(Kind::Image)
         .max_dimensions(2048, 2048)
-        .output_format(Format::Png)
         .build()?;
     match disarm(&std::fs::read("upload.bin")?, &policy) {
         Ok(d) => println!("matched {} {}", d.matched.position(), d.matched.name()),

@@ -231,9 +231,18 @@ fn dx_2_a_heic_is_exit_3_named_by_format_with_the_sender_change() -> TestResult 
 }
 
 #[test]
-fn dx_2_a_webp_request_is_refused_with_png_as_the_allowed_output_and_the_change() -> TestResult {
+fn dx_2_an_explicit_webp_request_is_refused_with_png_as_the_allowed_output_and_the_change()
+-> TestResult {
     let outcome = drive(
-        &["disarm", "--kind", "image", "--max-dimensions", "2048x2048"],
+        &[
+            "disarm",
+            "--kind",
+            "image",
+            "--max-dimensions",
+            "2048x2048",
+            "--output-format",
+            "webp",
+        ],
         &grey_png(8, 8),
         PLAIN,
         PIPES,
