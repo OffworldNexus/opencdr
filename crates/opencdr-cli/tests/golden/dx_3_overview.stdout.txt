@@ -36,7 +36,7 @@ colours:
   code          bold underline
   number        magenta
   hint          dimmed
-  --color WHEN  auto (the default), always or never; always and never override the variables; a pipe is never coloured
+  --color WHEN  auto (the default), always or never; always and never override the variables; a pipe is coloured only by always
 
 policy flags (the same keys in policy.toml and in every binding):
   --name <NAME>                          text of 1 to 64 letters, digits, _ . or -, unique in the list; default: its 1-based position

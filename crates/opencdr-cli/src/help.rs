@@ -287,7 +287,7 @@ fn colours() -> Block {
     pairs.push((
         Text::of(Role::Code, "--color WHEN"),
         Text::plain(
-            "auto (the default), always or never; always and never override the variables; a pipe is never coloured",
+            "auto (the default), always or never; always and never override the variables; a pipe is coloured only by always",
         ),
     ));
     Block::Pairs(pairs)

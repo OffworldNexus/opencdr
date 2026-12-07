@@ -40,7 +40,7 @@ opencdr: disarm a file into a fresh one that fits a policy
   [35mnumber[0m        magenta
   [2mhint[0m          dimmed
   [1m[4m--color WHEN[0m  auto (the default), always or never; always and never override
-                the variables; a pipe is never coloured
+                the variables; a pipe is coloured only by always
 
 [1mpolicy flags (the same keys in policy.toml and in every binding):[0m
   [1m[4m--name <NAME>[0m                          text of 1 to 64 letters, digits, _ . or

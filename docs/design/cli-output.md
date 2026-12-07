@@ -77,7 +77,7 @@ pub(crate) struct Look { mode: Mode, width: Option<u16> }
 pub(crate) const fn mode(choice: ColorChoice, env: Env, is_terminal: bool) -> Mode
 ```
 
-**Precedence.** A stream that is not a terminal is **Plain, whatever is asked** (HOST-3; Q1 may lift this for `--color always`). On a terminal, `never` gives Plain and `always` gives Styled. Under `auto`, the first match wins: `NO_COLOR` (set, non-empty) gives Plain, then `CLICOLOR_FORCE` (set, not `0`) gives Styled, then `CLICOLOR=0` gives Plain, then `TERM=dumb` gives Plain; otherwise Styled. The rule runs once per stream, so stdout and stderr are decided independently. `width` is that stream's terminal width; `None`, for a pipe, means never wrap.
+**Precedence.** An explicit `--color` beats the environment (DX-4; owner answer to Q1, #308): `never` gives Plain and `always` gives Styled on every stream, a pipe or a file included, under `NO_COLOR` too. Under `auto`, a stream that is not a terminal is Plain, and on a terminal the first match wins: `NO_COLOR` (set, non-empty) gives Plain, then `CLICOLOR_FORCE` (set, not `0`) gives Styled, then `CLICOLOR=0` gives Plain, then `TERM=dumb` gives Plain; otherwise Styled. So `CLICOLOR_FORCE` stays terminal-only. The rule runs once per stream, so stdout and stderr are decided independently. `width` is that stream's terminal width; `None`, for a pipe, means never wrap.
 
 **Inputs.** Only `main` reads them. `Env` gains `clicolor_force` and `clicolor_off`. `Terminal` gains `stdout_width` and `stderr_width: Option<u16>`, filled by `terminal_size::terminal_size_of` per stream. Both derive `Default`, and test literals take `..Default::default()`. On Windows, `main` enables virtual-terminal processing (`anstyle-query`); a console that refuses counts as no terminal.
 
@@ -163,9 +163,7 @@ On a mismatch, `matches(path, actual)` writes `<path>.actual` and names the firs
 
 **Cases.** B ships one usage error and one rejection. C adds the usage errors (unknown option, unknown command, bad value, bad `--color`), the rejections `dimensions-exceeded`, `unsupported-format`, `output-not-available` and `no-alternative-accepted`, a disarmed run at `-q`, default and `-v`, `budget`, the overview and `help disarm`. It also adds hostile spans (a bidi override, OSC 8 `\x1b]8;;x\x07`, `\u{9d}`) through a policy file's echoed value, and forced colour with a terminal stdout and no `-o`, which still exits 2. Text asserts that a golden now pins are removed.
 
-**Proposed `TESTING_PLAN.md` stories** (`human:review`, gating task B):
-- **DX-3 Output reads well, in colour or not:** On a terminal, the CLI marks errors, results, notes, hints, setting names, values and codes with documented colours, and the words alone still carry every meaning. In a pipe or a file, under the standard no-colour conventions, or with the colour flag off, the same words appear in the same columns with no colour codes. Nothing from the file, a policy file or the command line can move the cursor, reorder a line or rewrite the terminal.
-- **DX-4 Quiet, default, verbose:** Quiet prints nothing on success and every error in full. The default adds one result line (what was written, and where to) and what changed in it. Verbose adds the encoder and the limits the run used. Every other command prints its product at every level.
+**Stories.** The owner validated the final wording on #305 as DX-3 (completions), DX-4 (colour) and DX-5 (levels); `TESTING_PLAN.md` §9 holds it. The safety of the text itself (nothing can move the cursor or rewrite a line) is §9 below.
 
 ## 9. Security
 
@@ -173,11 +171,11 @@ If every text source is hostile (a policy file's echoed value, the command line,
 
 ## 10. Requirements
 
-**R1** Only `Sink` writes; clippy refuses any other write. **R2** No layout code; `INDENT` and `GAP` are the only layout constants. **R3** Plain output has zero escape bytes, and stripping the styled output gives the plain output. **R4** A pipe is never coloured; §3 applies per stream. **R5** Each verbosity shows exactly §4. **R6** A rejection's plain text equals `render()`, and exit statuses and codes are unchanged. **R7** Every span passes the `Allowed` table and the 512-character cap. **R8** Usage errors come from typed accessors. **R9** The palette is listed in `help` and in `docs/reference/output.md`. **R10** `make deny` passes, and `cargo tree -i` shows no new crate in a guest.
+**R1** Only `Sink` writes; clippy refuses any other write. **R2** No layout code; `INDENT` and `GAP` are the only layout constants. **R3** Plain output has zero escape bytes, and stripping the styled output gives the plain output. **R4** A pipe is coloured only by `--color always`; §3 applies per stream. **R5** Each verbosity shows exactly §4. **R6** A rejection's plain text equals `render()`, and exit statuses and codes are unchanged. **R7** Every span passes the `Allowed` table and the 512-character cap. **R8** Usage errors come from typed accessors. **R9** The palette is listed in `help` and in `docs/reference/output.md`. **R10** `make deny` passes, and `cargo tree -i` shows no new crate in a guest.
 
 ## 11. Owner questions
 
-- **Q1. Should forced colour reach a pipe?** (a) `--color always` colours a pipe (for `less -R`), and `CLICOLOR_FORCE` stays terminal-only; (b) never. **Recommendation: (a).** B ships (b) until the owner decides.
+- **Q1. Should forced colour reach a pipe?** (a) `--color always` colours a pipe (for `less -R`), and `CLICOLOR_FORCE` stays terminal-only; (b) never. **Recommendation: (a).** **Owner answer (#308): (a)**, applied in #334; Q2 and Q3 were answered (a) too, which is what shipped.
 - **Q2. How are rejection rows laid out?** (a) unaligned `  why: …` / `  change: …`, identical to every binding's `render()`; (b) a tabled label column (`why:    …`), which changes the documented text on every host or splits the CLI from the bindings. **Recommendation: (a).**
 - **Q3. What does `no-alternative-accepted` print at the default verbosity?** (a) every alternative's reason and `change:` (IMG-10, `render()`); (b) only the first, with the rest at `-v`. **Recommendation: (a).** Each alternative has its own remedy.
 
