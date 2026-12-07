@@ -8,14 +8,11 @@ use core::time::Duration;
 use opencdr_core::Orientation;
 use opencdr_ir::Layout;
 
-use crate::limits::{
-    INTERIM_DEFAULT_MAX_FUEL, INTERIM_DEFAULT_MAX_INPUT_BYTES, INTERIM_DEFAULT_MAX_IR_BYTES,
-    INTERIM_DEFAULT_MAX_MEMORY, INTERIM_DEFAULT_MAX_OUTPUT_BYTES, INTERIM_DEFAULT_MAX_TIME,
-};
 use crate::{BitDepth, Channels, Code, Policy, Rejected, fit_page};
 
 use super::basis::PngShape;
 use super::calibration::{Calibration, LAYOUTS, LadderInfo};
+use super::defaults::defaults_from;
 use super::expr::{Env, ModelError};
 use super::file_size::natural_file_bytes;
 use super::png_measured;
@@ -105,20 +102,18 @@ pub struct EffectiveLimits {
 }
 
 impl EffectiveLimits {
-    /// The budgets of `policy`: each one it names, else its default.
+    /// The budgets of `policy`: each one it names, else its generated default under `calibration`.
     #[must_use]
-    pub fn of(policy: &Policy) -> Self {
+    pub fn of(policy: &Policy, calibration: &Calibration) -> Self {
         let explicit = policy.limits();
+        let generated = defaults_from(calibration);
         Self {
-            max_input_bytes: effective(explicit.max_input_bytes, INTERIM_DEFAULT_MAX_INPUT_BYTES),
-            max_ir_bytes: effective(explicit.max_ir_bytes, INTERIM_DEFAULT_MAX_IR_BYTES),
-            max_output_bytes: effective(
-                explicit.max_output_bytes,
-                INTERIM_DEFAULT_MAX_OUTPUT_BYTES,
-            ),
-            max_memory: effective(explicit.max_memory, INTERIM_DEFAULT_MAX_MEMORY),
-            max_fuel: effective(explicit.max_fuel, INTERIM_DEFAULT_MAX_FUEL),
-            max_time: effective(explicit.max_time, INTERIM_DEFAULT_MAX_TIME),
+            max_input_bytes: effective(explicit.max_input_bytes, generated.max_input_bytes),
+            max_ir_bytes: effective(explicit.max_ir_bytes, generated.max_ir_bytes),
+            max_output_bytes: effective(explicit.max_output_bytes, generated.max_output_bytes),
+            max_memory: effective(explicit.max_memory, generated.max_memory),
+            max_fuel: effective(explicit.max_fuel, generated.max_fuel),
+            max_time: effective(explicit.max_time, generated.max_time),
         }
     }
 }
@@ -238,7 +233,7 @@ pub fn png_budget_report_with(
         terms: png_model(Orientation::Normal),
         calibration,
     };
-    let limits = EffectiveLimits::of(policy);
+    let limits = EffectiveLimits::of(policy, calibration);
     let decoder = vm(
         model.figure(Quantity::DecoderMemory, &shapes)?,
         model.figure(Quantity::FuelDecode, &shapes)?,

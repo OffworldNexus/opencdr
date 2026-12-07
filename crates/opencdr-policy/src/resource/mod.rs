@@ -8,6 +8,7 @@
 
 mod basis;
 mod calibration;
+mod defaults;
 mod expr;
 mod features;
 mod file_size;
@@ -18,6 +19,7 @@ mod tolerance;
 
 pub use basis::{BasisRow, ColumnId, PngShape, png_basis, png_value, rate_column};
 pub use calibration::{Calibration, Constant, LAYOUTS, LadderInfo, RATIO_SCALE, RateTable, Table};
+pub use defaults::{DEFAULT_MAX_TIME, REFERENCE_WORKLOAD, ReferenceWorkload, generated_defaults};
 pub use expr::{Env, Expr, ModelError, eval};
 pub use features::{DocFeatures, Feature, PageFeatures};
 pub use report::{

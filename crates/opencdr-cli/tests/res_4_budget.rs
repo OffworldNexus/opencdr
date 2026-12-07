@@ -74,20 +74,98 @@ fn res_4_the_shipped_figures_are_numbers_and_follow_the_size() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn res_4_the_budgets_print_in_their_units_and_the_fuel_default_is_2_to_the_36() -> TestResult {
-    let text = budget_text(&["budget", "image", "4000x3000"])?;
-    for expected in [
-        "max_input_bytes   256 MiB",
-        "max_ir_bytes      1 GiB",
-        "max_output_bytes  256 MiB",
-        "max_memory        256 MiB per VM",
-        "max_fuel          2^36 units (68,719,476,736) per VM",
-        "max_time          30 s per attempt",
-    ] {
-        if !text.contains(expected) {
-            return Err(format!("the budget line {expected:?} is missing: {text}"));
+/// The bytes a printed figure states: its count and unit (`134036715 bytes`, `128 MiB`).
+fn bytes_of(line: &str) -> Result<u64, String> {
+    for pair in line.split_whitespace().collect::<Vec<_>>().windows(2) {
+        let [number, unit] = pair else {
+            continue;
+        };
+        let scale: u64 = match *unit {
+            "bytes" => 1,
+            "KiB" => 1 << 10,
+            "MiB" => 1 << 20,
+            "GiB" => 1 << 30,
+            _ => continue,
+        };
+        if let Ok(count) = number.parse::<u64>() {
+            return count
+                .checked_mul(scale)
+                .ok_or_else(|| format!("a figure overflows: {line}"));
         }
+    }
+    Err(format!("no byte figure in {line}"))
+}
+
+/// The fuel units a printed figure states: `2^38 units (274,877,906,944) per VM`, or `218,827,288,111 units`.
+fn units_of(line: &str) -> Result<u64, String> {
+    let plain = line.replace(',', "");
+    let head = match plain.split_once('(') {
+        Some((_, inside)) => inside.split(')').next().unwrap_or_default(),
+        None => plain.split(" units").next().unwrap_or_default(),
+    };
+    head.split_whitespace()
+        .last()
+        .and_then(|word| word.parse::<u64>().ok())
+        .ok_or_else(|| format!("no fuel figure in {line}"))
+}
+
+#[test]
+fn res_4_the_generated_defaults_bound_the_reference_workload_and_say_so() -> TestResult {
+    // The defaults are the model's, rounded up to powers of two (ADR-0003 decision 10). The reference workload (a 4096
+    // square) fits every VM under them, and each cap is at least the figure it bounds and less than twice the largest.
+    let text = budget_text(&["budget", "image", "4096x4096"])?;
+    for label in [
+        "max_input_bytes",
+        "max_ir_bytes",
+        "max_output_bytes",
+        "max_memory",
+        "max_fuel",
+        "max_time",
+    ] {
+        if !row(&text, label)?.contains("(default") {
+            return Err(format!("{label} does not say it is the default: {text}"));
+        }
+    }
+    for label in ["max_memory", "max_fuel"] {
+        if !row(&text, label)?.contains("decoder fits, verifier fits, encoder fits") {
+            return Err(format!(
+                "the reference workload does not fit {label}: {text}"
+            ));
+        }
+    }
+    let memory_cap = bytes_of(row(&text, "max_memory")?)?;
+    let largest_memory = ["decoder memory", "encoder memory", "verifier memory"]
+        .into_iter()
+        .map(|label| bytes_of(row(&text, label)?))
+        .try_fold(0_u64, |largest, figure| {
+            figure.map(|bytes| largest.max(bytes))
+        })?;
+    if !memory_cap.is_power_of_two()
+        || memory_cap < largest_memory
+        || memory_cap / 2 >= largest_memory
+    {
+        return Err(format!(
+            "max_memory {memory_cap} does not bound {largest_memory} tightly"
+        ));
+    }
+    let fuel_cap = units_of(row(&text, "max_fuel")?)?;
+    let largest_fuel = ["fuel: decoder", "fuel: verifier", "fuel: encoder"]
+        .into_iter()
+        .map(|label| units_of(row(&text, label)?))
+        .try_fold(0_u64, |largest, figure| {
+            figure.map(|units| largest.max(units))
+        })?;
+    if !fuel_cap.is_power_of_two() || fuel_cap < largest_fuel || fuel_cap / 2 >= largest_fuel {
+        return Err(format!(
+            "max_fuel {fuel_cap} does not bound {largest_fuel} tightly"
+        ));
+    }
+    let input_cap = bytes_of(row(&text, "max_input_bytes")?)?;
+    let input_file = bytes_of(row(&text, "input bytes")?)?;
+    if input_cap < input_file || input_cap / 2 >= input_file {
+        return Err(format!(
+            "max_input_bytes {input_cap} does not bound {input_file} tightly"
+        ));
     }
     Ok(())
 }
@@ -95,8 +173,15 @@ fn res_4_the_budgets_print_in_their_units_and_the_fuel_default_is_2_to_the_36() 
 #[test]
 fn res_4_a_policy_budget_replaces_the_default_it_names() -> TestResult {
     let text = budget_text(&["budget", "image", "100x100", "--max-memory", "32MiB"])?;
-    if !text.contains("max_memory        32 MiB per VM") {
-        return Err(format!("the policy's memory is not printed: {text}"));
+    if !text.contains("max_memory        32 MiB per VM (policy;") {
+        return Err(format!(
+            "the policy's memory is not printed as the policy's: {text}"
+        ));
+    }
+    if !row(&text, "max_fuel")?.contains("(default") {
+        return Err(format!(
+            "an unnamed budget does not say it is the default: {text}"
+        ));
     }
     Ok(())
 }

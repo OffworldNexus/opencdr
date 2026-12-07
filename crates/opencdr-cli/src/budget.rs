@@ -1,9 +1,10 @@
 //! `opencdr budget image WxH`: the figures the resource model gives a PNG of that size under the policy, and the budgets the
-//! policy runs under. Every figure is the model's (`opencdr_policy::resource::png_budget_report`), the budgets the policy's
-//! (`resolved_limits`), and this module only prints them. The text is a throwaway rendering until the typed output layer lands.
+//! policy runs under, each with where its value comes from (the policy's own, or the generated default). Every figure is the
+//! model's (`opencdr_policy::resource::png_budget_report`) and this module only prints them. The text is a throwaway
+//! rendering until the typed output layer lands.
 
-use opencdr::resource::{Figure, PngInput, Source, Unit, png_budget_report};
-use opencdr::{LimitValue, Limits, parse_dimensions};
+use opencdr::resource::{BudgetReport, Figure, Origin, PngInput, Source, Unit, png_budget_report};
+use opencdr::{LimitValue, parse_dimensions};
 
 use crate::args::{Budget, usage};
 use crate::disarm::say;
@@ -62,8 +63,8 @@ pub fn run(budget: &Budget, env: Env, streams: &mut Streams<'_>) -> u8 {
     for (label, figure) in rows {
         text.push_str(&format!("  {:<19}{}\n", label, figure_text(figure)));
     }
-    text.push_str("budgets (the policy's own value, else the default):\n");
-    text.push_str(&budget_lines(&policy.resolved_limits()));
+    text.push_str("budgets (the policy's own value, else the generated default):\n");
+    text.push_str(&budget_lines(&report));
     say(streams.stdout, text.trim_end());
     0
 }
@@ -77,23 +78,66 @@ fn figure_text(figure: Figure) -> String {
     }
 }
 
-/// The budgets the policy runs under, each with its value in its unit.
-fn budget_lines(limits: &Limits) -> String {
-    let bytes =
-        |value: Option<u64>| value.map_or_else(String::new, |v| LimitValue::Bytes(v).to_string());
-    let memory = bytes(limits.max_memory);
-    let time = limits.max_time.map_or_else(String::new, |time| {
-        LimitValue::Milliseconds(u64::try_from(time.as_millis()).unwrap_or(u64::MAX)).to_string()
-    });
-    let fuel = limits
-        .max_fuel
-        .map_or_else(String::new, |units| LimitValue::Fuel(units).to_string());
+/// The budgets the policy runs under, each with its value and where it comes from; the memory and fuel budgets also say
+/// whether each VM's figure fits.
+fn budget_lines(report: &BudgetReport) -> String {
+    let limits = &report.limits;
+    let bytes = |limit: opencdr::resource::EffectiveLimit<u64>| {
+        format!(
+            "{} ({})",
+            LimitValue::Bytes(limit.value),
+            origin_word(limit.origin)
+        )
+    };
+    let memory_fits = fits_words(
+        report.decoder.fits_memory,
+        report.verifier.fits_memory,
+        report.encoder.fits_memory,
+    );
+    let fuel_fits = fits_words(
+        report.decoder.fits_fuel,
+        report.verifier.fits_fuel,
+        report.encoder.fits_fuel,
+    );
+    let time = limits.max_time;
+    let time_millis = u64::try_from(time.value.as_millis()).unwrap_or(u64::MAX);
     format!(
-        "  max_input_bytes   {}\n  max_ir_bytes      {}\n  max_output_bytes  {}\n  max_memory        {memory} per VM\n  max_fuel          {fuel} per VM\n  max_time          {time} per attempt",
+        "  max_input_bytes   {}\n  max_ir_bytes      {}\n  max_output_bytes  {}\n  max_memory        {} per VM ({}; {memory_fits})\n  max_fuel          {} per VM ({}; {fuel_fits})\n  max_time          {} per attempt ({})",
         bytes(limits.max_input_bytes),
         bytes(limits.max_ir_bytes),
         bytes(limits.max_output_bytes),
+        LimitValue::Bytes(limits.max_memory.value),
+        origin_word(limits.max_memory.origin),
+        LimitValue::Fuel(limits.max_fuel.value),
+        origin_word(limits.max_fuel.origin),
+        LimitValue::Milliseconds(time_millis),
+        origin_word(time.origin),
     )
+}
+
+/// `policy` or `default`: where a budget's value comes from.
+fn origin_word(origin: Origin) -> &'static str {
+    match origin {
+        Origin::Policy => "policy",
+        Origin::Default => "default",
+    }
+}
+
+/// Each VM's fit in plain words: `decoder fits, verifier fits, encoder does not fit`.
+fn fits_words(decoder: Option<bool>, verifier: Option<bool>, encoder: Option<bool>) -> String {
+    [
+        ("decoder", decoder),
+        ("verifier", verifier),
+        ("encoder", encoder),
+    ]
+    .into_iter()
+    .map(|(name, fit)| match fit {
+        Some(true) => format!("{name} fits"),
+        Some(false) => format!("{name} does not fit"),
+        None => format!("{name} unknown"),
+    })
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 /// Prints a failure on standard error and returns its status.

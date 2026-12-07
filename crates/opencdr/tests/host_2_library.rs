@@ -1,5 +1,5 @@
 //! HOST-2 and DX-2 through the public crate: the quickstart's three lines disarm a real PNG, an alternatives list
-//! reports the alternative that matched, a policy with no budgets runs under the interim defaults, and a refusal names
+//! reports the alternative that matched, a policy with no budgets runs under the generated defaults, and a refusal names
 //! what it refused. Every test runs the real identify, verifier, PNG decoder and PNG encoder modules.
 
 use opencdr::{Alternatives, Code, Engine, Format, Kind, Policy, disarm};
@@ -158,15 +158,21 @@ fn dx_2_a_heic_input_is_refused_by_name_without_reading_its_bytes() -> TestResul
 }
 
 #[test]
-fn host_2_a_policy_with_no_budgets_runs_under_the_interim_defaults() -> TestResult {
+fn host_2_a_policy_with_no_budgets_runs_under_the_generated_defaults() -> TestResult {
     let policy = Policy::builder()
         .kind(Kind::Image)
         .output_format(Format::Png)
         .build()
         .map_err(|e| e.to_string())?;
+    // The defaults are the model's, generated (ADR-0003 decision 10): a policy that names no budget resolves to exactly them.
     let limits = policy.resolved_limits();
-    if limits.max_memory != Some(opencdr::INTERIM_DEFAULT_MAX_MEMORY) {
-        return Err(format!("max_memory is {:?}", limits.max_memory));
+    if limits != opencdr::resource::generated_defaults() {
+        return Err(format!(
+            "the resolved budgets are {limits:?}, not the generated defaults"
+        ));
+    }
+    if limits.max_memory.unwrap_or(0) == 0 || limits.max_fuel.unwrap_or(0) == 0 {
+        return Err("a generated default is zero: the calibration is not measured".to_owned());
     }
     let (upload, _) = grey_png(4, 4);
     disarm(&upload, &policy)
