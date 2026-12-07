@@ -29,6 +29,8 @@ pub struct Encoded {
     pub bytes: Vec<u8>,
     /// The encoder's linear memory after its call, in bytes: the run's high-water mark, since linear memory only grows.
     pub memory_bytes: u64,
+    /// The fuel the encoder's store spent, in the units of `max_fuel`: its instructions and its checked imports' debits.
+    pub fuel_used: u64,
 }
 
 impl Host {
@@ -44,6 +46,23 @@ impl Host {
     pub fn encode_ir(
         &self,
         output: Format,
+        options: EncoderOptions,
+        stream: &[u8],
+        limits: &Limits,
+    ) -> Result<Encoded, Box<Rejected>> {
+        self.encode_ir_at(output, 0, options, stream, limits)
+    }
+
+    /// As [`Host::encode_ir`], with `quality` as the request's lossy quality (the WebP encoder's `1..=100`; an encoder
+    /// that takes none ignores it, and a lossless request ignores it).
+    ///
+    /// # Errors
+    ///
+    /// As [`Host::encode_ir`].
+    pub fn encode_ir_at(
+        &self,
+        output: Format,
+        quality: i32,
         options: EncoderOptions,
         stream: &[u8],
         limits: &Limits,
@@ -68,7 +87,7 @@ impl Host {
             started: &self.counters.encoders_started,
         };
         let call = EncodeCall {
-            quality: 0,
+            quality,
             options: options.to_u64().cast_signed(),
         };
         let driven = std::thread::scope(|scope| {
@@ -83,6 +102,7 @@ impl Host {
         Ok(Encoded {
             bytes: link.take_output(),
             memory_bytes: link.encoder_memory(),
+            fuel_used: link.encoder_fuel(),
         })
     }
 }

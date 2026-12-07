@@ -20,3 +20,7 @@ opencdr-ir = { path = "../opencdr-ir" }
 png = "=0.18.1"
 # The TIFF reader's inflate (`tiff`): the same pinned crate `opencdr-zlib` compresses through, called on its own.
 miniz_oxide = "=0.9.1"
+# The WebP reader: the same `image-webp` pin the WebP writer encodes lossless with, called on its own to decode the output.
+image-webp = { version = "=0.2.5", default-features = false }
+# The SHA-256 of the WebP golden values (the same pin `opencdr-host` uses).
+sha2 = "=0.10.9"

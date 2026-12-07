@@ -9,7 +9,7 @@ documents; the output depends only on the verified representation and the policy
     engine = Engine()  # keep one per process: the first disarm compiles the modules
     result = engine.disarm(data, Policy(kind="image", max_dimensions=(2048, 2048)))
     if result.status == "disarmed":
-        open("clean.png", "wb").write(result.bytes)
+        open("clean.webp", "wb").write(result.bytes)
 
 The keys are the CLI's keys in snake_case (``max_dimensions``); camelCase is a usage error with a hint. A wrong policy
 raises :class:`UsageError` when it is built. :meth:`Engine.disarm` returns a :class:`Disarmed` or a :class:`Rejected`

@@ -17,10 +17,12 @@ mod format_id;
 mod orientation;
 mod read;
 pub mod report;
+mod sides;
 pub mod status;
 
 pub use fit::{FitError, Fitted, OversizeMode, PageCaps, fit_page, pixel_count};
 pub use format_id::FormatId;
+pub use sides::{WEBP_LOSSLESS_MAX_SIDE, WEBP_LOSSY_MAX_SIDE};
 
 /// The number of input bytes the identify guest may read, and the host serves it: the first 256 bytes of
 /// the input (ADR-0001 decision 7). One owner for the guest and the host.

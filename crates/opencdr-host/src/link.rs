@@ -85,6 +85,8 @@ struct Diag {
     accepted_end: u64,
     /// The encoder's memory high-water mark after its call: its linear memory's size, which only grows.
     encoder_memory: u64,
+    /// The fuel the encoder's store spent: its instructions and its checked imports' debits.
+    encoder_fuel: u64,
 }
 
 /// The state every party reads and writes under the lock.
@@ -256,6 +258,18 @@ impl Link {
     #[cfg(any(test, feature = "testkit"))]
     pub(crate) fn encoder_memory(&self) -> u64 {
         self.lock().diag.encoder_memory
+    }
+
+    /// Encoder side: records the fuel its store spent after its call (testkit builds only).
+    #[cfg(any(test, feature = "testkit"))]
+    pub(crate) fn note_fuel(&self, fuel: u64) {
+        self.lock().diag.encoder_fuel = fuel;
+    }
+
+    /// The fuel the encoder spent, once it has run (testkit builds only).
+    #[cfg(any(test, feature = "testkit"))]
+    pub(crate) fn encoder_fuel(&self) -> u64 {
+        self.lock().diag.encoder_fuel
     }
 
     /// Encoder side: records one read that copied bytes, which ended at `end` (testkit builds only).

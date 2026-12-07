@@ -11,6 +11,7 @@ pub mod exif;
 pub mod png;
 pub mod tiff;
 pub mod verify;
+pub mod webp;
 
 pub use opencdr_host::testkit::*;
 use std::time::Duration;

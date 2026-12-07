@@ -12,10 +12,14 @@
 mod common;
 
 use common::png::{hostile_host, hostile_host_echo, hostile_input};
+use common::webp::hostile_webp_host;
 use common::{TestResult, builder};
 use opencdr_host::Host;
 use opencdr_hostile::{SCENARIOS, Scenario, Source};
-use opencdr_policy::{Code, Kind, MetaGroup, MetadataMode, Policy};
+use opencdr_policy::{Channels, Code, Format, Kind, MetaGroup, MetadataMode, Policy};
+
+/// The scenario whose page is one column wider than a lossy WebP can hold; it runs under lossy WebP on the WebP host.
+const WEBP_WIDTH_SCENARIO: u8 = 75;
 
 /// Every metadata group the policy can name.
 const ALL_GROUPS: [MetaGroup; 6] = [
@@ -52,6 +56,9 @@ fn policy_for(scenario: u8) -> Result<Policy, String> {
             .metadata(MetadataMode::Keep)
             .metadata_groups(ALL_GROUPS),
         37 => builder(Kind::Image).max_fuel(10_000_000),
+        WEBP_WIDTH_SCENARIO => builder(Kind::Image)
+            .channels(Channels::Rgb)
+            .output_format(Format::Webp),
         _ => builder(Kind::Image),
     };
     policy.build().map_err(|error| format!("{error:?}"))
@@ -167,11 +174,15 @@ fn is_metadata_row(name: &str) -> bool {
 fn wall_1_the_hostile_decoder_table() -> TestResult {
     let real = hostile_host()?;
     let echo = hostile_host_echo()?;
+    let webp = hostile_webp_host()?;
     let mut mismatches = Vec::new();
     for scenario in SCENARIOS {
-        // Metadata rows need the verifier to see the Meta frames, which the real PNG encoder refuses first; the echo
-        // encoder reads the verified stream, so those rows run on it. Every other row runs on the real encoder.
-        let host = if is_metadata_row(scenario.name) {
+        // The lossy WebP row runs on the WebP host. Metadata rows need the verifier to see the Meta frames, which the
+        // real PNG encoder refuses first; the echo encoder reads the verified stream, so those rows run on it. Every
+        // other row runs on the real encoder.
+        let host = if scenario.id == WEBP_WIDTH_SCENARIO {
+            &webp
+        } else if is_metadata_row(scenario.name) {
             &echo
         } else {
             &real
@@ -232,4 +243,31 @@ fn wall_1_a_fully_verified_page_reaches_the_encoder_before_its_status_is_refused
     } else {
         Err(problems.join("\n"))
     }
+}
+
+#[test]
+fn wall_1_a_page_wider_than_a_lossy_webp_can_hold_is_invalid_ir_and_the_encoder_reads_no_page()
+-> TestResult {
+    let host = hostile_webp_host()?;
+    let policy = policy_for(WEBP_WIDTH_SCENARIO)?;
+    let rejected = match host.disarm(&hostile_input(WEBP_WIDTH_SCENARIO), &policy) {
+        Err(rejected) => rejected,
+        Ok(_) => return Err("a 16,384-wide page was disarmed as lossy WebP".to_owned()),
+    };
+    if rejected.code() != Code::InvalidIr || rejected.key().is_some() {
+        return Err(format!(
+            "{:?} key {:?}, expected invalid-ir with no key",
+            rejected.code(),
+            rejected.key()
+        ));
+    }
+    // The verifier accepts the verified prefix (the Begin frame) before it refuses the header, so the encoder may be
+    // started and read that prefix. It reads no further, so it never reads the page: no pixel reaches it.
+    let run = host.last_run();
+    if run.encoder_high_water > run.verified_end {
+        return Err(format!(
+            "the WebP encoder read past the verified prefix: {run:?}"
+        ));
+    }
+    Ok(())
 }

@@ -10,7 +10,7 @@ from opencdr import Engine, Policy
 engine = Engine()  # keep one per process: the first disarm compiles the modules
 result = engine.disarm(data, Policy(kind="image", max_dimensions=(2048, 2048)))
 if result.status == "disarmed":
-    open("clean.png", "wb").write(result.bytes)
+    open("clean.webp", "wb").write(result.bytes)
 else:
     print(result.code, result.key, result.message)
 ```

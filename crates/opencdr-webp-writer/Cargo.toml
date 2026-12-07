@@ -1,0 +1,24 @@
+[package]
+name = "opencdr-webp-writer"
+description = "OpenCDR WebP writer: the in-house still-image encoder (lossy VP8 through webp-lossy, lossless VP8L through image-webp) that turns one verified still into one RIFF WebP, append-only, with no metadata chunks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+# The lossy encoder: no SIMD and no VP8L (the lossless path is image-webp's). Exact pins: the forbid gate checks them.
+webp-lossy = { version = "=0.2.0", default-features = false }
+# The lossless encoder (VP8L). Only its encoder is used; exact pin, checked by the forbid gate.
+image-webp = { version = "=0.2.5", default-features = false }
+
+[dev-dependencies]
+# Dev only: the valid-IR generator, the independent batch oracle (Pillow, libwebp) and the SHA-256 golden values.
+opencdr-testkit = { path = "../opencdr-testkit" }

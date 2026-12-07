@@ -1,8 +1,9 @@
 //! The engine: one host of the embedded modules, built once and reused for every document.
 //!
 //! [`Engine::new`] is the only place the embedded modules become a [`Host`]: it pins each module to its build-time
-//! digest, names the PNG encoder and decoder by the constants of `opencdr-guest-png`, and gives the host the one import
-//! budget. Nothing is read from the environment, and nothing is global.
+//! digest, names the PNG encoder and decoder by the constants of `opencdr-guest-png` and the WebP encoder by those of
+//! `opencdr-guest-webp`, and gives the host the one import budget. Nothing is read from the environment, and nothing is
+//! global.
 
 use opencdr_guest_png::{DECODER_PIN, ENCODER_PIN};
 use opencdr_host::{
@@ -13,7 +14,7 @@ use opencdr_policy::{Alternatives, Code, Format, Rejected, UsageError};
 
 use crate::modules::{
     IDENTIFY, IDENTIFY_SHA256, PNG_DECODE, PNG_DECODE_SHA256, PNG_ENCODE, PNG_ENCODE_SHA256,
-    VERIFIER, VERIFIER_SHA256,
+    VERIFIER, VERIFIER_SHA256, WEBP_ENCODE, WEBP_ENCODE_SHA256,
 };
 
 /// The fuel each checked import debits from the calling guest: 1,000 per call and one per byte moved.
@@ -93,7 +94,7 @@ fn internal() -> Box<Rejected> {
     Box::new(Rejected::new(Code::InternalError))
 }
 
-/// The host configuration of the embedded modules: the four modules, their pins and the import budget.
+/// The host configuration of the embedded modules: the five modules, their pins and the import budget.
 fn config() -> HostConfig {
     HostConfig {
         modules: vec![
@@ -101,6 +102,7 @@ fn config() -> HostConfig {
             ModuleSource::Verifier(VERIFIER.to_vec()),
             ModuleSource::Decoder(Format::Png, PNG_DECODE.to_vec()),
             ModuleSource::Encoder(Format::Png, PNG_ENCODE.to_vec()),
+            ModuleSource::Encoder(Format::Webp, WEBP_ENCODE.to_vec()),
         ],
         pins: ModulePins::new(vec![
             pin(
@@ -126,6 +128,12 @@ fn config() -> HostConfig {
                 Some(Format::Png),
                 PNG_ENCODE_SHA256,
                 ENCODER_PIN,
+            ),
+            pin(
+                Role::Encoder,
+                Some(Format::Webp),
+                WEBP_ENCODE_SHA256,
+                opencdr_guest_webp::ENCODER_PIN,
             ),
         ]),
         import_fuel: IMPORT_FUEL,

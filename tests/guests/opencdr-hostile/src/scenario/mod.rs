@@ -450,6 +450,9 @@ where
             let _ = honest(&mut write, options);
             i32::MIN
         }
+        // A page one column wider than a lossy WebP can hold (16,383, the VP8 limit): refused by the verifier under the
+        // lossy WebP box, never reaching the encoder.
+        75 => stream(&mut write, &[&b, &Header::still(16_384, 2, code).frame()]),
         _ => 6,
     }
 }

@@ -154,6 +154,8 @@ pub(crate) fn run_encoder(vm: &Vm<'_>, call: EncodeCall) {
             let status = call_encoder(&mut store, instance, call);
             #[cfg(any(test, feature = "testkit"))]
             vm.link.note_memory(memory_size(&mut store, instance));
+            #[cfg(any(test, feature = "testkit"))]
+            vm.link.note_fuel(fuel_spent(&store, vm.budgets.max_fuel));
             status
         }
         Err(kind) => Err(kind),
@@ -178,6 +180,15 @@ fn memory_size(store: &mut Store<Guest>, instance: Instance) -> u64 {
         return 0;
     };
     u64::try_from(memory.data_size(&*store)).unwrap_or(0)
+}
+
+/// The fuel a store spent of its `budget`: the instructions and the checked imports' debits, which both come out of the
+/// store's fuel (testkit builds only). Zero when the store cannot report its fuel.
+#[cfg(any(test, feature = "testkit"))]
+fn fuel_spent(store: &Store<Guest>, budget: u64) -> u64 {
+    store
+        .get_fuel()
+        .map_or(0, |left| budget.saturating_sub(left))
 }
 
 /// The encoder's export, called with its quality and its options word.

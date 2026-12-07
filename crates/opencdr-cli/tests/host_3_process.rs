@@ -147,8 +147,8 @@ fn host_2_the_quickstart_command_1_runs_verbatim_and_fits_a_4000x3000_photo_to_2
     let upload = fresh("host_2_upload.bin")?;
     std::fs::write(&upload, grey_png(4000, 3000))
         .map_err(|error| format!("cannot write the input: {error}"))?;
-    let clean = fresh("host_2_clean.png")?;
-    // The quickstart's first command, verbatim: no output format is named (this build writes PNG by default, DX-1).
+    let clean = fresh("host_2_clean.webp")?;
+    // The quickstart's first command, verbatim: no output format is named (the build writes WebP by default, DX-1).
     let (status, _, stderr) = opencdr(
         &[
             "disarm",
@@ -168,7 +168,8 @@ fn host_2_the_quickstart_command_1_runs_verbatim_and_fits_a_4000x3000_photo_to_2
     if !stderr.contains("note[fitted]: a page was fitted to its box; written at 2048x1536") {
         return Err(format!("no fitted note: {stderr}"));
     }
-    let decoded = oracle::decode(&std::fs::read(&clean).map_err(|error| error.to_string())?)?;
+    let decoded =
+        opencdr_testkit::webp::decode(&std::fs::read(&clean).map_err(|error| error.to_string())?)?;
     if (decoded.width, decoded.height) != (2048, 1536) {
         return Err(format!(
             "the output is {}x{}",
@@ -351,24 +352,18 @@ fn host_3_a_device_on_standard_input_is_read_to_the_cap_and_refused_by_the_host(
 }
 
 #[test]
-fn dx_2_a_quality_or_lossless_refusal_names_a_remedy_that_runs() -> TestResult {
+fn dx_2_a_quality_or_lossless_with_no_output_format_writes_webp() -> TestResult {
+    // WebP is the default output, so a WebP-only setting needs no output format and is written as WebP on standard output.
     for setting in [["--quality", "85"], ["--lossless", "true"]] {
         let mut args = vec!["disarm", "--kind", "image"];
         args.extend(setting);
         let (status, stdout, stderr) = opencdr(&args, &grey_png(16, 12))?;
-        let dropped = setting[0];
-        let change = format!("change: --output-format png and drop {dropped}");
-        if status != 3 || !stdout.is_empty() || !stderr.contains(&change) {
-            return Err(format!("status {status}, no `{change}`: {stderr}"));
-        }
-        // The remedy the refusal names, run verbatim with the setting dropped: it succeeds.
-        let (status, _, stderr) = opencdr(
-            &["disarm", "--kind", "image", "--output-format", "png"],
-            &grey_png(16, 12),
-        )?;
-        if status != 0 {
+        if status != 0
+            || !stdout.starts_with(b"RIFF")
+            || stdout.get(8..12) != Some(b"WEBP".as_slice())
+        {
             return Err(format!(
-                "the remedy for {dropped} exited {status}: {stderr}"
+                "{setting:?}: status {status}, not a WebP: {stderr}"
             ));
         }
     }
@@ -520,7 +515,7 @@ fn host_3_an_output_file_is_created_owner_only() -> TestResult {
 }
 
 #[test]
-fn dx_1_the_documented_first_command_runs_verbatim_and_writes_a_png_with_its_default_note()
+fn dx_1_the_documented_first_command_runs_verbatim_and_writes_a_webp_with_no_default_note()
 -> TestResult {
     let upload = fresh("dx_1_photo.png")?;
     std::fs::write(&upload, grey_png(16, 12))
@@ -543,41 +538,47 @@ fn dx_1_the_documented_first_command_runs_verbatim_and_writes_a_png_with_its_def
     if status != 0 || !stdout.is_empty() {
         return Err(format!("status {status}: {stderr}"));
     }
-    let note = "note[output]: default output format: png (webp is not offered in this build)";
-    if !stderr.lines().any(|line| line == note) {
+    // WebP is the build's default output, so no default-output note is printed.
+    if stderr.contains("note[output]") {
         return Err(format!(
-            "no default-output note on standard error: {stderr}"
+            "a default-output note for the WebP default: {stderr}"
         ));
     }
     let bytes = std::fs::read(&clean).map_err(|error| error.to_string())?;
-    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err("the output is not a PNG".to_owned());
+    if !(bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")) {
+        return Err("the output is not a WebP".to_owned());
     }
-    let decoded = oracle::decode(&bytes)?;
+    let decoded = opencdr_testkit::webp::decode(&bytes)?;
+    // A lossy output keeps the picture to a PSNR floor, not to equality: the source is the grey picture, as RGB.
+    let db = opencdr_testkit::webp_fidelity::psnr_db(
+        &rgb_of_grey(&grey_samples(16, 12)),
+        &decoded.samples,
+    )?;
+    if db < 30.0 {
+        return Err(format!(
+            "the output is {db:.1} dB against the source, below the 30 dB floor"
+        ));
+    }
     if (decoded.width, decoded.height) != (16, 12) {
         return Err(format!(
             "the output is {}x{}",
             decoded.width, decoded.height
         ));
     }
-    let pixels = decoded.frames.first().ok_or("no frame")?.pixels.clone();
-    if pixels != rgb_of_grey(&grey_samples(16, 12)) {
-        return Err("the output pixels differ from the input".to_owned());
-    }
     Ok(())
 }
 
 #[test]
-fn dx_1_an_explicit_webp_output_is_refused_with_its_remedy_and_a_named_png_prints_no_default_note()
+fn dx_1_an_explicit_jpeg_output_is_refused_with_its_remedy_and_a_named_png_prints_no_default_note()
 -> TestResult {
     let (status, stdout, stderr) = opencdr(
-        &["disarm", "--kind", "image", "--output-format", "webp"],
+        &["disarm", "--kind", "image", "--output-format", "jpeg"],
         &grey_png(16, 12),
     )?;
     if status != 3
         || !stdout.is_empty()
         || !stderr.contains("error[output-not-available]")
-        || !stderr.contains("--output-format png")
+        || !stderr.contains("change: --output-format webp, or --output-format png")
     {
         return Err(format!("status {status}: {stderr}"));
     }

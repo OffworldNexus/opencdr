@@ -20,6 +20,8 @@ opencdr-host = { path = "../opencdr-host" }
 # The PNG encoder and decoder identities the module pins name (`ENCODER_PIN`, `DECODER_PIN`): the constants only, built
 # with no feature, so no PNG code is linked into this crate.
 opencdr-guest-png = { path = "../opencdr-guest-png", default-features = false }
+# The WebP encoder's identity (`ENCODER_PIN`, the writer's name and version): the pin only, no encoder feature.
+opencdr-guest-webp = { path = "../opencdr-guest-webp", default-features = false }
 
 [dev-dependencies]
 # Dev only: the PNG writer and the independent reader the doctests and the HOST-2 tests use.

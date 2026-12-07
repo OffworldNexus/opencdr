@@ -4,9 +4,9 @@
 #   scripts/modules-build.sh                    copy the modules into dist/modules and write dist/modules/modules.rs
 #   scripts/modules-build.sh --inputs-sha256    print the SHA-256 of every input of this step (the Makefile stamp)
 #
-# The inputs are the four modules the crate embeds: the identify guest, the PNG decoder and encoder (built by
-# `make guests` into dist/guests) and the verifier (built by `make verifier` into dist/verifier). Output:
-#   dist/modules/identify.wasm, verifier.wasm, png-decode.wasm, png-encode.wasm   (copies, never edited)
+# The inputs are the five modules the crate embeds: the identify guest, the PNG decoder and encoder and the WebP encoder
+# (built by `make guests` into dist/guests) and the verifier (built by `make verifier` into dist/verifier). Output:
+#   dist/modules/identify.wasm, verifier.wasm, png-decode.wasm, png-encode.wasm, webp-encode.wasm   (copies, never edited)
 #   dist/modules/modules.rs   (generated, never committed): one table, the single place the module names live. It holds
 #                             an include_bytes! of each copy and the SHA-256 of each, as this build hashed it.
 #
@@ -21,13 +21,14 @@ GUEST_DIR=dist/guests
 VERIFIER=dist/verifier/verifier.wasm
 OUT=dist/modules
 
-# The four modules: source, the name each is copied to, and the Rust constant that embeds it. This list is the only
+# The five modules: source, the name each is copied to, and the Rust constant that embeds it. This list is the only
 # place the names live.
 SOURCES=(
     "$GUEST_DIR/identify.wasm:identify.wasm:IDENTIFY"
     "$VERIFIER:verifier.wasm:VERIFIER"
     "$GUEST_DIR/png-decoder.wasm:png-decode.wasm:PNG_DECODE"
     "$GUEST_DIR/png-encoder.wasm:png-encode.wasm:PNG_ENCODE"
+    "$GUEST_DIR/webp-encoder.wasm:webp-encode.wasm:WEBP_ENCODE"
 )
 
 die() {

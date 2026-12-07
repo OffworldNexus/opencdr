@@ -225,14 +225,17 @@ impl Policy {
         &self.limits
     }
 
-    /// The page box and pixel cap a page is fitted to. Each side and the pixel count are the IR's
-    /// structural maxima when the policy names no value; the generated defaults replace them when
-    /// the measurement lands (see the resource model).
+    /// The page box and pixel cap a page is fitted to. Each side is the named `max_dimensions` (or the IR's `MAX_SIDE`)
+    /// clamped to the output's largest side ([`Format::max_side`]), and the pixel count defaults to that clamped box.
+    /// The same value reaches the decoder and the verifier through [`Policy::attempt_params`].
     #[must_use]
     pub fn page_caps(&self) -> crate::fit::PageCaps {
-        let (max_width, max_height) = self
+        let side = self.output_format.max_side(self.lossless.unwrap_or(false));
+        let (named_width, named_height) = self
             .max_dimensions
             .unwrap_or((value::MAX_SIDE, value::MAX_SIDE));
+        let max_width = named_width.min(side);
+        let max_height = named_height.min(side);
         let box_pixels = u64::from(max_width).saturating_mul(u64::from(max_height));
         crate::fit::PageCaps {
             max_width,

@@ -231,7 +231,7 @@ fn dx_2_a_heic_is_exit_3_named_by_format_with_the_sender_change() -> TestResult 
 }
 
 #[test]
-fn dx_2_an_explicit_webp_request_is_refused_with_png_as_the_allowed_output_and_the_change()
+fn dx_2_an_explicit_jpeg_request_is_refused_with_png_among_the_allowed_outputs_and_the_change()
 -> TestResult {
     let outcome = drive(
         &[
@@ -241,7 +241,7 @@ fn dx_2_an_explicit_webp_request_is_refused_with_png_as_the_allowed_output_and_t
             "--max-dimensions",
             "2048x2048",
             "--output-format",
-            "webp",
+            "jpeg",
         ],
         &grey_png(8, 8),
         PLAIN,
@@ -251,7 +251,9 @@ fn dx_2_an_explicit_webp_request_is_refused_with_png_as_the_allowed_output_and_t
         return Err(format!("status {}", outcome.status));
     }
     if !outcome.stderr.contains("error[output-not-available]")
-        || !outcome.stderr.contains("change: --output-format png")
+        || !outcome
+            .stderr
+            .contains("change: --output-format webp, or --output-format png")
     {
         return Err(format!("said: {}", outcome.stderr));
     }
@@ -460,13 +462,18 @@ fn dx_2_each_output_spelling_is_accepted_and_an_unreleased_one_names_png_as_allo
             PLAIN,
             PIPES,
         );
-        if spelling == "png" {
+        if spelling == "png" || spelling == "webp" {
             if outcome.status != 0 {
-                return Err(format!("png exited {}: {}", outcome.status, outcome.stderr));
+                return Err(format!(
+                    "{spelling} exited {}: {}",
+                    outcome.status, outcome.stderr
+                ));
             }
         } else if outcome.status != 3
             || !outcome.stderr.contains("error[output-not-available]")
-            || !outcome.stderr.contains("change: --output-format png")
+            || !outcome
+                .stderr
+                .contains("change: --output-format webp, or --output-format png")
         {
             return Err(format!(
                 "{spelling} exited {}: {}",

@@ -111,6 +111,7 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario { id: 72, name: "dropped_three_on_three_field_mask", source: Source::Report, rule: "dropped plus the verified meta_count is at most the mask's field count (3 + 3 > 3)" },
     Scenario { id: 73, name: "dropped_under_mode_none", source: Source::Report, rule: "no field is dropped under metadata = none (the mask is empty)" },
     Scenario { id: 74, name: "reserved_bit_31_negative", source: Source::Status, rule: "a success word's bits 29 to 31 are zero, the sign bit included (a negative status is a decoder fault)" },
+    Scenario { id: 75, name: "width_16384_lossy_webp", source: Source::Verifier, rule: "a lossy WebP page is at most 16,383 wide (the VP8 limit), so 16,384 is refused before any encoder runs" },
 ];
 
 /// The scenario with `id`, or `None` for an id the table does not name.

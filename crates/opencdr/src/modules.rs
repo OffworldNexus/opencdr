@@ -12,7 +12,9 @@ include!(concat!(
 
 #[cfg(test)]
 mod tests {
-    use super::{IDENTIFY_SHA256, PNG_DECODE_SHA256, PNG_ENCODE_SHA256, VERIFIER_SHA256};
+    use super::{
+        IDENTIFY_SHA256, PNG_DECODE_SHA256, PNG_ENCODE_SHA256, VERIFIER_SHA256, WEBP_ENCODE_SHA256,
+    };
 
     /// The stale-module guard: the embedded modules are the ones the build of `dist/guests` and `dist/verifier` made. A
     /// module rebuilt without `make modules` fails here as soon as the built file is present; a fresh checkout that has
@@ -25,6 +27,10 @@ mod tests {
             (format!("{root}/verifier/verifier.wasm"), VERIFIER_SHA256),
             (format!("{root}/guests/png-decoder.wasm"), PNG_DECODE_SHA256),
             (format!("{root}/guests/png-encoder.wasm"), PNG_ENCODE_SHA256),
+            (
+                format!("{root}/guests/webp-encoder.wasm"),
+                WEBP_ENCODE_SHA256,
+            ),
         ];
         for (path, pinned) in built {
             let Ok(bytes) = std::fs::read(&path) else {

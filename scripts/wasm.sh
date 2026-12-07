@@ -2,7 +2,7 @@
 # Build the guest test modules into dist/guests (make wasm; make guests; make rs-test runs it when the inputs changed).
 #
 #   scripts/wasm.sh                    build every guest module, then check dist/guests/identify.wasm
-#   scripts/wasm.sh <guest>...         build the named guest modules (png-encoder png-decoder tiff-encoder identify hostile)
+#   scripts/wasm.sh <guest>...         build the named guest modules (png-encoder png-decoder tiff-encoder webp-encoder identify hostile)
 #   scripts/wasm.sh --inputs-sha256    print the SHA-256 of every input of the build (the Makefile stamp)
 #
 # This script is the one home of every guest build flag. The table below holds, per module, its cargo package, its
@@ -40,6 +40,11 @@ GUESTS=(
     # page's held compressed strips grow with its pixels (ADR-0003 decision 3), so a 16 MiB maximum would refuse a page
     # the policy's max_memory admits, as an internal error; the host's limiter caps each run at max_memory instead.
     "tiff-encoder|opencdr-guest-tiff||-C link-arg=-zstack-size=262144 -C link-arg=--max-memory=1073741824"
+    # The WebP encoder (opencdr-guest-webp, #30): the encoder role, a 256 KiB shadow stack and a declared maximum of 2 GiB
+    # minus one 64 KiB page. Both codecs are whole-frame: the whole picture and the codec's working set grow with the page,
+    # not with a band, so the memory is the page's and the host's max_memory limiter caps each run. The maximum stays under
+    # 2^31 bytes, so no single allocation can pass isize::MAX (2^31 - 1) on wasm32, where a larger one is a capacity panic.
+    "webp-encoder|opencdr-guest-webp|encoder|-C link-arg=-zstack-size=262144 -C link-arg=--max-memory=2147418112"
     # identify: mvp codegen, a 16 KiB shadow stack, one memory fixed at 256 KiB.
     "identify|opencdr-guest-identify||-C target-cpu=mvp -C link-arg=-zstack-size=16384 -C link-arg=--initial-memory=262144 -C link-arg=--max-memory=262144"
     # The hostile test decoder: the decoder link flags, no features.

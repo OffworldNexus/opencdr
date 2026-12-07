@@ -59,8 +59,9 @@ guard: ## Refuse .env secrets, committed WASM and archives, files over 5 MiB, pl
 inputs-check: ## Refuse Git LFS pointer files in tests/inputs and corpus (fails on a tree with no LFS inputs: exit 4)
 	$(UV) run --no-project tools/lfs_check.py tests/inputs corpus
 
-forbid-gate: ## TIFF writer forbid gate: every crate of its wasm32 tree forbids unsafe code; no build script or proc-macro; miniz_oxide and adler2 as pinned (tools/forbid_gate.py)
-	$(UV) run --no-project tools/forbid_gate.py
+forbid-gate: ## Writer forbid gates: every crate of each in-house writer's wasm32 tree forbids unsafe code (or is exempt); no build script or proc-macro; the pins and the forbidden features as the trust gates set them (tools/forbid_gate.py)
+	$(UV) run --no-project tools/forbid_gate.py --package opencdr-tiff-writer
+	$(UV) run --no-project tools/forbid_gate.py --package opencdr-webp-writer
 
 rs-format: ## Format the Rust workspace
 	$(call rs,$(CARGO) fmt --all)

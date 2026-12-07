@@ -1,0 +1,32 @@
+[package]
+name = "opencdr-guest-webp"
+description = "OpenCDR WebP guest: the in-house WebP encoder (opencdr-webp-writer, #30) behind the encoder's wasm entry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+# One crate, one role so far: the encoder (slice 1 of #30). The decoder role joins in slice 2 behind its own feature. The
+# encoder feature links the writer and so the two codecs; without it the crate is the pin and nothing else, which is what
+# the host, the public crate and their tests depend on (`cargo tree -p opencdr -e normal` lists no codec).
+[features]
+default = ["encoder"]
+encoder = ["dep:opencdr-webp-writer"]
+
+# The guest SDK supplies the `read` and `write` imports to the wasm entry: wasm32 only, as in opencdr-guest-tiff.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+opencdr-guest = { path = "../opencdr-guest" }
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+# The writer and its codecs: linked only with the `encoder` feature, so the pin below needs neither.
+opencdr-webp-writer = { path = "../opencdr-webp-writer", optional = true }

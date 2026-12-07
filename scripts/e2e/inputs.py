@@ -62,9 +62,23 @@ def main() -> int:
     rgba16 = png(8, 8, 6, 16, rgba16_rows)
     big_row = bytes(x % 256 for x in range(4000))
     big = png(4000, 3000, 0, 8, [big_row] * 3000)
+    # Eight-bit RGBA with a varying alpha channel, 12 by 10: the alpha twin of the RGB base.
+    rgba8_rows = [
+        bytes((x * 5 + y * 9 + c * 37) % 256 for x in range(12) for c in range(4))
+        for y in range(10)
+    ]
+    rgba8 = png(12, 10, 6, 8, rgba8_rows)
+    # Eight-bit RGB, 33 by 17: neither side a multiple of the 16-pixel macroblock.
+    odd_rows = [
+        bytes((x * 3 + y * 7 + c * 61) % 256 for x in range(33) for c in range(3))
+        for y in range(17)
+    ]
+    odd = png(33, 17, 2, 8, odd_rows)
     files = {
         "gray8.png": gray8,
         "rgba16.png": rgba16,
+        "rgba8.png": rgba8,
+        "odd.png": odd,
         "big.png": big,
         "truncated.png": gray8[:-40],
         "photo.heic": b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"

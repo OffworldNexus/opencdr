@@ -11,6 +11,9 @@ pub mod oracle;
 pub mod pngs;
 pub mod tiff;
 pub mod tiff_oracle;
+pub mod webp;
+pub mod webp_fidelity;
+pub mod webp_oracle;
 
 pub use artefacts::{GUESTS_DIR, Guest, guest_bytes, guest_path, guests_dir, workspace_root};
 

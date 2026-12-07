@@ -17,6 +17,9 @@ pub enum Guest {
     /// The TIFF encoder: the in-house baseline writer, one classic little-endian TIFF per verified stream (ADR-0002
     /// decision 7). Built for the tests only: the `opencdr` crate does not embed it yet.
     TiffEncoder,
+    /// The WebP encoder (#30, slice 1): the in-house writer, one RIFF WebP per verified still, lossy or lossless. Built for
+    /// the tests and embedded by the `opencdr` crate as `webp-encode.wasm`.
+    WebpEncoder,
     /// The identify module.
     Identify,
     /// The hostile test decoder (`tests/guests/opencdr-hostile`).
@@ -31,6 +34,7 @@ impl Guest {
             Self::PngEncoder => "png-encoder.wasm",
             Self::PngDecoder => "png-decoder.wasm",
             Self::TiffEncoder => "tiff-encoder.wasm",
+            Self::WebpEncoder => "webp-encoder.wasm",
             Self::Identify => "identify.wasm",
             Self::Hostile => "hostile.wasm",
         }

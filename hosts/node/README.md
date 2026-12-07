@@ -13,7 +13,7 @@ const result = await engine.disarm(await readFile("upload.png"), {
   kind: "image",
   maxDimensions: [2048, 2048],
 });
-if (result.status === "disarmed") await writeFile("clean.png", result.bytes);
+if (result.status === "disarmed") await writeFile("clean.webp", result.bytes);
 else console.log(result.code, result.key, result.message);
 ```
 

@@ -29,12 +29,12 @@ fn img_8_quality_with_pages_says_to_omit_it_and_never_names_webp() -> TestResult
 
 #[test]
 fn img_8_default_output_follows_the_kind_and_what_this_build_offers() -> TestResult {
-    // This build offers PNG only: an image and an animation take PNG (the first offered output that holds them, DX-1),
-    // pages have no offered output and stay TIFF, which is refused.
+    // WebP and PNG are offered: an image takes WebP (the first offered output that holds it, DX-1); an animation takes
+    // PNG, since WebP holds one still until #316; pages have no offered output and stay TIFF, which is refused.
     let image = Policy::builder().kind(Kind::Image).build()?;
     let animation = Policy::builder().kind(Kind::Animation).build()?;
     let pages = Policy::builder().kind(Kind::Pages).build()?;
-    assert_eq!(image.output_format(), Format::Png);
+    assert_eq!(image.output_format(), Format::Webp);
     assert_eq!(animation.output_format(), Format::Png);
     assert_eq!(pages.output_format(), Format::Tiff);
     Ok(())

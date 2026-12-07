@@ -16,16 +16,17 @@ def test_host_2_the_quickstart_returns_a_disarmed_object(
     )
     assert isinstance(result, Disarmed)
     assert result.status == "disarmed"
-    assert result.bytes.startswith(b"\x89PNG")
+    assert result.format == "webp"
+    assert result.bytes.startswith(b"RIFF") and result.bytes[8:12] == b"WEBP"
 
 
-def test_dx_1_a_policy_with_no_output_format_writes_png(
+def test_dx_1_a_policy_with_no_output_format_writes_webp(
     engine: Engine, fixture
 ) -> None:
     result = engine.disarm((fixture / "gray8.png").read_bytes(), Policy(kind="image"))
     assert isinstance(result, Disarmed)
-    assert result.format == "png"
-    assert result.bytes.startswith(b"\x89PNG")
+    assert result.format == "webp"
+    assert result.bytes.startswith(b"RIFF") and result.bytes[8:12] == b"WEBP"
 
 
 def test_host_1_a_refusal_is_a_returned_object_not_an_exception(

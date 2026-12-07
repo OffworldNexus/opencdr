@@ -2,7 +2,8 @@
 //! depth and channels. A request an output cannot hold is `output-not-available`, decided from the
 //! policy alone, before any decoder runs.
 
-use opencdr_ir::ColorSpace;
+use opencdr_core::{WEBP_LOSSLESS_MAX_SIDE, WEBP_LOSSY_MAX_SIDE};
+use opencdr_ir::{ColorSpace, MAX_SIDE};
 
 use crate::code::Code;
 use crate::formats::Format;
@@ -13,12 +14,23 @@ use crate::rejected::Rejected;
 use crate::value::{BitDepth, Channels, MetadataMode};
 
 impl Format {
-    /// Whether this build writes the format as an output: PNG only. WebP, JPEG and TIFF each stay off
-    /// until their encoder passes its trust gate (ADR-0002 decision 7), so a request for them is
-    /// `output-not-available`, and `allowed` names PNG.
+    /// Whether this build writes the format as an output: PNG and WebP (lossy and lossless). JPEG and TIFF each stay
+    /// off until their encoder passes its trust gate (ADR-0002 decision 7), so a request for them is
+    /// `output-not-available`, and `allowed` names the enabled outputs that hold the request.
     #[must_use]
     pub const fn enabled(self) -> bool {
-        matches!(self, Self::Png)
+        matches!(self, Self::Png | Self::Webp)
+    }
+
+    /// The largest side this output can hold (ADR-0002 decision 6, amendment #209): lossy WebP 16,383 (the VP8 limit),
+    /// lossless WebP 16,384 (VP8L), every other output the IR's `MAX_SIDE`. `lossless` is read for WebP only.
+    #[must_use]
+    pub const fn max_side(self, lossless: bool) -> u32 {
+        match (self, lossless) {
+            (Self::Webp, false) => WEBP_LOSSY_MAX_SIDE,
+            (Self::Webp, true) => WEBP_LOSSLESS_MAX_SIDE,
+            _ => MAX_SIDE,
+        }
     }
 
     /// The preferred output of a kind, whether or not this build offers it: WebP for an image and an
@@ -45,14 +57,15 @@ impl Format {
             .unwrap_or_else(|| Self::preferred_for(kind))
     }
 
-    /// Whether the output can hold `kind`: WebP and PNG hold one still or an animation, TIFF holds
-    /// still pages.
+    /// Whether the output can hold `kind`: PNG holds one still or an animation (APNG), TIFF holds still pages, and WebP
+    /// holds one still. WebP does not hold an animation until the animated WebP muxer (#316) lands: the encoder writes
+    /// one frame only, so an animation under WebP is `output-not-available`.
     #[must_use]
     pub const fn holds_kind(self, kind: Kind) -> bool {
         !matches!(
             (self, kind),
             (Self::Webp | Self::Png | Self::Jpeg, Kind::Pages)
-                | (Self::Tiff | Self::Jpeg, Kind::Animation)
+                | (Self::Webp | Self::Tiff | Self::Jpeg, Kind::Animation)
         )
     }
 
