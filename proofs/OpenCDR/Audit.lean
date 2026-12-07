@@ -187,4 +187,22 @@ open Lean.Elab.Tactic in
 @[tactic refusedNativeDecide] def refuseNativeDecide : Tactic := fun _ =>
   throwError "native_decide is refused in proofs/ (ADR-0004)"
 
+/-- `decide +native` and `decide (config := { native := true })` trust the compiler through `Lean.ofReduceBool`, the
+same as `native_decide`, and an `example` leaves no constant for the axiom audit. The override refuses a config that
+names `native`, and hands every other form (`decide`, `decide +kernel`) to the builtin tactic, under its own kind. -/
+syntax (name := refusedDecide) (priority := high) "decide" Lean.Parser.Tactic.optConfig : tactic
+
+open Lean.Elab.Tactic in
+@[tactic refusedDecide] def refuseDecide : Tactic := fun stx => do
+  if ((toString stx).splitOn "native").length > 1 then
+    throwError "decide with native is refused in proofs/ (ADR-0004): it trusts the compiler through Lean.ofReduceBool"
+  evalDecide (Syntax.node stx.getHeadInfo `Lean.Parser.Tactic.decide stx.getArgs)
+
+/-- `bv_decide` takes its SAT proof on trust through `Lean.ofReduceBool`: refused in every form. -/
+syntax (name := refusedBvDecide) (priority := high) "bv_decide" Lean.Parser.Tactic.optConfig : tactic
+
+open Lean.Elab.Tactic in
+@[tactic refusedBvDecide] def refuseBvDecide : Tactic := fun _ =>
+  throwError "bv_decide is refused in proofs/ (ADR-0004): it trusts its proof through Lean.ofReduceBool"
+
 end OpenCDR.Audit

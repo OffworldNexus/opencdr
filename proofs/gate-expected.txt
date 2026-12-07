@@ -1,0 +1,223 @@
+statements 8
+statement OpenCDR.Gate.t1_t2
+  axioms [Classical.choice, Quot.sound, propext]
+  type Lean.Expr.forallE
+  `T
+  (Lean.Expr.const `OpenCDR.IR.Text.Tables [])
+  (Lean.Expr.forallE
+    (Lean.Name.mkNum `a._@._internal._hyg 0)
+    (Lean.Expr.app
+      (Lean.Expr.app
+        (Lean.Expr.app (Lean.Expr.const `Eq [Lean.Level.succ (Lean.Level.zero)]) (Lean.Expr.const `Bool []))
+        (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.Text.Tables.WellFormed []) (Lean.Expr.bvar 0)))
+      (Lean.Expr.const `Bool.true []))
+    (Lean.Expr.app
+      (Lean.Expr.app
+        (Lean.Expr.const `OpenCDR.IR.Certified [])
+        (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.Profile.v1 []) (Lean.Expr.bvar 1)))
+      (Lean.Expr.app (Lean.Expr.const `OpenCDR.Verifier.build []) (Lean.Expr.bvar 1)))
+    (Lean.BinderInfo.default))
+  (Lean.BinderInfo.default)
+statement OpenCDR.Gate.v1_wellFormed
+  axioms []
+  type Lean.Expr.app
+  (Lean.Expr.app
+    (Lean.Expr.app (Lean.Expr.const `Eq [Lean.Level.succ (Lean.Level.zero)]) (Lean.Expr.const `Bool []))
+    (Lean.Expr.app
+      (Lean.Expr.const `OpenCDR.IR.Text.Tables.WellFormed [])
+      (Lean.Expr.const `OpenCDR.IR.Text.Tables.v1 [])))
+  (Lean.Expr.const `Bool.true [])
+statement OpenCDR.Gate.exports_eq
+  axioms [Quot.sound, propext]
+  type Lean.Expr.app
+  (Lean.Expr.app
+    (Lean.Expr.app
+      (Lean.Expr.const `Eq [Lean.Level.succ (Lean.Level.zero)])
+      (Lean.Expr.const `OpenCDR.IR.VerifierAbi []))
+    (Lean.Expr.app
+      (Lean.Expr.app
+        (Lean.Expr.const `OpenCDR.IR.VerifierAbi.mk [])
+        (Lean.Expr.lam
+          `raw
+          (Lean.Expr.const `OpenCDR.IR.RawParams [])
+          (Lean.Expr.lam
+            `s
+            (Lean.Expr.const `OpenCDR.IR.State [])
+            (Lean.Expr.lam
+              `len
+              (Lean.Expr.const `UInt64 [])
+              (Lean.Expr.lam
+                `w
+                (Lean.Expr.const `OpenCDR.IR.Window [])
+                (Lean.Expr.app
+                  (Lean.Expr.app
+                    (Lean.Expr.app
+                      (Lean.Expr.app (Lean.Expr.const `OpenCDR.Wasm.stepExport []) (Lean.Expr.bvar 3))
+                      (Lean.Expr.bvar 2))
+                    (Lean.Expr.bvar 1))
+                  (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.Window.bytes []) (Lean.Expr.bvar 0)))
+                (Lean.BinderInfo.default))
+              (Lean.BinderInfo.default))
+            (Lean.BinderInfo.default))
+          (Lean.BinderInfo.default)))
+      (Lean.Expr.const `OpenCDR.Wasm.finishExport [])))
+  (Lean.Expr.app (Lean.Expr.const `OpenCDR.Verifier.build []) (Lean.Expr.const `OpenCDR.IR.Text.Tables.v1 []))
+statement OpenCDR.Gate.exports_t1_t2
+  axioms [Classical.choice, Quot.sound, propext]
+  type Lean.Expr.app
+  (Lean.Expr.app
+    (Lean.Expr.const `OpenCDR.IR.Certified [])
+    (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.Profile.v1 []) (Lean.Expr.const `OpenCDR.IR.Text.Tables.v1 [])))
+  (Lean.Expr.app
+    (Lean.Expr.app
+      (Lean.Expr.const `OpenCDR.IR.VerifierAbi.mk [])
+      (Lean.Expr.lam
+        `raw
+        (Lean.Expr.const `OpenCDR.IR.RawParams [])
+        (Lean.Expr.lam
+          `s
+          (Lean.Expr.const `OpenCDR.IR.State [])
+          (Lean.Expr.lam
+            `len
+            (Lean.Expr.const `UInt64 [])
+            (Lean.Expr.lam
+              `w
+              (Lean.Expr.const `OpenCDR.IR.Window [])
+              (Lean.Expr.app
+                (Lean.Expr.app
+                  (Lean.Expr.app
+                    (Lean.Expr.app (Lean.Expr.const `OpenCDR.Wasm.stepExport []) (Lean.Expr.bvar 3))
+                    (Lean.Expr.bvar 2))
+                  (Lean.Expr.bvar 1))
+                (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.Window.bytes []) (Lean.Expr.bvar 0)))
+              (Lean.BinderInfo.default))
+            (Lean.BinderInfo.default))
+          (Lean.BinderInfo.default))
+        (Lean.BinderInfo.default)))
+    (Lean.Expr.const `OpenCDR.Wasm.finishExport []))
+statement OpenCDR.Gate.gray8_accepted
+  axioms [Quot.sound, propext]
+  type Lean.Expr.app
+  (Lean.Expr.app
+    (Lean.Expr.app
+      (Lean.Expr.const `OpenCDR.IR.Accepts [])
+      (Lean.Expr.app (Lean.Expr.const `OpenCDR.Verifier.build []) (Lean.Expr.const `OpenCDR.IR.Text.Tables.v1 [])))
+    (Lean.Expr.app
+      (Lean.Expr.const `OpenCDR.IR.RawParams.ofBytes [])
+      (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.Params.bytes []) (Lean.Expr.const `OpenCDR.Verifier.gray8Params []))))
+  (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.serialise []) (Lean.Expr.const `OpenCDR.Verifier.gray8Doc []))
+statement OpenCDR.IR.canonical
+  axioms [Classical.choice, Quot.sound, propext]
+  type Lean.Expr.forallE
+  `P
+  (Lean.Expr.const `OpenCDR.IR.Profile [])
+  (Lean.Expr.forallE
+    `p
+    (Lean.Expr.const `OpenCDR.IR.Params [])
+    (Lean.Expr.forallE
+      `d
+      (Lean.Expr.const `OpenCDR.IR.Doc [])
+      (Lean.Expr.forallE
+        `h
+        (Lean.Expr.app
+          (Lean.Expr.app
+            (Lean.Expr.app (Lean.Expr.const `Eq [Lean.Level.succ (Lean.Level.zero)]) (Lean.Expr.const `Bool []))
+            (Lean.Expr.app
+              (Lean.Expr.app
+                (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.docOk []) (Lean.Expr.bvar 2))
+                (Lean.Expr.bvar 1))
+              (Lean.Expr.bvar 0)))
+          (Lean.Expr.const `Bool.true []))
+        (Lean.Expr.app
+          (Lean.Expr.app
+            (Lean.Expr.app
+              (Lean.Expr.const `Eq [Lean.Level.succ (Lean.Level.zero)])
+              (Lean.Expr.app (Lean.Expr.const `Option [Lean.Level.zero]) (Lean.Expr.const `OpenCDR.IR.Doc [])))
+            (Lean.Expr.app
+              (Lean.Expr.const `OpenCDR.IR.parse [])
+              (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.serialise []) (Lean.Expr.bvar 1))))
+          (Lean.Expr.app
+            (Lean.Expr.app (Lean.Expr.const `Option.some [Lean.Level.zero]) (Lean.Expr.const `OpenCDR.IR.Doc []))
+            (Lean.Expr.bvar 1)))
+        (Lean.BinderInfo.default))
+      (Lean.BinderInfo.default))
+    (Lean.BinderInfo.default))
+  (Lean.BinderInfo.default)
+statement OpenCDR.IR.safeIRb_iff
+  axioms [Classical.choice, Quot.sound, propext]
+  type Lean.Expr.forallE
+  `P
+  (Lean.Expr.const `OpenCDR.IR.Profile [])
+  (Lean.Expr.forallE
+    `p
+    (Lean.Expr.const `OpenCDR.IR.Params [])
+    (Lean.Expr.forallE
+      `frames
+      (Lean.Expr.app (Lean.Expr.const `List [Lean.Level.zero]) (Lean.Expr.const `OpenCDR.IR.Frame []))
+      (Lean.Expr.app
+        (Lean.Expr.app
+          (Lean.Expr.const `Iff [])
+          (Lean.Expr.app
+            (Lean.Expr.app
+              (Lean.Expr.app (Lean.Expr.const `Eq [Lean.Level.succ (Lean.Level.zero)]) (Lean.Expr.const `Bool []))
+              (Lean.Expr.app
+                (Lean.Expr.app
+                  (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.safeIRb []) (Lean.Expr.bvar 2))
+                  (Lean.Expr.bvar 1))
+                (Lean.Expr.bvar 0)))
+            (Lean.Expr.const `Bool.true [])))
+        (Lean.Expr.app
+          (Lean.Expr.app (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.SafeIR []) (Lean.Expr.bvar 2)) (Lean.Expr.bvar 1))
+          (Lean.Expr.bvar 0)))
+      (Lean.BinderInfo.default))
+    (Lean.BinderInfo.default))
+  (Lean.BinderInfo.default)
+statement OpenCDR.IR.text_bidi_contained
+  axioms [Classical.choice, Quot.sound, propext]
+  type Lean.Expr.forallE
+  `T
+  (Lean.Expr.const `OpenCDR.IR.Text.Tables [])
+  (Lean.Expr.forallE
+    `cps
+    (Lean.Expr.app (Lean.Expr.const `List [Lean.Level.zero]) (Lean.Expr.const `Nat []))
+    (Lean.Expr.forallE
+      `h
+      (Lean.Expr.app
+        (Lean.Expr.app
+          (Lean.Expr.app (Lean.Expr.const `Eq [Lean.Level.succ (Lean.Level.zero)]) (Lean.Expr.const `Bool []))
+          (Lean.Expr.app
+            (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.Text.cpsOk []) (Lean.Expr.bvar 1))
+            (Lean.Expr.bvar 0)))
+        (Lean.Expr.const `Bool.true []))
+      (Lean.Expr.forallE
+        `fsiRtl
+        (Lean.Expr.forallE
+          (Lean.Name.mkNum `a._@._internal._hyg 0)
+          (Lean.Expr.app (Lean.Expr.const `List [Lean.Level.zero]) (Lean.Expr.const `Nat []))
+          (Lean.Expr.const `Bool [])
+          (Lean.BinderInfo.default))
+        (Lean.Expr.forallE
+          `st
+          (Lean.Expr.const `OpenCDR.IR.Text.Bidi.XState [])
+          (Lean.Expr.app
+            (Lean.Expr.app
+              (Lean.Expr.app
+                (Lean.Expr.const `Eq [Lean.Level.succ (Lean.Level.zero)])
+                (Lean.Expr.const `OpenCDR.IR.Text.Bidi.XState []))
+              (Lean.Expr.app
+                (Lean.Expr.app
+                  (Lean.Expr.app (Lean.Expr.const `OpenCDR.IR.Text.Bidi.xRun []) (Lean.Expr.bvar 1))
+                  (Lean.Expr.bvar 0))
+                (Lean.Expr.bvar 3)))
+            (Lean.Expr.bvar 0))
+          (Lean.BinderInfo.default))
+        (Lean.BinderInfo.default))
+      (Lean.BinderInfo.default))
+    (Lean.BinderInfo.default))
+  (Lean.BinderInfo.default)
+package OpenCDR* and Gate
+  theorems 2005
+  declared axioms 0
+  non-standard axioms used by theorems 0
+closure 1302 constants
+closure dump sha256 79dda52b6a59f336595643dc541874ad71ff3deaf89b4e67bda342d85a1c7467

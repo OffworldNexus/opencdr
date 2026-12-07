@@ -193,3 +193,13 @@ Built in slice C (#274). The planned `Simulation` (420 lines) is six modules, ea
 | C, sec minor: non-vacuity only through T2 | `gray8_accepted` is kernel evaluation of `Abi.run`, stated in `Gate` |
 | C, arch MAJOR/minor: six copies of the admission fact, duplicated field extraction, word lemmas, `hd.1.1…` | `admitted_of_window`, `entry_fields`, `lastField_lt` in `Metas`, `shl/shr/low` in `Bridge`, `docOk_ok`; `PageIn` embeds `PageBounds` |
 | C, arch MAJOR: the lakefile comment, out-of-Paths carry-over | comment corrected (the default build elaborates `OpenCDRWasm`, the wasm build reads nothing of it); the carry-over was assigned to this slice |
+
+**Fix passes and measurements (#275 D1, after review).**
+
+| Item | Resolution |
+|---|---|
+| Timeout 60 → 90 min | The 90-minute timeout moved to the `proofs-run` job of `.github/workflows/ci.yml`; the `check` job keeps 60 minutes. The required check `proofs` is a verdict job that fails when the path filter failed. |
+| Q3 (strategist) | Before the mutant change, a warm `make proofs` took 2,081 s of steps (about 35 min; 2,559 s with the verifier rebuilt), over the 25-minute trigger. The path-filtered job is implemented on that basis. After the change (targeted builds, three workers), the acceptance run took 311 s (about 5 min), under the trigger. The filter stays until the strategist confirms it is no longer wanted. |
+| Mutant speed | The 27 spec mutants build their `Killed-by` modules, not the default target: 135 s against 1,147 s on the same tree, with all 27 killers (location and statement) identical. |
+| Stale timing claims | `proofs/README.md`, `ir-proofs.md` §7 and `LESSONS.md` give the measured figures and the cache conditions for each. |
+| Elaboration runs code (review-sec, last pass) | The checker is built out of tree and reads the package's oleans only; each build's process group is killed when the build ends; the pinned files and the checker binary are re-checked after the build and before the report; the mutant builds use the same runner. A demo module whose `initialize` spawned a detached `sleep` and then copied a forged checker over the in-tree path changed the in-tree binary during the build, and the old step ran it and reported `ok`; the new report step ran the out-of-tree binary and reported `ok` with the in-tree path forged. A child that calls `setsid()` is not reached; unpinned sources need human review (owner decision #312). |

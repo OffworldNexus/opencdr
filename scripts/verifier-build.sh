@@ -49,6 +49,7 @@ die() {
 }
 
 # The Lean toolchain pin: manifest, digest, the build-time check (#185).
+PIN_TAG=verifier-build
 source "$REPO/scripts/lean-toolchain-pin.sh"
 
 fetch_archive() {
@@ -318,39 +319,6 @@ build_once() {
     printf '%s\n' "${modules[@]}" >"$work/closure.txt"
 }
 
-# elan (the Lean toolchain manager) is installed only when `lake` is on neither PATH nor ~/.elan/bin, which is
-# a fresh CI runner. The release archive is pinned by SHA-256 like the wasi-sdk, and installed without touching
-# shell profiles; elan then fetches the toolchain named by proofs/lean-toolchain on first use. A machine with
-# elan already is never changed. Other platforms keep the install-elan-yourself message.
-ELAN_VERSION="v4.5.0"
-ELAN_ARCHIVE="elan-x86_64-unknown-linux-gnu.tar.gz"
-ELAN_SHA256="797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4"
-
-ensure_lean() {
-    command -v lake >/dev/null && return 0
-    [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ] || return 0
-    local archive="$CACHE/elan/$ELAN_ARCHIVE" partial unpack
-    echo "verifier-build: lake not found; installing elan $ELAN_VERSION into \$HOME/.elan" >&2
-    if [ ! -f "$archive" ]; then
-        mkdir -p "$CACHE/elan"
-        partial="$(mktemp -d "$CACHE/elan/fetch.XXXXXX")"
-        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
-            -o "$partial/archive.tar.gz" \
-            "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/$ELAN_ARCHIVE" ||
-            die "could not fetch elan $ELAN_VERSION"
-        mv "$partial/archive.tar.gz" "$archive"
-        rmdir "$partial"
-    fi
-    echo "$ELAN_SHA256  $archive" | sha256sum -c --status - ||
-        die "elan archive $archive does not match the pinned SHA-256 (delete it and retry)"
-    unpack="$(mktemp -d "$CACHE/elan/unpack.XXXXXX")"
-    tar -xzf "$archive" -C "$unpack" --no-same-owner || die "could not unpack $archive"
-    "$unpack/elan-init" -y --no-modify-path --default-toolchain none || die "elan-init failed"
-    rm -rf "$unpack"
-    PATH="$HOME/.elan/bin:$PATH"
-    export PATH
-}
-
 # A failed build leaves no module and no stamp in dist/verifier: the next make rebuilds both, and a
 # cache saved from this run can never hold a module next to a stamp it was not built from.
 on_exit() {
@@ -360,42 +328,19 @@ on_exit() {
     fi
 }
 
-# The import header of one Lean file, read token by token. A line is a header line when its first token (after any
-# indentation and a CR) is `import`, `public`, `meta` or `prelude`. On a header line the accepted forms are
-# `[public|meta] import M`, repeated in any layout on the line; `--` ends the line. M must be an OpenCDR module (a
-# verifier input) or a module under Lean, Init or Std (not an input). Anything else on a header line aborts: a
-# file the parser cannot read is refused, never guessed at. Prints the OpenCDR modules, one per line.
+# The OpenCDR modules a verifier input imports (the shared reader, lean-toolchain-pin.sh). A verifier input may import
+# only OpenCDR modules and Lean, Init or Std; anything else is refused, never guessed at.
 import_modules() {
-    local file="$1" raw line tok state lineno=0
-    local -a toks
-    while IFS= read -r raw || [ -n "$raw" ]; do
-        lineno=$((lineno + 1))
-        line="${raw%$'\r'}"
-        read -r -a toks <<<"$line" || true
-        [ "${#toks[@]}" -gt 0 ] || continue
-        case "${toks[0]}" in import | public | meta | prelude) ;; *) continue ;; esac
-        state=start
-        for tok in "${toks[@]}"; do
-            case "$state:$tok" in
-            *:--*) break ;;
-            start:public | start:meta) state=mod ;;
-            start:import | mod:import | after:import) state=name ;;
-            name:*)
-                if [[ "$tok" =~ ^OpenCDR(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]]; then
-                    printf '%s\n' "$tok"
-                elif [[ ! "$tok" =~ ^(Lean|Init|Std)(\.[A-Za-z_][A-Za-z0-9_]*)*$ ]]; then
-                    die "${file#"$REPO"/}:$lineno: import of '$tok' is neither an OpenCDR module nor Lean, Init or Std"
-                fi
-                state=after
-                ;;
-            *) die "${file#"$REPO"/}:$lineno: unclassified import line (token '$tok'): refusing to guess the closure" ;;
-            esac
-        done
-        case "$state" in
-        after) ;;
-        *) die "${file#"$REPO"/}:$lineno: incomplete import line: refusing to guess the closure" ;;
+    local file="$1" m text
+    text="$(lean_imports "$file")" || die "cannot read the imports of ${file#"$REPO"/}"
+    while IFS= read -r m; do
+        [ -n "$m" ] || continue
+        case "$m" in
+        OpenCDR | OpenCDR.*) printf '%s\n' "$m" ;;
+        Lean | Lean.* | Init | Init.* | Std | Std.*) ;;
+        *) die "${file#"$REPO"/}: import of '$m' is neither an OpenCDR module nor Lean, Init or Std" ;;
         esac
-    done <"$file"
+    done <<<"$text"
 }
 
 # The modules of the verifier's import closure, sorted by discovery, breadth first from OpenCDRWasm, read from the

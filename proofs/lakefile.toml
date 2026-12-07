@@ -21,3 +21,7 @@ name = "Gate"
 [[lean_lib]]
 name = "OpenCDRWasm"
 srcDir = "runtime"
+
+# The gate checker (proofs/Checker.lean, ADR-0004 decision 6) is not a target of this package: `make proofs` builds it out
+# of tree, in a temporary directory, with the pinned toolchain (scripts/proofs.sh), so an elaborated module cannot place
+# or replace the binary that runs.

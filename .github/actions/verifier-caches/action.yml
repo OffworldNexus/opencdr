@@ -1,0 +1,37 @@
+name: 'Verifier caches'
+description: >-
+  Restores the Lean toolchain (elan) and the wasi-sdk archive, the pinned UCD files and the verifier module, for the jobs
+  that run the Lean gate or build the verifier. Run it after actions/checkout. One place for the cache keys (#275 C1).
+outputs:
+  digest:
+    description: 'The digest of the verifier inputs (scripts/verifier-build.sh --inputs-sha256)'
+    value: ${{ steps.inputs.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - name: Cache elan and the verifier toolchains, under one key for the toolchain pin and the build script
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.elan
+          ~/.cache/opencdr/verifier
+        key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'proofs/lean-toolchain.sha256', 'scripts/lean-toolchain-pin.sh', 'scripts/verifier-build.sh') }}
+        restore-keys: |
+          verifier-tools-${{ runner.os }}-
+    - name: Digest of the verifier's inputs (the module's import closure, scripts/verifier-build.sh)
+      id: inputs
+      shell: bash
+      run: |
+        d="$(bash scripts/verifier-build.sh --inputs-sha256)"
+        test -n "$d"
+        echo "digest=$d" >> "$GITHUB_OUTPUT"
+    - name: Cache the verifier module (exact key only)
+      uses: actions/cache@v4
+      with:
+        path: dist/verifier
+        key: verifier-output-${{ runner.os }}-${{ steps.inputs.outputs.digest }}
+    - name: Cache the pinned UCD files (the tables step)
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/opencdr/ucd
+        key: ucd-18.0.0-${{ hashFiles('tools/gen_ucd_tables.py', 'tools/ucd_tables/**') }}

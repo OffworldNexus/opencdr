@@ -122,6 +122,24 @@ def readsParams : VerifierAbi :=
 #guard_msgs in
 example : (10 : Nat) < 20 := by native_decide
 
+/-! The forms that trust the compiler through `Lean.ofReduceBool` without a `native_decide` token (S5): an `example`
+leaves no constant, so the refusal is the only guard. `decide +kernel` stays allowed (the kernel checks it). -/
+
+/-- error: decide with native is refused in proofs/ (ADR-0004): it trusts the compiler through Lean.ofReduceBool -/
+#guard_msgs in
+example : (10 : Nat) < 20 := by decide +native
+
+/-- error: decide with native is refused in proofs/ (ADR-0004): it trusts the compiler through Lean.ofReduceBool -/
+#guard_msgs in
+example : (10 : Nat) < 20 := by decide (config := { native := true })
+
+/-- error: bv_decide is refused in proofs/ (ADR-0004): it trusts its proof through Lean.ofReduceBool -/
+#guard_msgs in
+example : (3 : BitVec 4) + 1 = 4 := by bv_decide
+
+#guard_msgs in
+example : (10 : Nat) < 20 := by decide +kernel
+
 /-! ## The hard-deny list and the context set cover exactly the generated invisible set (IMG-4)
 
 `hardDenyRanges` is the spec's fixed list; `invisibleRanges` is the UCD set of Cc, Cf, Zl, Zp and
