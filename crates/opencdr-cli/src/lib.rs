@@ -21,6 +21,7 @@ mod input;
 mod output;
 mod policies;
 mod render;
+mod report;
 mod streams;
 
 pub use dispatch::{VERSION, run};

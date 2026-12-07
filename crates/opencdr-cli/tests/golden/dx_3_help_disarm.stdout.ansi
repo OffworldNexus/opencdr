@@ -1,8 +1,8 @@
 Flags before the first --or form alternative 1; each --or starts the next, and
 the first alternative that disarms wins. --policy FILE reads the alternatives
 from a file; flags override it (--name cannot, with a file of several). --force
-replaces an existing output. -q silences the notes; -v adds the encoder that
-wrote the output.
+replaces an existing output. -q prints nothing on success; -v adds the encoder
+and the limits the run used.
 
 [1mUsage:[0m
   opencdr disarm [OPTIONS] [INPUT]...
@@ -16,11 +16,11 @@ wrote the output.
   [1m[4m--or[0m             start the next alternative; the first that disarms wins
   [1m[4m--policy <FILE>[0m  read the policy from FILE; the flags override it
   [1m[4m--force[0m          replace an existing output file
-  [1m[4m-q, --quiet[0m      no notes on standard error
-  [1m[4m-v, --verbose[0m    add the encoder that wrote the output to the notes
-  [1m[4m--color <WHEN>[0m   colour: error bold red, key bold, code bold underline, number
-                   magenta, hint dimmed; a pipe is never coloured [possible
-                   values: auto, always, never]
+  [1m[4m-q, --quiet[0m      print nothing on success
+  [1m[4m-v, --verbose[0m    add the encoder and the limits to the notes
+  [1m[4m--color <WHEN>[0m   colour: error bold red, ok green, note cyan, key bold, code
+                   bold underline, number magenta, hint dimmed; a pipe is never
+                   coloured [possible values: auto, always, never]
 
 [1mpolicy flags:[0m
   [1m[4m--name <NAME>[0m                          text of 1 to 64 letters, digits, _ . or

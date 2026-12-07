@@ -1,0 +1,3 @@
+ok[disarmed]: wrote 8x6 png, 139 bytes, to the output file
+note[fitted]: a page was fitted to its box; written at 8x6
+note[output]: default output format: png (webp is not offered in this build)

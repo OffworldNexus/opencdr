@@ -30,6 +30,8 @@ environment:
 
 colours:
   error         bold red
+  ok            green
+  note          cyan
   key           bold
   code          bold underline
   number        magenta

@@ -19,8 +19,8 @@ pub(crate) const ABOUT: &str = "disarm a file into a fresh one that fits a polic
 
 const DISARM_HELP: &str = "Flags before the first --or form alternative 1; each --or starts the next, and the first \
 alternative that disarms wins. --policy FILE reads the alternatives from a file; flags override it (--name cannot, \
-with a file of several). --force replaces an existing output. -q silences the notes; -v adds the encoder that wrote \
-the output.";
+with a file of several). --force replaces an existing output. -q prints nothing on success; -v adds the encoder and the \
+limits the run used.";
 
 const BUDGET_HELP: &str = "Prints the memory and fuel a WxH PNG needs under the policy, and the budgets the policy runs \
 under. A figure that is not measured yet prints as unmeasured.";
@@ -100,12 +100,12 @@ fn disarm() -> Command {
         )
         .arg(policy_file())
         .arg(flag("force", None, "replace an existing output file"))
-        .arg(flag("quiet", Some('q'), "no notes on standard error").overrides_with("verbose"))
+        .arg(flag("quiet", Some('q'), "print nothing on success").overrides_with("verbose"))
         .arg(
             flag(
                 "verbose",
                 Some('v'),
-                "add the encoder that wrote the output to the notes",
+                "add the encoder and the limits to the notes",
             )
             .overrides_with("quiet"),
         )

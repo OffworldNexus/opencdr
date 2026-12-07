@@ -1,0 +1,34 @@
+[1m[31merror[0m[[1m[4musage[0m]: unknown option "--kidn"
+  [2mdid you mean --kind?[0m
+  [1mchange[0m: run opencdr help disarm for its options
+  [1mvalid options:[0m
+    -h, --help
+    -o FILE
+    --or
+    --policy FILE
+    --force
+    -q, --quiet
+    -v, --verbose
+    --name NAME
+    --kind KIND
+    --input-formats INPUT_FORMATS
+    --max-dimensions MAX_DIMENSIONS
+    --max-pixels MAX_PIXELS
+    --oversize OVERSIZE
+    --channels CHANNELS
+    --bit-depth BIT_DEPTH
+    --color-space COLOR_SPACE
+    --tone-mapping TONE_MAPPING
+    --background BACKGROUND
+    --metadata METADATA
+    --metadata-groups METADATA_GROUPS
+    --output-format OUTPUT_FORMAT
+    --quality QUALITY
+    --lossless[=<true|false>]
+    --max-input-bytes MAX_INPUT_BYTES
+    --max-ir-bytes MAX_IR_BYTES
+    --max-output-bytes MAX_OUTPUT_BYTES
+    --max-memory MAX_MEMORY
+    --max-fuel MAX_FUEL
+    --max-time MAX_TIME
+    --color WHEN

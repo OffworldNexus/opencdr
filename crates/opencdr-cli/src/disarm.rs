@@ -4,14 +4,15 @@
 
 use std::path::Path;
 
-use opencdr::{Alternatives, Code, Disarmed, Engine, Note, Rejected, notes};
+use opencdr::{Alternatives, Code, Disarmed, Engine, Rejected};
 
-use crate::args::{Disarm, Verbosity, usage};
+use crate::args::{Disarm, usage};
 use crate::exit::{DISARMED, Failure};
 use crate::input::read_input;
 use crate::output::{check_target, write_file};
 use crate::policies;
-use crate::render::{Block, Doc, Sink, Stream, Text};
+use crate::render::{Sink, Stream};
+use crate::report;
 
 /// Runs `disarm` over the injected streams and returns the exit status.
 pub fn run(disarm: &Disarm, sink: &mut Sink<'_, '_>) -> u8 {
@@ -70,34 +71,24 @@ fn input_cap(alternatives: &Alternatives) -> u64 {
         .unwrap_or_default()
 }
 
-/// Writes the bytes to the target, then the notes of what changed, the encoder's only at `-v`.
+/// Writes the verified bytes to the target, then reports the run on standard error: the result line and the notes of
+/// what changed, each at the verbosity that shows it (`report::finished`). Standard output carries the bytes only.
 fn finish(
     done: &Disarmed,
     alternatives: &Alternatives,
     target: Option<&Path>,
     sink: &mut Sink<'_, '_>,
 ) -> u8 {
-    let written = match target {
-        Some(path) => write_file(path, &done.bytes),
-        None => sink.image(&done.bytes),
+    let (written, destination) = match target {
+        Some(path) => (write_file(path, &done.bytes), "the output file"),
+        None => (sink.image(&done.bytes), "standard output"),
     };
     if let Err(failure) = written {
         return sink.fail(failure);
     }
-    sink.doc(Stream::Stderr, &notes_doc(done, alternatives));
+    sink.doc(
+        Stream::Stderr,
+        &report::finished(done, alternatives, destination),
+    );
     DISARMED
-}
-
-/// The notes of a run as a document: each at the verbosity that shows it (the encoder's is `-v` only).
-fn notes_doc(done: &Disarmed, alternatives: &Alternatives) -> Doc {
-    let mut doc = Doc::default();
-    for note in notes(done, alternatives) {
-        let at = if matches!(note, Note::Encoder { .. }) {
-            Verbosity::Verbose
-        } else {
-            Verbosity::Normal
-        };
-        doc = doc.with(at, Block::Code(vec![Text::plain(note.to_string())]));
-    }
-    doc
 }

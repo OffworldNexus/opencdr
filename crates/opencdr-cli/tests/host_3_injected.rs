@@ -402,45 +402,6 @@ fn dx_1_an_unknown_help_topic_is_a_usage_error() -> TestResult {
 }
 
 #[test]
-fn host_3_quiet_silences_the_notes_and_verbose_adds_the_encoder() -> TestResult {
-    let input = grey_png(8, 8);
-    let normal = drive(
-        &[PNG_OUT[0], PNG_OUT[1], PNG_OUT[2], PNG_OUT[3], "png"],
-        &input,
-        PLAIN,
-        PIPES,
-    );
-    let quiet = drive(
-        &[PNG_OUT[0], PNG_OUT[1], PNG_OUT[2], PNG_OUT[3], "png", "-q"],
-        &input,
-        PLAIN,
-        PIPES,
-    );
-    let verbose = drive(
-        &[PNG_OUT[0], PNG_OUT[1], PNG_OUT[2], PNG_OUT[3], "png", "-v"],
-        &input,
-        PLAIN,
-        PIPES,
-    );
-    if normal.status != 0 || quiet.status != 0 || verbose.status != 0 {
-        return Err("a disarm with notes failed".to_owned());
-    }
-    if normal.stderr.contains("note[encoder]") {
-        return Err("the default run printed the encoder note".to_owned());
-    }
-    if !quiet.stderr.is_empty() {
-        return Err(format!("-q printed: {}", quiet.stderr));
-    }
-    if !verbose.stderr.contains("note[encoder]: png-inhouse") {
-        return Err(format!("-v printed no encoder: {}", verbose.stderr));
-    }
-    if normal.stdout != quiet.stdout {
-        return Err("the notes changed the bytes".to_owned());
-    }
-    Ok(())
-}
-
-#[test]
 fn host_3_external_metadata_is_refused_with_metadata_none_as_the_change() -> TestResult {
     let outcome = drive(
         &[

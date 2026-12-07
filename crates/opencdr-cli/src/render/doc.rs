@@ -27,6 +27,10 @@ pub(crate) enum Role {
     Text,
     /// The word `error` of a message's tag.
     Error,
+    /// The word `ok` of the result line's tag.
+    Ok,
+    /// The word `note` of a note's tag.
+    Note,
     /// Labels such as `why:` and `change:`, the headings of sections and the keys of pairs.
     Key,
     /// A code in its brackets (`[usage]`), a command, and a name of a setting or of an environment variable.
@@ -139,11 +143,15 @@ fn safe_char(c: char) -> char {
     }
 }
 
-/// The level of a message: the word that tags it. Only errors are produced so far.
+/// The level of a message: the word that tags it. `warn` joins when its first producer does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Level {
     /// `error`: the command stopped, or the input was refused.
     Error,
+    /// `ok`: the run wrote its output (the result line).
+    Ok,
+    /// `note`: what changed in the output.
+    Note,
 }
 
 impl Level {
@@ -151,6 +159,8 @@ impl Level {
     fn tag(self) -> Text {
         match self {
             Self::Error => Text::of(Role::Error, "error"),
+            Self::Ok => Text::of(Role::Ok, "ok"),
+            Self::Note => Text::of(Role::Note, "note"),
         }
     }
 }

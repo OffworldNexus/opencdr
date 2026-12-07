@@ -21,12 +21,12 @@ pub(crate) enum Command {
 /// How much a run says on standard error.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Verbosity {
-    /// `-q`: no notes; errors are still printed.
+    /// `-q`: nothing on success; every error is still printed in full.
     Quiet,
-    /// The default notes.
+    /// The default: the result line and the notes of what changed.
     #[default]
     Normal,
-    /// `-v`: the notes plus the encoder that wrote the output.
+    /// `-v`: the default, plus the encoder that wrote the output and the limits the run used.
     Verbose,
 }
 

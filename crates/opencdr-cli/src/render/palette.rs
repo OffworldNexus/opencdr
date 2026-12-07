@@ -11,6 +11,8 @@ pub(crate) fn style(role: Role, mode: Mode) -> Style {
     match (mode, role) {
         (Mode::Plain, _) | (_, Role::Text) => Style::new(),
         (_, Role::Error) => Style::new().bold().fg_color(Some(AnsiColor::Red.into())),
+        (_, Role::Ok) => Style::new().fg_color(Some(AnsiColor::Green.into())),
+        (_, Role::Note) => Style::new().fg_color(Some(AnsiColor::Cyan.into())),
         (_, Role::Key) => Style::new().bold(),
         (_, Role::Code) => Style::new().bold().underline(),
         (_, Role::Number) => Style::new().fg_color(Some(AnsiColor::Magenta.into())),
@@ -32,8 +34,10 @@ pub(crate) fn paint(role: Role, mode: Mode, text: &str) -> String {
 }
 
 /// Each role the palette styles, its word and how it looks, in the order the help lists them.
-pub(crate) const LEGEND: [(Role, &str, &str); 5] = [
+pub(crate) const LEGEND: [(Role, &str, &str); 7] = [
     (Role::Error, "error", "bold red"),
+    (Role::Ok, "ok", "green"),
+    (Role::Note, "note", "cyan"),
     (Role::Key, "key", "bold"),
     (Role::Code, "code", "bold underline"),
     (Role::Number, "number", "magenta"),

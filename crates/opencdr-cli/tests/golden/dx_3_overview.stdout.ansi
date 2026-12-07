@@ -33,6 +33,8 @@ opencdr: disarm a file into a fresh one that fits a policy
 
 [1mcolours:[0m
   [1m[31merror[0m         bold red
+  [32mok[0m            green
+  [36mnote[0m          cyan
   [1mkey[0m           bold
   [1m[4mcode[0m          bold underline
   [35mnumber[0m        magenta
