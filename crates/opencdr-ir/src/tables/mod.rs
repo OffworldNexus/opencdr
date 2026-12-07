@@ -6,13 +6,13 @@
 
 mod lookup;
 pub mod text;
-mod v1;
+pub(crate) mod v1;
 
 /// The joining type of a code point (`DerivedJoiningType.txt`). `U` when no row lists it.
-#[allow(dead_code)] // read by the generated `v1::JOINING` cross-check only, until the Rust reference (#133)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Joining {
-    /// Non-joining.
+    /// Non-joining. The generated table lists no `U` row, so the reference's lookup default is its only constructor.
+    #[cfg_attr(not(any(test, feature = "testkit")), allow(dead_code))]
     U,
     /// Left joining.
     L,

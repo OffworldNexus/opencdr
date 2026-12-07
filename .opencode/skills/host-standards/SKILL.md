@@ -26,15 +26,16 @@ flowchart LR
 
 ## 2. Python host (`hosts/python`)
 
-- Runtime dependency: only the WASM runtime binding (`wasmtime`), version-bounded; everything else is the standard library. Python >= 3.12. Typed (`py.typed`), `@dataclass(frozen=True, slots=True)` results, `enum.StrEnum` for closed sets, `pathlib.Path` for paths.
-- Wheels carry the WASM modules (hash-pinned); `pip install opencdr` / `uv add opencdr` needs no compiler and no network at runtime.
-- Run with `uv run --project hosts/python pytest`; lint with `uvx --offline ruff check hosts/python` and `ruff format --check`.
+- Runtime dependency: none. The package is a thin layer over one native extension, `opencdr._native` (pyo3, built by maturin from `hosts/python/Cargo.toml`); the WASM runtime lives inside the Rust host, not in a Python package. Python >= 3.12. Typed (`py.typed`): `Policy` takes keyword arguments only, typed by a `TypedDict`; results are `@dataclass(frozen=True, slots=True)` with a `status` field; `Literal` for closed sets; `pathlib.Path` for paths.
+- Only usage errors raise (`UsageError`) and unexpected faults (`OpencdrError`); a refused document is a returned `Rejected` object. Every key is read in snake_case only.
+- Wheels are not published yet (#35). From a checkout: `make modules`, then `uv sync --project hosts/python`; the host tests run `uv run --project hosts/python pytest hosts/python/tests` (`make host-test`, debug profile).
+- Lint with `uvx ruff check hosts/python scripts/e2e` and `uvx ruff format --check hosts/python scripts/e2e`.
 
 ## 3. Node host (`hosts/node`)
 
-- Zero runtime dependencies if the accepted design allows it: the built-in `WebAssembly` API in an LTS Node (>= 22), ESM, JSDoc or TypeScript types shipped. Tests run with the built-in runner (`node --test`).
-- V8 has no instruction metering: the CPU budget is whatever the accepted ABI decision says (worker thread + deadline + terminate, or metered modules). Never ship without one.
-- npm package carries the WASM modules (hash-pinned); `npm i opencdr` needs no build step.
+- Zero runtime dependencies: the package is ESM over one N-API addon (`opencdr.node`, napi-rs, built by `scripts/node-addon.sh`); the WASM runtime lives inside the Rust host. Node >= 22. `index.d.ts` ships the types. Tests run with the built-in runner: `node --test hosts/node/test/*.test.js` (`make host-test`).
+- The CPU budget is enforced by the Rust host (wasmtime fuel and the deadline), not by JavaScript. `disarm` runs on the libuv thread pool, so the JavaScript thread never runs a module. Never ship a host without that budget.
+- The npm package carries the native addon per platform (release packaging is #35, not done): `npm i opencdr` needs no compiler once it is published. From a checkout: `make modules`, then `make node-addon`.
 
 ## 4. Repo tools, scripts and corpus generators (`tools/`, `scripts/`, `corpus/**/gen.py`)
 

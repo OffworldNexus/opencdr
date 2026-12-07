@@ -57,3 +57,17 @@ pub fn input_bytes_refusal(limits: &Limits, input_len: u64) -> Option<Rejected> 
         _ => None,
     }
 }
+
+/// The budget of one VM's memory a policy runs under when it names none: 256 MiB. The generated default replaces it
+/// with the measurement.
+pub const INTERIM_DEFAULT_MAX_MEMORY: u64 = 256 << 20;
+/// The input cap a policy runs under when it names none: 256 MiB.
+pub const INTERIM_DEFAULT_MAX_INPUT_BYTES: u64 = 256 << 20;
+/// The IR cap a policy runs under when it names none: 1 GiB, bounding the whole intermediate stream of a document.
+pub const INTERIM_DEFAULT_MAX_IR_BYTES: u64 = 1 << 30;
+/// The output cap a policy runs under when it names none: 256 MiB.
+pub const INTERIM_DEFAULT_MAX_OUTPUT_BYTES: u64 = 256 << 20;
+/// The CPU cap of one VM a policy runs under when it names none: 2^36 fuel units.
+pub const INTERIM_DEFAULT_MAX_FUEL: u64 = 1 << 36;
+/// The wall-clock cap of one attempt a policy runs under when it names none: 30 seconds.
+pub const INTERIM_DEFAULT_MAX_TIME: core::time::Duration = core::time::Duration::from_secs(30);

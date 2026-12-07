@@ -53,6 +53,22 @@ metadata = "groups"
   elsewhere and is not part of this change; it still needs the `policy` line (harness work).
 - **A `[policy]` change is a loosening.** Adding or changing `[policy]` on an existing entry loosens its expectation: it is allowed only when the issue's `## Paths` and `## Goal` cover it. `[policy]` never relaxes `must_not_contain` or the canary, except for fields the policy keeps.
 
+## Manifest: the optional typed rejection code
+
+An identify entry (`family = "identify"`, `expect = "rejected"`) may assert the refusal code it must get, so the oracle checks the code and not only `rejected`:
+
+```toml
+family = "identify"
+expect = "rejected"
+expect_code = "unsupported-format"
+expect_input_format = "jpeg2000"
+```
+
+- **Two flat keys from closed sets.** `expect_code` is `unsupported-format` or `unknown-format`. `expect_input_format` is one of `jpeg2000`, `cr2`, `crw`, `orf`, `rw2`, `raf`, `mrw`, `x3f`, `cr3`, `avif`, `heic`, `heif`, `svg` or `raw`, the names of `docs/design/images-ir.md` §4.3. They are not the `format` vocabulary: `jp2` and `j2k` both name `jpeg2000` here, so the two are never cross-checked.
+- **The combinations are fixed.** `unsupported-format` needs `expect_input_format`. `unknown-format` forbids it, since that refusal carries no input format. `expect_input_format` alone is an error. Both keys need `family = "identify"` and `expect = "rejected"`: an `either` or `disarmed` entry cannot assert a rejection code. A violation is `CVE_MANIFEST_EXPECT_CODE`, and its message names the field, never the value. A value that is not a string is `CVE_MANIFEST_FIELD_TYPE`.
+- **The oracle receives them.** `Manifest.expect_code` and `Manifest.expect_input_format` reach the injected runner of `scripts/cve_ledger.py`. Once an oracle runner is wired, a `Rejected` outcome's `code` (and `input_format`) must be asserted to equal them; when they are empty, the runner must assert no typed code, as before.
+- **The identify entries carry them** (34 of 35 today), generated from `corpus/image/_lib/identify_codes.py`; the one without, `orf-iirs-little-endian`, waits on a guest bug. Every other entry lacks the keys, so each runs exactly as before. An entry that adds one tightens its expectation, which is never a loosening; it still needs its files in the issue's `## Paths`, like any change to an existing entry. Widening a closed set is a one-line change to `scripts/cve_expect_code.py`, plus the skill `cve-corpus`.
+
 The directory name is a free slug (letters, digits, `.`, `_`, `-`). Directories beginning with `_` or `.` are tooling (`_lib/`) and are skipped, unless they hold a `cve.toml`, which is an error (`CVE_MANIFEST_HIDDEN`).
 
 ## How rows are covered
@@ -84,7 +100,7 @@ Errors read `CODE path: message`, with the directory name escaped. Codes are def
 
 | Folder | Entries | What |
 |---|---|---|
-| `image/` | 659 | Generic hostile families and past CVEs for PNG, APNG, JPEG, GIF, WebP, BMP and TIFF, plus inert identify-only inputs (JPEG 2000, vendor camera RAW, SVG prologues), 26,618,352 bytes of inputs. Layout, families, CVE table and gaps: `corpus/image/README.md`. Check drift with `uv run --no-project corpus/image/regen_check.py` |
+| `image/` | 660 | Generic hostile families and past CVEs for PNG, APNG, JPEG, GIF, WebP, BMP and TIFF, plus inert identify-only inputs (JPEG 2000, vendor camera RAW, SVG prologues), 26,618,512 bytes of inputs. Layout, families, CVE table and gaps: `corpus/image/README.md`. Check drift with `uv run --no-project corpus/image/regen_check.py` |
 
 `make guard` refuses a plain file over 64 KiB here, and a Git LFS file that was stored as raw bytes. Check for
 pointer files with `uv run --no-project tools/lfs_check.py corpus`; the fix is `git lfs install --local && git lfs pull`.

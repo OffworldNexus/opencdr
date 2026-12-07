@@ -10,12 +10,13 @@
 //!
 //! Value and range rules (dimensions, pixel and fitting limits, delays, loop counts, dates,
 //! rationals, coordinates), the text predicate, the per-field text caps, the 4096-byte control
-//! window and the policy's bounds belong to the verifier. This crate carries those values as
-//! written, so the verifier can judge them.
+//! window and the policy's bounds belong to the shipped verifier, a Lean module run as WASM. This
+//! crate carries those values as written, so that verifier can judge them.
 //!
 //! [`parse`] materialises a whole document, so memory is about the stream's length. It is for tests
-//! and tools: cap the stream length before calling it. Encoders and the Rust reference verifier read
-//! frame by frame with [`Frame::read_expected`], which borrows each `Rows` body from the input.
+//! and tools: cap the stream length before calling it. Encoders read frame by frame with
+//! [`Frame::read_expected`], which borrows each `Rows` body from the input. The Rust reference
+//! verifier (the `reference` module) does the same; it exists only in `testkit` and test builds.
 //!
 //! The verifier's parameters ([`VerifierParams`]), its flags and the decoder and encoder options
 //! share this crate's one encoding. Their constructors (`new`, `from_bytes`, `from_wire`) are wire and
@@ -44,7 +45,11 @@ mod meta_fields;
 mod options;
 mod params;
 mod prefix;
+#[cfg(any(test, feature = "testkit"))]
+pub mod reference;
 pub mod tables;
+#[cfg(any(test, feature = "testkit"))]
+pub mod vectors;
 mod wire;
 
 pub use prefix::{PREFIX_BYTES, frame_len, split_prefix};

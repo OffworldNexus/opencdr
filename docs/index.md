@@ -4,7 +4,7 @@
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
+    $ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2048x2048
     $ opencdr budget image 4000x3000
     ```
 
@@ -74,5 +74,5 @@ flowchart LR
 
 - [Quickstart](quickstart.md): three commands, and the same disarm call in Python, Node and Rust.
 - [Policy](policy.md): every key, its safest default, its rejection code and its exit status.
-- [Images guide](guides/images.md): planned input formats, the WebP default output and the metadata options.
+- [Images guide](guides/images.md): planned input formats, the default output and the metadata options.
 - [Resources](reference/resources.md): memory, fuel and intermediate-data formulas for images (draft, not yet measured).

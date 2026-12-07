@@ -19,6 +19,7 @@ use opencdr_policy::{
 
 use crate::config::EncoderInfo;
 use crate::disarm::PageInfo;
+use crate::error::HostError;
 use crate::host::Host;
 use crate::link::{CloseOnExit, Event, Link, Turn, Yield};
 use crate::outcome::{
@@ -96,6 +97,7 @@ struct Ctx {
     deadline: Instant,
     budgets: Budgets,
     input: Format,
+    output: Format,
     permits: Permits,
     attempt: AttemptParams,
 }
@@ -114,7 +116,9 @@ impl Host {
     }
 
     fn attempt(&self, plan: &Plan<'_>, fact: &mut Option<EarlierFact>) -> Result<Done, Failure> {
-        let budgets = Budgets::resolve(plan.limits).ok_or_else(internal_rejection)?;
+        let budgets = Budgets::resolve(plan.limits)
+            .ok_or_else(internal_rejection)?
+            .for_output(plan.route.output);
         let decoder =
             module_for(&self.decoders, plan.route.input).ok_or_else(internal_rejection)?;
         let encoder = self
@@ -123,8 +127,11 @@ impl Host {
         let deadline = Instant::now()
             .checked_add(budgets.max_time)
             .ok_or_else(internal_rejection)?;
-        let mut verifier =
-            VerifierVm::new(self, plan.attempt, deadline).map_err(|_| internal_rejection())?;
+        let mut verifier = match VerifierVm::new(self, plan.attempt, deadline) {
+            Ok(verifier) => verifier,
+            Err(HostError::DeadlinePassed) => return Err(time_rejection(&budgets)),
+            Err(_) => return Err(internal_rejection()),
+        };
         let flags = plan.attempt.verifier().flags();
         let permits = Permits {
             animation: flags.animation(),
@@ -145,6 +152,7 @@ impl Host {
             deadline,
             budgets,
             input: plan.route.input,
+            output: plan.route.output,
             permits,
             attempt: *plan.attempt,
         };
@@ -213,11 +221,13 @@ fn decode_call(attempt: &AttemptParams) -> DecodeCall {
     }
 }
 
-/// What the verified stream declared: its pages, and the colour space of its first header.
+/// What the verified stream declared: its pages, and the colour space and metadata count of its first header (the
+/// metadata belongs to the document and comes from the first page).
 #[derive(Default)]
 struct Seen {
     pages: Vec<PageInfo>,
     color_space: Option<ColorSpace>,
+    meta_count: Option<u32>,
 }
 
 /// What the scheduler collected on a clean run.
@@ -254,9 +264,10 @@ fn drive(
                     return Err(Box::new(Rejected::new(Code::InvalidIr)));
                 }
                 verifier_verdict(verifier.step(&frame), &ctx.budgets)?;
-                if let Some((page, color_space)) = header_of(&frame) {
+                if let Some((page, color_space, meta_count)) = header_of(&frame) {
                     seen.pages.push(page);
                     seen.color_space.get_or_insert(color_space);
+                    seen.meta_count.get_or_insert(meta_count);
                 }
                 let is_end = frame.get(..4) == Some(&TAG_END.to_le_bytes()[..]);
                 link.accept(frame, is_end);
@@ -275,7 +286,13 @@ fn drive(
                 if let (None, Ok(status)) = (end.record, end.status) {
                     *fact = fact_of(status, Source::of(ctx.input), ctx.permits);
                 }
-                let word = decoder_verdict(end, ctx.input, ctx.permits, &ctx.budgets)?;
+                let word = decoder_verdict(
+                    end,
+                    ctx.input,
+                    ctx.permits,
+                    ctx.attempt.page_caps(),
+                    &ctx.budgets,
+                )?;
                 // A decoder that returned success without End closed the stream early.
                 if !link.ended() {
                     return Err(Box::new(Rejected::new(Code::InvalidIr)));
@@ -288,7 +305,7 @@ fn drive(
             }
             Yield::EncoderEnd => {
                 let end = link.take_encoder_end().ok_or_else(internal_rejection)?;
-                encoder_verdict(end, &ctx.budgets)?;
+                encoder_verdict(end, ctx.output, &ctx.budgets)?;
                 // An encoder that returned success before End read a truncated stream: its own bug.
                 if !link.ended() {
                     return Err(internal_rejection());
@@ -303,9 +320,9 @@ fn drive(
     }
 }
 
-/// The page a frame declares, and the colour space its header names, if the frame is an image header. The verifier
-/// has accepted it, so it is canonical; any other frame is not a header.
-fn header_of(frame: &[u8]) -> Option<(PageInfo, ColorSpace)> {
+/// The page a frame declares, the colour space its header names and its metadata count, if the frame is an image
+/// header. The verifier has accepted it, so it is canonical; any other frame is not a header.
+fn header_of(frame: &[u8]) -> Option<(PageInfo, ColorSpace, u32)> {
     match Frame::read_expected(frame, TAG_HEADER, 0) {
         Ok((Frame::Header(header), _)) => Some((
             PageInfo {
@@ -314,6 +331,7 @@ fn header_of(frame: &[u8]) -> Option<(PageInfo, ColorSpace)> {
                 frames: header.frame_count,
             },
             header.color_space,
+            header.meta_count,
         )),
         _ => None,
     }
@@ -328,7 +346,8 @@ fn finish(
     seen: Seen,
 ) -> Result<Finished, Failure> {
     verifier_verdict(verifier.end(), &ctx.budgets)?;
-    let report = ctx.attempt.check_report(word)?;
+    let meta_count = seen.meta_count.ok_or_else(internal_rejection)?;
+    let report = ctx.attempt.check_report(word, meta_count)?;
     let color_space = seen.color_space.ok_or_else(internal_rejection)?;
     Ok(Finished {
         report,

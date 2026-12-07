@@ -20,7 +20,7 @@ fn img_10_animation_with_tiff_names_the_targets_that_can_hold_it() -> TestResult
         .ok_or("animation with tiff must not yield parameters")?;
     assert_eq!(refusal.code(), Code::OutputNotAvailable);
     assert_eq!(refusal.key(), Some("output_format"));
-    assert_eq!(refusal.allowed(), &[Format::Webp, Format::Png]);
+    assert_eq!(refusal.allowed(), &[Format::Png]);
     Ok(())
 }
 
@@ -56,6 +56,7 @@ fn img_10_each_alternative_of_a_list_carries_its_own_field_mask() -> TestResult 
     let keep = |name: &str, group: MetaGroup| -> Result<Policy, Box<dyn std::error::Error>> {
         Ok(Policy::builder()
             .kind(Kind::Image)
+            .output_format(Format::Png)
             .metadata(MetadataMode::Keep)
             .metadata_groups([group])
             .name(name)
@@ -64,7 +65,11 @@ fn img_10_each_alternative_of_a_list_carries_its_own_field_mask() -> TestResult 
     let list = Alternatives::new(vec![
         keep("camera", MetaGroup::Camera)?,
         keep("gps", MetaGroup::Gps)?,
-        Policy::builder().kind(Kind::Image).name("plain").build()?,
+        Policy::builder()
+            .kind(Kind::Image)
+            .output_format(Format::Png)
+            .name("plain")
+            .build()?,
     ])?;
     let masks: Vec<MetaFields> = list
         .iter()

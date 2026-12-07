@@ -10,23 +10,39 @@ use crate::key;
 use crate::kind::Kind;
 use crate::policy::Policy;
 use crate::rejected::Rejected;
-use crate::value::{BitDepth, Channels};
+use crate::value::{BitDepth, Channels, MetadataMode};
 
 impl Format {
-    /// Whether this build writes the format as an output. TIFF stays off until its encoder passes
-    /// the trust gate (ADR-0002 decision 7), so every `pages` alternative is refused until then.
+    /// Whether this build writes the format as an output: PNG only. WebP, JPEG and TIFF each stay off
+    /// until their encoder passes its trust gate (ADR-0002 decision 7), so a request for them is
+    /// `output-not-available`, and `allowed` names PNG.
     #[must_use]
     pub const fn enabled(self) -> bool {
-        !matches!(self, Self::Tiff)
+        matches!(self, Self::Png)
     }
 
-    /// The default output of a kind: WebP for an image and an animation, TIFF for pages.
+    /// The preferred output of a kind, whether or not this build offers it: WebP for an image and an
+    /// animation, TIFF for pages.
     #[must_use]
-    pub const fn default_for(kind: Kind) -> Self {
+    pub const fn preferred_for(kind: Kind) -> Self {
         match kind {
             Kind::Image | Kind::Animation => Self::Webp,
             Kind::Pages => Self::Tiff,
         }
+    }
+
+    /// The order a default prefers the outputs in: the first one that holds the kind and is offered wins.
+    pub const PREFERENCE: [Self; 4] = [Self::Webp, Self::Png, Self::Jpeg, Self::Tiff];
+
+    /// The output an alternative writes when it names none: the first of [`Format::PREFERENCE`] that `offered`
+    /// accepts and that can hold `kind`. When no output qualifies (pages, until TIFF is offered), it is the preferred
+    /// output, which the policy then refuses with `output-not-available`. The builder passes [`Format::enabled`].
+    #[must_use]
+    pub fn resolved_default_for(kind: Kind, offered: impl Fn(Self) -> bool) -> Self {
+        Self::PREFERENCE
+            .into_iter()
+            .find(|output| offered(*output) && output.holds_kind(kind))
+            .unwrap_or_else(|| Self::preferred_for(kind))
     }
 
     /// Whether the output can hold `kind`: WebP and PNG hold one still or an animation, TIFF holds
@@ -35,7 +51,8 @@ impl Format {
     pub const fn holds_kind(self, kind: Kind) -> bool {
         !matches!(
             (self, kind),
-            (Self::Webp | Self::Png, Kind::Pages) | (Self::Tiff, Kind::Animation)
+            (Self::Webp | Self::Png | Self::Jpeg, Kind::Pages)
+                | (Self::Tiff | Self::Jpeg, Kind::Animation)
         )
     }
 
@@ -105,10 +122,6 @@ pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
             .with_kind(kind),
         );
     }
-    if !output.enabled() {
-        let allowed = enabled_that(|other| other.holds_kind(kind) && other.holds(channels, depth));
-        return Some(not_available(key::OUTPUT_FORMAT, allowed).with_kind(kind));
-    }
     if !output.holds_depth(depth) {
         let allowed = enabled_that(|other| other.holds(channels, depth));
         return Some(not_available(key::BIT_DEPTH, allowed).with_value(depth.name()));
@@ -119,6 +132,25 @@ pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
     if !output.holds_channels(channels) {
         let allowed = enabled_that(|other| other.holds(channels, depth));
         return Some(not_available(key::CHANNELS, allowed).with_value(channels.name()));
+    }
+    // The release gate comes after the capability table: a request the output cannot hold names that reason, and an
+    // output that holds it but is not released names the released outputs that do.
+    if !output.enabled() {
+        let allowed = enabled_that(|other| other.holds_kind(kind) && other.holds(channels, depth));
+        let mut rejection = not_available(key::OUTPUT_FORMAT, allowed).with_kind(kind);
+        // A WebP-only setting resolves the output to WebP, so its remedy is PNG without that setting.
+        if let Some(setting) = policy.webp_only_setting() {
+            rejection = rejection.with_drop_setting(setting);
+        }
+        return Some(rejection);
+    }
+    if policy.metadata() == MetadataMode::External {
+        // No sidecar is written in this release: the fields are refused, never dropped without a word.
+        return Some(
+            Rejected::new(Code::OutputNotAvailable)
+                .with_key(key::METADATA)
+                .with_value("external"),
+        );
     }
     None
 }

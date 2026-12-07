@@ -1,6 +1,6 @@
 # Image corpus
 
-659 inert entries for PNG, APNG, JPEG, GIF, WebP, BMP and TIFF, and for the formats the identify guest only names and refuses (JPEG 2000, vendor camera RAW, SVG prologues): `<id>/{cve.toml,gen.py,input.<ext>}`. Each
+660 inert entries for PNG, APNG, JPEG, GIF, WebP, BMP and TIFF, and for the formats the identify guest only names and refuses (JPEG 2000, vendor camera RAW, SVG prologues): `<id>/{cve.toml,gen.py,input.<ext>}`. Each
 asks one question of the pipeline: did the output stay free of the malicious part, and did the host stay
 within its budgets? Rules, schema and oracle: skill `cve-corpus`; storage: `corpus/README.md`.
 
@@ -72,14 +72,15 @@ length or count that exceeds the file, stays `rejected`; so do huge declared dim
 | `chunk-structure`, `segment-structure`, `block-structure`, `structure` | 71 | duplicated, misplaced and nested chunks, segments and blocks; IFD loops; Exif, ICC, MPF lies |
 | `deflate`, `prefix-code`, `huffman-table`, `lzw-table` | 21 | oversubscribed and incomplete prefix codes, reserved block types, table overflow |
 | `cve` | 24 | named past CVEs, below |
+| `positive-path` | 1 | a valid input that must come out `disarmed`, never `rejected` (a 17x17 lossy WebP, odd on both axes; its `[policy]` is `output_format = "webp"`, `lossless = false`). Built by `_lib/webp_positive.py`; it guards the outcome only, the edge pixels are the encoder's test |
 | `identify` | 35 | inert headers the identify guest must name and refuse (`unsupported-format`) or leave unnamed (`unknown-format`), never decode: JP2 (four brands, a bare signature box, near misses) and a raw codestream; CR2 (with a CR2-over-valid-TIFF precedence case), CRW, CR3 (three brand layouts), ORF (three magics), RW2, RAF, MRW, X3F; twelve SVG prologue variants (BOM, declaration, comment, DOCTYPE, prefixed root, `<?xml-stylesheet`, case and name near misses). Built by `_lib/identify.py` and `_lib/identify_svg.py` against the rules of design `images-ir.md` section 4.3; all `rejected`. Expected codes (from the design, the guest is not built yet): the matches are `unsupported-format` with `input_format` set, the near misses `unknown-format` |
 
-By format: PNG 126, JPEG 112, GIF 89, BMP 87, WebP 85, TIFF 81, APNG 44, SVG 12, JP2 7, J2K 3, CR3 3, ORF 3, CR2 2, CRW 1, RW2 1, RAF 1, MRW 1, X3F 1. Expectations: 30 `disarmed` (PNG,
+By format: PNG 126, JPEG 112, GIF 89, BMP 87, WebP 86, TIFF 81, APNG 44, SVG 12, JP2 7, J2K 3, CR3 3, ORF 3, CR2 2, CRW 1, RW2 1, RAF 1, MRW 1, X3F 1. Expectations: 31 `disarmed` (PNG,
 JPEG and TIFF text chunks or XMP in a standard place: a valid image with the metadata stripped is the only
-sane outcome), 247 `rejected` (212 by a strict decoder under the default Policy, because the input is invalid
+sane outcome; one valid odd-sized lossy WebP), 247 `rejected` (212 by a strict decoder under the default Policy, because the input is invalid
 per spec or leaves nothing to decode, plus the 35 identify entries, refused before any decoder exists), 382 `either`
 (a Policy or reader choice, or a behaviour not yet known; tighten when the pipeline's behaviour is known, never
-loosen). The 659 inputs total 26,618,352 bytes (26.6 MB, decimal); the largest is 4,600,102 bytes.
+loosen). The 660 inputs total 26,618,512 bytes (26.6 MB, decimal); the largest is 4,600,102 bytes.
 
 ## CVE entries
 

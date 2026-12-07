@@ -149,7 +149,8 @@ impl PolicyBuilder {
         self
     }
 
-    /// The output encoding: `Format::Webp`, `Format::Png` or `Format::Tiff`.
+    /// The output encoding: `Format::Webp`, `Format::Png`, `Format::Jpeg` or `Format::Tiff`. Unset, it is the first
+    /// output this build offers that holds the kind (see [`Format::resolved_default_for`]).
     #[must_use]
     pub const fn output_format(mut self, format: Format) -> Self {
         self.output_format = Some(format);
@@ -259,9 +260,11 @@ impl PolicyBuilder {
                     .ok_or_else(|| bad_value(key::QUALITY, &["1 to 100"]))?,
             ),
         };
-        let output = self
-            .output_format
-            .unwrap_or_else(|| Format::default_for(kind));
+        let (output, unoffered_preference) = resolve_output(
+            kind,
+            self.output_format,
+            quality.is_some() || self.lossless.is_some(),
+        );
         if !Format::OUTPUTS.contains(&output) {
             return Err(bad_value(key::OUTPUT_FORMAT, Format::OUTPUT_NAMES));
         }
@@ -283,11 +286,31 @@ impl PolicyBuilder {
             metadata,
             metadata_groups,
             output_format: output,
+            unoffered_preference,
             quality,
             lossless: self.lossless,
             limits: self.limits,
         })
     }
+}
+
+/// The output of an alternative and the preferred output it defaulted away from, if any. A named output is used as
+/// it is. Quality and lossless are WebP settings, so without a named output they keep the preferred output:
+/// the request is then refused while WebP is not offered, never written as another format.
+fn resolve_output(
+    kind: Kind,
+    named: Option<Format>,
+    webp_setting: bool,
+) -> (Format, Option<Format>) {
+    if let Some(format) = named {
+        return (format, None);
+    }
+    let preferred = Format::preferred_for(kind);
+    if webp_setting {
+        return (preferred, None);
+    }
+    let resolved = Format::resolved_default_for(kind, Format::enabled);
+    (resolved, (resolved != preferred).then_some(preferred))
 }
 
 /// The formats an alternative accepts: every decodable format for the kind when none is named, else
@@ -399,7 +422,7 @@ fn check_output_conflicts(
             if implied_tiff {
                 &["omit quality: pages are written as TIFF"]
             } else {
-                &["omit quality", "output_format webp"]
+                &["webp (lossy)", "jpeg"]
             },
         ));
     }

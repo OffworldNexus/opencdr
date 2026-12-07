@@ -9,7 +9,6 @@ mod common;
 
 use common::TestResult;
 use common::exif::{Ifd, block};
-use common::png::png_host;
 use opencdr_policy::{MetaGroup, MetaGroups, MetadataMode};
 use opencdr_testkit::exif::{Field, ascii, byte, long, rationals, short};
 
@@ -230,14 +229,16 @@ fn masks() -> Vec<(&'static str, MetaGroups)> {
 
 #[test]
 fn img_4_every_boundary_value_under_every_mask_is_accepted_by_the_real_verifier() -> TestResult {
-    let host = png_host()?;
+    let host = common::png::png_host_echo()?;
     let mut runs = 0_usize;
     let mut refused = Vec::new();
     let keep_policies: Vec<(&str, opencdr_policy::Policy)> = masks()
         .into_iter()
         .map(|(name, groups)| {
             let policy = common::builder(opencdr_policy::Kind::Image)
-                .metadata(MetadataMode::External)
+                .output_format(opencdr_policy::Format::Png)
+                .output_format(opencdr_policy::Format::Png)
+                .metadata(MetadataMode::Keep)
                 .metadata_groups(groups.iter())
                 .build()
                 .map_err(|error| format!("{error:?}"))?;
@@ -248,6 +249,7 @@ fn img_4_every_boundary_value_under_every_mask_is_accepted_by_the_real_verifier(
     policies.push((
         "mode none",
         common::builder(opencdr_policy::Kind::Image)
+            .output_format(opencdr_policy::Format::Png)
             .build()
             .map_err(|error| format!("{error:?}"))?,
     ));

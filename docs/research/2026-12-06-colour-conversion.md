@@ -1,4 +1,7 @@
 # Colour conversion for the decoder VM (issue #121)
+
+> HDR deferred past 0.1.x (#258).
+
 - Node: #121; owner scope #137; tone-mapping default and wide-gamut conversion validated as TESTING_PLAN 2b COL-1, COL-5 and COL-6 on #139 (decision in its comments); ADR amendment #189; policy keys follow-up under #137 (#26 is closed)
 - Author: researcher - Date: 2026-12-06 (fix pass 1)
 - Supersedes: [heif-avif](heif-avif.md) key `hdr` and its PQ/HLG reject; ADR-0002 decision 3's default `tone_mapping = none` (section 8, F1).
@@ -288,7 +291,7 @@ The `cICP` values are the code-point bytes from PNG 3rd ed. 11.3.2.6 (V) with fu
 | Canonical sRGB ICC profile (60,960 B) | ICC no-change grant (color.org; file not altered, copyright tag kept) | V (test-inputs note) | yes, as a byte constant |
 | ITU-R BT.2100-3, BT.2408-8, BT.2390-10, BT.2446-1; ITU-T H.273 | ITU copyright on the texts; formulas and constants are used, not the text | licence for implementation **not read** | formulas implemented; text not shipped |
 | SMPTE ST 2084, ARIB STD-B67, IEC 61966-2-1 | standards; IEC text not reached | (S) | formulas implemented |
-| Patents on PQ, HLG, the BT.2408 spline, luminance-ratio tone mapping | not searched | **not checked** (question 9) | - |
+| PQ, HLG, BT.2408 spline and luminance-ratio tone mapping | legal review pending, tracked in #203 | **not checked** (question 9) | - |
 | lcms2 2.20 | MIT (V) | V | oracle only |
 | moxcms 0.9.2; pxfm 0.1.30 | BSD-3-Clause OR Apache-2.0 (V) | V | oracle only; not shipped |
 | qcms 0.3.0 | MIT (S) | S | no |
@@ -314,7 +317,7 @@ The `cICP` values are the code-point bytes from PNG 3rd ed. 11.3.2.6 (V) with fu
 6. **Luminance ratio or per-channel EETF.** **Recommendation:** luminance ratio (measured: per channel shifts saturated shadows by up to 123 codes).
 7. **Out of gamut.** **Recommendation:** `desaturate`, `clip` last; reported as `gamut_mapped`.
 8. **HDR resample order.** Tone map on input pixels, then resample in light (section 2). Memory is `W_in`-bound and fuel is `P_in`-bound. **Recommendation:** as specified; it is the cheaper order for memory and it resamples light, not codes.
-9. **Legal and patent review** of the ITU and SMPTE formulas and of the patent status of PQ, HLG, the BT.2408 spline and luminance-ratio tone mapping. **Recommendation:** approve the review before the colour epic ships any code.
+9. **Legal review** of the ITU and SMPTE formulas and of PQ, HLG, the BT.2408 spline and luminance-ratio tone mapping, tracked in #203. **Recommendation:** approve the review before the colour epic ships any code.
 10. **Engine.** **Recommendation:** own integer module; C and Rust engines are allowed (owner #3) but not needed for M1 targets.
 11. **HDR output.** PNG 16-bit `cICP` only, or also TIFF with a PQ/HLG ICC TRC (unverified to be read by viewers). **Recommendation:** PNG only.
 12. **ADR-0002 amendment (#189).** Approve decision 3 as amended: `tone_mapping` default `bt2408` (COL-5), `none` refuses, `reinhard` and `clip` named, `source_peak_nits` and `sdr_white_nits` with M1 values, the reports of section 3.6, and `unsupported-colour`. **Recommendation:** approve in #189.
@@ -347,7 +350,7 @@ The `cICP` values are the code-point bytes from PNG 3rd ed. 11.3.2.6 (V) with fu
 - Gamut desaturation on 8-bit codes; SDR-to-SDR resample error (section 2).
 - moxcms with SIMD features; lcms2 stubs under a fuzzer; any hostile ICC profile.
 - BT.2390-11; the IEC 61966-2-1 text; the ICC.1:2022 Annex B replacement; the TIFF 6.0 part 2 16-bit clause.
-- Patent status of PQ, HLG, the BT.2408 spline and luminance-ratio tone mapping; licence of the ITU texts for implementation.
+- Legal review of PQ, HLG, the BT.2408 spline and luminance-ratio tone mapping (tracked in #203); licence of the ITU texts for implementation.
 - The core-spec float rules and the NaN rule (cited as (S)).
 - libplacebo, libultrahdr, zimg, OpenColorIO and ACES (not checked).
 - HDR TIFF in practice; WebP and JPEG HDR signalling beyond the container specs.

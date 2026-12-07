@@ -6,10 +6,13 @@
 use opencdr_core::report::ReportWord;
 use opencdr_core::status::{decoder, encoder};
 
+use opencdr_core::PageCaps;
+
 use crate::code::Code;
 use crate::formats::Format;
 use crate::key;
 use crate::kind::Kind;
+use crate::limit::LimitValue;
 use crate::rejected::Rejected;
 
 impl Source {
@@ -80,11 +83,16 @@ pub enum DecodeOutcome {
 /// low byte of `0` or `9`, with the colour report word in bits 8 to 23 (checked later). Otherwise: `1` malformed;
 /// `2` unsupported input; `3` and `4` dimensions and pixels over the cap; `5` animated and `7` multi-page, each
 /// `invalid-ir` when the attempt's flag already permits that shape, else refused with `key: kind`; `6` internal;
-/// `8` alpha refused; `10` tone mapping needed; `11` camera RAW, from the TIFF decoder only; `12` unsupported
+/// `8` alpha refused; `10` tone mapping needed (`invalid-ir` in 0.1.x, #258); `11` camera RAW, from the TIFF decoder only; `12` unsupported
 /// colour description. A non-success status with any bit of 8 to 31 set, a negative one included, is
 /// `internal-error`, as is anything else.
 #[must_use]
-pub fn decoder_outcome(status: i32, source: Source, permits: Permits) -> DecodeOutcome {
+pub fn decoder_outcome(
+    status: i32,
+    source: Source,
+    permits: Permits,
+    caps: PageCaps,
+) -> DecodeOutcome {
     if ReportWord::is_success(status) {
         return DecodeOutcome::Success(status);
     }
@@ -94,12 +102,20 @@ pub fn decoder_outcome(status: i32, source: Source, permits: Permits) -> DecodeO
     match status {
         decoder::MALFORMED_INPUT => refused(Rejected::new(Code::MalformedInput)),
         decoder::UNSUPPORTED_INPUT => refused(Rejected::new(Code::UnsupportedInput)),
-        decoder::DIMENSIONS_EXCEEDED => {
-            refused(Rejected::new(Code::DimensionsExceeded).with_key(key::MAX_DIMENSIONS))
-        }
-        decoder::PIXELS_EXCEEDED => {
-            refused(Rejected::new(Code::PixelsExceeded).with_key(key::MAX_PIXELS))
-        }
+        // Before any IR, so no page size is known: the limit (the box, or the pixel cap) is what the refusal names.
+        decoder::DIMENSIONS_EXCEEDED => refused(
+            Rejected::new(Code::DimensionsExceeded)
+                .with_key(key::MAX_DIMENSIONS)
+                .with_limit(LimitValue::Dimensions {
+                    width: caps.max_width,
+                    height: caps.max_height,
+                }),
+        ),
+        decoder::PIXELS_EXCEEDED => refused(
+            Rejected::new(Code::PixelsExceeded)
+                .with_key(key::MAX_PIXELS)
+                .with_limit(LimitValue::Pixels(caps.max_pixels)),
+        ),
         decoder::ANIMATED_INPUT if permits.animation => refused(Rejected::new(Code::InvalidIr)),
         decoder::ANIMATED_INPUT => refused(
             Rejected::new(Code::AnimationNotAllowed)
@@ -115,9 +131,9 @@ pub fn decoder_outcome(status: i32, source: Source, permits: Permits) -> DecodeO
         decoder::ALPHA_REFUSED => {
             refused(Rejected::new(Code::AlphaNotAllowed).with_key(key::BACKGROUND))
         }
-        decoder::HDR_NEEDS_TONE_MAPPING => {
-            refused(Rejected::new(Code::OutputNotAvailable).with_key(key::TONE_MAPPING))
-        }
+        // In 0.1.x no honest decoder returns `10`: an HDR source is refused as `12` in the pre-scan, so this is a
+        // broken guest contract, not a rejection that could name reserved values (ADR-0002 decision 3, #258).
+        decoder::HDR_NEEDS_TONE_MAPPING => refused(Rejected::new(Code::InvalidIr)),
         decoder::CAMERA_RAW_REFUSED if source == Source::Tiff => {
             refused(Rejected::new(Code::UnsupportedFormat).with_input_format("raw"))
         }
@@ -130,18 +146,33 @@ fn refused(rejected: Rejected) -> DecodeOutcome {
     DecodeOutcome::Refused(rejected)
 }
 
-/// The typed outcome of an encoder's return value: `0` done; `1` output not available; anything
-/// else (including `6`) is `internal-error`.
+/// The typed outcome of an encoder's return value: `0` done; `1` output not available; `2` the output passed its
+/// byte ceiling, which is `output-bytes-exceeded` (key `max_output_bytes`, the `applied_limit` as the limit) for
+/// TIFF and an internal error for any other format; anything else (including `6`) is `internal-error`.
+///
+/// `applied_limit` is the ceiling the attempt ran under: the policy's `max_output_bytes`, or the classic TIFF
+/// ceiling when that is lower (ADR-0002 decision 7).
 ///
 /// # Errors
 ///
 /// The rejection of the encoder's refusal.
-pub fn encoder_outcome(status: i32) -> Result<(), Box<Rejected>> {
+pub fn encoder_outcome(
+    status: i32,
+    output: Format,
+    applied_limit: u64,
+) -> Result<(), Box<Rejected>> {
     match status {
         encoder::DONE => Ok(()),
         encoder::OUTPUT_NOT_AVAILABLE => Err(Box::new(
             Rejected::new(Code::OutputNotAvailable).with_key(key::OUTPUT_FORMAT),
         )),
+        encoder::OUTPUT_BYTES_EXCEEDED if output == Format::Tiff => {
+            Err(Box::new(Rejected::exceeded(
+                Code::OutputBytesExceeded,
+                key::MAX_OUTPUT_BYTES,
+                LimitValue::Bytes(applied_limit),
+            )))
+        }
         _ => Err(Box::new(Rejected::new(Code::InternalError))),
     }
 }

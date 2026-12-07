@@ -5,6 +5,7 @@
 
 use opencdr_core::Orientation;
 use opencdr_ir::{MetaEntry, MetaFields, MetaMode};
+use opencdr_metadata::MetaRead;
 
 use super::error::DecodeError;
 use super::input::Input;
@@ -17,6 +18,9 @@ pub struct Exif {
     pub orientation: Orientation,
     /// The permitted metadata entries, in ascending field order, each field once. Empty unless the mode keeps fields.
     pub entries: Vec<MetaEntry>,
+    /// The permitted fields the block carried and the decoder dropped (their values failed the IR rule): the report's
+    /// `dropped` count. Zero unless the mode keeps fields.
+    pub dropped: u8,
 }
 
 impl Exif {
@@ -26,6 +30,7 @@ impl Exif {
         Self {
             orientation: Orientation::Normal,
             entries: Vec::new(),
+            dropped: 0,
         }
     }
 }
@@ -51,14 +56,16 @@ pub fn read<R: FnMut(u64, &mut [u8]) -> i64>(
     let orientation = opencdr_metadata::read_orientation(&block)
         .map_or(Orientation::Normal, Orientation::from_exif);
     let keeps = mode != MetaMode::None && !mask.is_empty();
-    let entries = if keeps {
-        opencdr_metadata::read_exif(&block, mask).unwrap_or_default()
+    // Under `metadata = "none"` (or an empty mask) the block's fields are never parsed: nothing is read, nothing is dropped.
+    let read = if keeps {
+        opencdr_metadata::read_fields(&block, mask).unwrap_or_default()
     } else {
-        Vec::new()
+        MetaRead::default()
     };
     Ok(Exif {
         orientation,
-        entries,
+        entries: read.entries,
+        dropped: read.dropped,
     })
 }
 

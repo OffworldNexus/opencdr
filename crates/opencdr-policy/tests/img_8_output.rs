@@ -28,18 +28,20 @@ fn img_8_quality_with_pages_says_to_omit_it_and_never_names_webp() -> TestResult
 }
 
 #[test]
-fn img_8_default_output_follows_the_kind() -> TestResult {
+fn img_8_default_output_follows_the_kind_and_what_this_build_offers() -> TestResult {
+    // This build offers PNG only: an image and an animation take PNG (the first offered output that holds them, DX-1),
+    // pages have no offered output and stay TIFF, which is refused.
     let image = Policy::builder().kind(Kind::Image).build()?;
     let animation = Policy::builder().kind(Kind::Animation).build()?;
     let pages = Policy::builder().kind(Kind::Pages).build()?;
-    assert_eq!(image.output_format(), Format::Webp);
-    assert_eq!(animation.output_format(), Format::Webp);
+    assert_eq!(image.output_format(), Format::Png);
+    assert_eq!(animation.output_format(), Format::Png);
     assert_eq!(pages.output_format(), Format::Tiff);
     Ok(())
 }
 
 #[test]
-fn img_8_still_default_is_lossy_webp_at_quality_seventy() -> TestResult {
+fn img_8_webp_quality_default_is_seventy() -> TestResult {
     let policy = Policy::builder().kind(Kind::Image).build()?;
     assert_eq!(policy.quality(), 70);
     assert!(!policy.lossless());
@@ -71,7 +73,7 @@ fn img_8_quality_with_png_output_is_a_usage_error_naming_the_valid_output() -> T
     .ok_or("quality with png must be a usage error")?;
     assert_eq!(error.reason(), UsageReason::QualityWithOutput);
     assert_eq!(error.key(), Some("quality"));
-    assert_eq!(error.valid(), &["omit quality", "output_format webp"]);
+    assert_eq!(error.valid(), &["webp (lossy)", "jpeg"]);
     Ok(())
 }
 
@@ -99,6 +101,7 @@ fn img_9_sixteen_bit_webp_is_refused_and_names_bit_depth_with_the_outputs_that_c
 -> TestResult {
     let policy = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Webp)
         .bit_depth(BitDepth::Sixteen)
         .build()?;
     let rejection = output_refusal(&policy).ok_or("16-bit webp must be refused")?;
@@ -112,6 +115,7 @@ fn img_9_sixteen_bit_webp_is_refused_and_names_bit_depth_with_the_outputs_that_c
 fn img_9_grey_webp_is_refused_and_names_channels() -> TestResult {
     let policy = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Webp)
         .channels(Channels::Gray)
         .build()?;
     let rejection = output_refusal(&policy).ok_or("grey webp must be refused")?;
@@ -187,11 +191,10 @@ fn img_9_png_holds_srgb_and_webp_holds_display_p3() -> TestResult {
         .color_space(ColorSpace::Srgb)
         .build()?;
     assert!(output_refusal(&png).is_none(), "PNG holds sRGB");
-    let webp = Policy::builder()
-        .kind(Kind::Image)
-        .color_space(ColorSpace::DisplayP3)
-        .build()?;
-    assert!(output_refusal(&webp).is_none(), "WebP holds Display P3");
+    assert!(
+        Format::Webp.holds_colour(ColorSpace::DisplayP3),
+        "WebP holds Display P3"
+    );
     Ok(())
 }
 
@@ -216,16 +219,24 @@ fn img_12_background_is_white_by_default_and_reject_is_a_choice() -> TestResult 
 
 #[test]
 fn img_12_alpha_is_kept_when_the_output_can_hold_it() -> TestResult {
-    let policy = Policy::from_pairs([("kind", "image"), ("channels", "rgba")])?;
+    let policy = Policy::from_pairs([
+        ("kind", "image"),
+        ("channels", "rgba"),
+        ("output_format", "png"),
+    ])?;
     assert_eq!(output_refusal(&policy), None);
-    let automatic = Policy::from_pairs([("kind", "image")])?;
+    let automatic = Policy::from_pairs([("kind", "image"), ("output_format", "png")])?;
     assert_eq!(output_refusal(&automatic), None);
     Ok(())
 }
 
 #[test]
 fn img_12_grey_alpha_on_webp_is_refused_and_names_channels() -> TestResult {
-    let policy = Policy::from_pairs([("kind", "image"), ("channels", "gray-alpha")])?;
+    let policy = Policy::from_pairs([
+        ("kind", "image"),
+        ("output_format", "webp"),
+        ("channels", "gray-alpha"),
+    ])?;
     let rejection = output_refusal(&policy).ok_or("grey-alpha webp must be refused")?;
     assert_eq!(rejection.key(), Some("channels"));
     assert_eq!(rejection.allowed(), &[Format::Png]);

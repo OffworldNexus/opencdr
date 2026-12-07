@@ -26,6 +26,7 @@ from . import (
     tiffvars,
     webp,
     webp_more,
+    webp_positive,
 )
 from .core import Variant, canary_for
 from .rows import rows_for
@@ -38,7 +39,7 @@ def all_variants() -> list[Variant]:
     mods = [
         extras,
         png, png_more, apng, jpeg, jpeg_lying, jpeg_more, gif, gif_more, webp, webp_more,
-        bmp, bmp_more, tiffvars, families, cves, identify, identify_svg,
+        webp_positive, bmp, bmp_more, tiffvars, families, cves, identify, identify_svg,
     ]  # fmt: skip
     out: list[Variant] = []
     for m in mods:
@@ -75,6 +76,13 @@ def toml_str(s: str) -> str:
     return "".join(out)
 
 
+def toml_value(x: str | int | bool) -> str:
+    """A [policy] value: bool, integer or string (the manifest layer bounds the rest)."""
+    if isinstance(x, bool):
+        return "true" if x else "false"
+    return str(x) if isinstance(x, int) else toml_str(x)
+
+
 def toml_list(items) -> str:
     return "[" + ", ".join(toml_str(i) for i in items) + "]"
 
@@ -95,6 +103,12 @@ def manifest(v: Variant, sha256: str, size: int) -> str:
         f"reproducer = {toml_str(v.reproducer)}",
         f"analogue_note = {toml_str(v.analogue_note)}",
         f"expect = {toml_str(v.expect)}",
+        *([f"expect_code = {toml_str(v.expect_code)}"] if v.expect_code else []),
+        *(
+            [f"expect_input_format = {toml_str(v.expect_input_format)}"]
+            if v.expect_input_format
+            else []
+        ),
         f"canary = {toml_str(canary)}",
         f"must_not_contain = {toml_list(forbid)}",
         f"max_memory_mb = {v.max_memory_mb}",
@@ -103,6 +117,8 @@ def manifest(v: Variant, sha256: str, size: int) -> str:
         f"sha256 = {toml_str(sha256)}",
         f"bytes = {size}",
     ]
+    if v.policy:
+        lines += ["", "[policy]", *(f"{k} = {toml_value(x)}" for k, x in v.policy)]
     return "\n".join(lines) + "\n"
 
 

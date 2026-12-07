@@ -1,0 +1,23 @@
+id = "class-webp-odd-dimension-edge"
+class = "image"
+format = "webp"
+family = "positive-path"
+title = "WebP positive path: a valid 17x17 lossy image, odd on both axes, is Disarmed (not Rejected, not a crash)"
+affected = "any encoder that rebuilds a lossy image from YUV 4:2:0 planes"
+sources = ["https://developers.google.com/speed/webp/docs/riff_container"]
+rows = ["W21"]
+bug_class = "odd-dimension-edge-loss"
+reproducer = "generator"
+analogue_note = ""
+expect = "disarmed"
+canary = "OPENCDR-CANARY-4055DB31"
+must_not_contain = ["<script", "/JavaScript", "/Launch", "OPENCDR-CANARY-4055DB31"]
+max_memory_mb = 64
+max_fuel = 2000000000
+file = "input.webp"
+sha256 = "548ad0d30180069dca872506fe744f94fc61d4826ba4cf3bb028688fdadf2ea9"
+bytes = 160
+
+[policy]
+output_format = "webp"
+lossless = false

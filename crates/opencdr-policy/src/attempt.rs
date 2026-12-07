@@ -39,14 +39,19 @@ pub struct AttemptParams {
 }
 
 impl AttemptParams {
-    /// Checks a decoder's success status word against this attempt's colour rule (ADR-0002 decision 3).
+    /// Checks a decoder's success status word against this attempt's colour and metadata rules (ADR-0002 decision 3,
+    /// ADR-0001 decision 3). `meta_count` is the verified metadata count of the first header.
     ///
     /// # Errors
     ///
     /// `internal-error` for a word that is not a valid report, `invalid-ir` for a report that contradicts the
     /// policy. Call it after the verifier has accepted the stream's `End`.
-    pub fn check_report(&self, status: i32) -> Result<ColourReport, Box<Rejected>> {
-        self.report.check(status)
+    pub fn check_report(
+        &self,
+        status: i32,
+        meta_count: u32,
+    ) -> Result<ColourReport, Box<Rejected>> {
+        self.report.check(status, meta_count)
     }
 
     /// The verifier's parameters: the window the verifier reads before each frame.
@@ -65,6 +70,17 @@ impl AttemptParams {
     #[must_use]
     pub const fn encoder(&self) -> EncoderOptions {
         self.encoder
+    }
+
+    /// The box the attempt's pages are fitted to: the caps a decoder's `dimensions-exceeded` and `pixels-exceeded`
+    /// statuses name as their limit.
+    #[must_use]
+    pub const fn page_caps(&self) -> opencdr_core::PageCaps {
+        opencdr_core::PageCaps {
+            max_width: self.verifier.max_width(),
+            max_height: self.verifier.max_height(),
+            max_pixels: self.verifier.max_pixels(),
+        }
     }
 }
 
@@ -124,6 +140,7 @@ impl Policy {
             self.color_space(),
             mapping_of(self.tone_mapping()),
             self.oversize() == Oversize::Reject,
+            u32::try_from(self.meta_fields().iter().count()).unwrap_or(u32::MAX),
         );
         Ok(AttemptParams {
             verifier,

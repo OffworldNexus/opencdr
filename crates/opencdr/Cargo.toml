@@ -1,0 +1,26 @@
+[package]
+name = "opencdr"
+description = "OpenCDR for Rust: disarm a file into a fresh one that fits a policy, over the embedded WebAssembly modules (PNG today)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The public crate: the policy vocabulary and the host core, with the four modules of the PNG path embedded
+# (`dist/modules`, built by `make modules`). No environment is read here; the CLI and the bindings are the composition roots.
+[dependencies]
+opencdr-ir = { path = "../opencdr-ir" }
+opencdr-policy = { path = "../opencdr-policy" }
+opencdr-host = { path = "../opencdr-host" }
+# The PNG encoder and decoder identities the module pins name (`ENCODER_PIN`, `DECODER_PIN`): the constants only, built
+# with no feature, so no PNG code is linked into this crate.
+opencdr-guest-png = { path = "../opencdr-guest-png", default-features = false }
+
+[dev-dependencies]
+# Dev only: the PNG writer and the independent reader the doctests and the HOST-2 tests use.
+opencdr-testkit = { path = "../opencdr-testkit" }

@@ -7,6 +7,7 @@
 use opencdr_ir::{ColorSpace, MetaFields};
 
 use crate::formats::Format;
+use crate::key;
 use crate::kind::Kind;
 use crate::limits::Limits;
 use crate::meta_group::MetaGroups;
@@ -55,6 +56,7 @@ pub struct Policy {
     metadata: MetadataMode,
     metadata_groups: MetaGroups,
     output_format: Format,
+    unoffered_preference: Option<Format>,
     quality: Option<u8>,
     lossless: Option<bool>,
     limits: Limits,
@@ -178,10 +180,31 @@ impl Policy {
         self.metadata_groups.mask()
     }
 
-    /// The effective output: the explicit one, else the default of the kind.
+    /// The effective output: the explicit one, else the first output this build offers that holds the kind
+    /// (see [`Format::resolved_default_for`]).
     #[must_use]
     pub const fn output_format(&self) -> Format {
         self.output_format
+    }
+
+    /// The preferred output this build does not offer, when the output was defaulted to another format: `Some(Webp)`
+    /// for an image written as PNG. `None` when the output was named, or when the default is the preferred one.
+    #[must_use]
+    pub const fn unoffered_preference(&self) -> Option<Format> {
+        self.unoffered_preference
+    }
+
+    /// The WebP-only setting the policy names, if any: `quality` or `lossless`. Without an explicit output such a
+    /// setting resolves the output to WebP, so a refusal of it names PNG and drops this setting.
+    #[must_use]
+    pub fn webp_only_setting(&self) -> Option<&'static str> {
+        if self.quality.is_some() {
+            Some(key::QUALITY)
+        } else if self.lossless.is_some() {
+            Some(key::LOSSLESS)
+        } else {
+            None
+        }
     }
 
     /// The effective lossy WebP quality.
@@ -216,6 +239,47 @@ impl Policy {
             max_height,
             max_pixels: self.max_pixels.unwrap_or(box_pixels),
         }
+    }
+}
+
+impl Policy {
+    /// The budgets this policy runs under: each one it names, else its interim default. Every field is `Some`.
+    #[must_use]
+    pub fn resolved_limits(&self) -> Limits {
+        use crate::limits::{
+            INTERIM_DEFAULT_MAX_FUEL, INTERIM_DEFAULT_MAX_INPUT_BYTES,
+            INTERIM_DEFAULT_MAX_IR_BYTES, INTERIM_DEFAULT_MAX_MEMORY,
+            INTERIM_DEFAULT_MAX_OUTPUT_BYTES, INTERIM_DEFAULT_MAX_TIME,
+        };
+        Limits {
+            max_input_bytes: Some(
+                self.limits
+                    .max_input_bytes
+                    .unwrap_or(INTERIM_DEFAULT_MAX_INPUT_BYTES),
+            ),
+            max_ir_bytes: Some(
+                self.limits
+                    .max_ir_bytes
+                    .unwrap_or(INTERIM_DEFAULT_MAX_IR_BYTES),
+            ),
+            max_output_bytes: Some(
+                self.limits
+                    .max_output_bytes
+                    .unwrap_or(INTERIM_DEFAULT_MAX_OUTPUT_BYTES),
+            ),
+            max_memory: Some(self.limits.max_memory.unwrap_or(INTERIM_DEFAULT_MAX_MEMORY)),
+            max_fuel: Some(self.limits.max_fuel.unwrap_or(INTERIM_DEFAULT_MAX_FUEL)),
+            max_time: Some(self.limits.max_time.unwrap_or(INTERIM_DEFAULT_MAX_TIME)),
+        }
+    }
+
+    /// This policy with each unset budget filled by its interim default. A policy that names every budget is
+    /// returned unchanged, so the same policy always runs the same way.
+    #[must_use]
+    pub fn with_default_limits(&self) -> Self {
+        let mut policy = self.clone();
+        policy.limits = self.resolved_limits();
+        policy
     }
 }
 

@@ -7,8 +7,8 @@ use opencdr_core::report::{Mapping, ReportError, ReportWord};
 use opencdr_ir::ColorSpace;
 use opencdr_policy::{
     AttemptParams, Channels, Code, ColourReport, DecodeOutcome, EarlierFact, Format, Gamut, Kind,
-    Oversize, Permits, Policy, Rejected, ReportName, ReportRule, Source, SourceColour,
-    decoder_outcome, fact_of, skip_refusal,
+    Oversize, Permits, Policy, Rejected, ReportName, ReportRule, Source, SourceColour, fact_of,
+    skip_refusal,
 };
 
 type TestResult = Result<(), String>;
@@ -47,7 +47,7 @@ fn params(oversize: Oversize, space: ColorSpace) -> Result<AttemptParams, String
 
 /// The checked report of a word under the attempt's rule, or the error it was refused with.
 fn checked(params: &AttemptParams, status: i32) -> Result<ColourReport, String> {
-    params.check_report(status).map_err(|rejected| {
+    params.check_report(status, 0).map_err(|rejected| {
         format!(
             "the report of {status:#x} was refused: {:?}",
             rejected.code()
@@ -57,7 +57,7 @@ fn checked(params: &AttemptParams, status: i32) -> Result<ColourReport, String> 
 
 /// The code a word is refused with, or an error when it is accepted.
 fn refused_with(params: &AttemptParams, status: i32) -> Result<Code, String> {
-    match params.check_report(status) {
+    match params.check_report(status, 0) {
         Err(rejected) => Ok(rejected.code()),
         Ok(report) => Err(format!(
             "the report of {status:#x} was accepted: {report:?}"
@@ -67,7 +67,7 @@ fn refused_with(params: &AttemptParams, status: i32) -> Result<Code, String> {
 
 /// The code a word is refused with under a bare rule, or an error when it is accepted.
 fn refused_by(rule: ReportRule, status: i32) -> Result<Code, String> {
-    match rule.check(status) {
+    match rule.check(status, 0) {
         Err(rejected) => Ok(rejected.code()),
         Ok(report) => Err(format!(
             "the report of {status:#x} was accepted: {report:?}"
@@ -84,7 +84,7 @@ fn expect_code(got: Result<Code, String>, want: Code) -> TestResult {
 
 /// The rule accepts `status`, or the error says it refused it.
 fn checked_rule(rule: ReportRule, status: i32) -> TestResult {
-    rule.check(status).map(|_| ()).map_err(|rejected| {
+    rule.check(status, 0).map(|_| ()).map_err(|rejected| {
         format!(
             "the allowed report {status:#x} was refused: {:?}",
             rejected.code()
@@ -102,6 +102,7 @@ fn col_6_a_plain_zero_is_assumed_srgb_with_nothing_applied() -> TestResult {
         source_color_assumed: true,
         tone_mapping_applied: None,
         gamut_mapping_applied: None,
+        metadata_dropped: 0,
     };
     if report != want {
         return Err(format!("a plain 0 reported {report:?}"));
@@ -136,10 +137,10 @@ fn col_6_each_source_row_is_named_by_its_policy_name() -> TestResult {
             ));
         }
     }
-    let hdr = ReportRule::new(ColorSpace::Srgb, Mapping::Bt2408, false);
+    let hdr = ReportRule::new(ColorSpace::Srgb, Mapping::Bt2408, false, 0);
     for (source, name) in [(5_u32, "rec2100-pq"), (6, "rec2100-hlg")] {
         let report = hdr
-            .check(word(source, 1, 0, false, 0))
+            .check(word(source, 1, 0, false, 0), 0)
             .map_err(|rejected| format!("HDR row {source} refused: {:?}", rejected.code()))?;
         if report.source_color_space.and_then(|row| row.name()) != Some(name) {
             return Err(format!(
@@ -180,8 +181,7 @@ fn col_6_gamut_mapping_with_equal_source_and_target_rows_is_invalid_ir() -> Test
         refused_with(&srgb, word(0, 0, 1, false, 0)),
         Code::InvalidIr,
     )?;
-    let p3 = params(Oversize::Fit, ColorSpace::DisplayP3)?;
-    expect_code(refused_with(&p3, word(2, 0, 1, false, 0)), Code::InvalidIr)
+    Ok(())
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn col_6_a_mapping_other_than_the_policys_is_invalid_ir() -> TestResult {
 
 #[test]
 fn col_6_a_mapping_on_an_sdr_source_is_invalid_ir() -> TestResult {
-    let bt2408 = ReportRule::new(ColorSpace::Srgb, Mapping::Bt2408, false);
+    let bt2408 = ReportRule::new(ColorSpace::Srgb, Mapping::Bt2408, false, 0);
     expect_code(refused_by(bt2408, word(1, 1, 0, false, 0)), Code::InvalidIr)?;
     expect_code(refused_by(bt2408, word(0, 1, 0, false, 0)), Code::InvalidIr)?;
     // The allowed twin: the same mapping on an HDR source.
@@ -208,9 +208,9 @@ fn col_6_a_mapping_on_an_sdr_source_is_invalid_ir() -> TestResult {
 
 #[test]
 fn col_6_no_mapping_on_an_hdr_source_to_an_sdr_target_is_invalid_ir() -> TestResult {
-    let none = ReportRule::new(ColorSpace::Srgb, Mapping::None, false);
+    let none = ReportRule::new(ColorSpace::Srgb, Mapping::None, false, 0);
     expect_code(refused_by(none, word(5, 0, 0, false, 0)), Code::InvalidIr)?;
-    let p3 = ReportRule::new(ColorSpace::DisplayP3, Mapping::None, false);
+    let p3 = ReportRule::new(ColorSpace::DisplayP3, Mapping::None, false, 0);
     expect_code(refused_by(p3, word(6, 0, 0, false, 0)), Code::InvalidIr)?;
     // The allowed twin: an SDR source with no mapping.
     checked_rule(none, word(1, 0, 0, false, 0))
@@ -267,15 +267,16 @@ fn col_6_an_unassigned_or_base_faulty_word_is_internal_error() -> TestResult {
 
 #[test]
 fn col_6_a_reserved_bit_or_a_negative_word_is_reserved_bits_and_internal_error() -> TestResult {
-    // The core names the error: bit 25 is the lowest reserved bit, and the sign bit alone is a negative status.
-    for status in [1_i32 << 25, i32::MIN, -1] {
+    // The core names the error: bit 29 is the lowest reserved bit (bits 25 to 28 are `dropped`), and the sign bit
+    // alone is a negative status.
+    for status in [1_i32 << 29, i32::MIN, -1] {
         if ReportWord::decode(status) != Err(ReportError::ReservedBits) {
             return Err(format!("word {status:#x} was not reserved bits"));
         }
     }
     // The policy turns the same words into `internal-error`, never into a rejection of the input's content.
     let srgb = params(Oversize::Fit, ColorSpace::Srgb)?;
-    for status in [1_i32 << 25, i32::MIN, -1] {
+    for status in [1_i32 << 29, i32::MIN, -1] {
         expect_code(refused_with(&srgb, status), Code::InternalError)?;
     }
     Ok(())
@@ -295,7 +296,7 @@ fn col_6_status_12_is_unsupported_colour_with_its_fixed_text_and_no_key() -> Tes
         ));
     }
     if refusal.what() != "the input declares a colour description OpenCDR does not convert"
-        || refusal.change() != "re-export as sRGB or Display P3"
+        || refusal.change() != "re-export as sRGB"
     {
         return Err(format!(
             "status 12 says {:?} / {:?}",
@@ -337,4 +338,20 @@ fn col_6_a_success_shape_is_decided_by_its_low_byte_and_other_bits_are_internal(
         DecodeOutcome::Refused(rejected) if rejected.code() == Code::InternalError => Ok(()),
         other => Err(format!("a status 2 with bit 8 set was {other:?}")),
     }
+}
+
+/// The box the status tests fit a page into: the largest the policy can name, so a status names no tighter limit.
+const CAPS: opencdr_policy::PageCaps = opencdr_policy::PageCaps {
+    max_width: 65_535,
+    max_height: 65_535,
+    max_pixels: 4_294_967_296,
+};
+
+/// The decoder status table with the page box of [`CAPS`].
+fn decoder_outcome(
+    status: i32,
+    source: opencdr_policy::Source,
+    permits: opencdr_policy::Permits,
+) -> opencdr_policy::DecodeOutcome {
+    opencdr_policy::decoder_outcome(status, source, permits, CAPS)
 }

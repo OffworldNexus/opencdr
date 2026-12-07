@@ -113,9 +113,7 @@ fn apply(
             builder.bit_depth(BitDepth::parse(text).ok_or_else(|| bad(BitDepth::NAMES))?)
         }
         key::COLOR_SPACE => builder.color_space(parse_colour(text)?),
-        key::TONE_MAPPING => {
-            builder.tone_mapping(ToneMapping::parse(text).ok_or_else(|| bad(ToneMapping::NAMES))?)
-        }
+        key::TONE_MAPPING => builder.tone_mapping(parse_tone(text)?),
         key::BACKGROUND => {
             builder.background(Background::parse(text).ok_or_else(|| bad(Background::NAMES))?)
         }
@@ -184,6 +182,20 @@ fn parse_colour(text: &str) -> Result<ColorSpace, UsageError> {
             value::COLOUR_NAMES,
         )),
         ColourName::Unknown => Err(invalid(key::COLOR_SPACE, value::COLOUR_NAMES, text)),
+    }
+}
+
+/// A `tone_mapping` value: only `none` is enabled in 0.1.x, and the HDR mappings are reserved (owner decision #258).
+fn parse_tone(text: &str) -> Result<ToneMapping, UsageError> {
+    match value::tone_mapping(text) {
+        value::ToneName::Enabled(mapping) => Ok(mapping),
+        value::ToneName::Reserved => Err(UsageError::new(
+            UsageReason::ToneMappingReserved,
+            Some(key::TONE_MAPPING),
+            ToneMapping::NAMES,
+        )
+        .with_echo(text)),
+        value::ToneName::Unknown => Err(invalid(key::TONE_MAPPING, ToneMapping::NAMES, text)),
     }
 }
 

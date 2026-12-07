@@ -7,13 +7,15 @@
 //! reports [`ModelError::Unmeasured`] instead of an invented number. A test supplies explicit
 //! values through [`Calibration::with`] only to check the shape of a formula, never as a claim.
 
+mod budget;
 mod calibration;
 mod expr;
 mod terms;
 
+pub use budget::{Figure, Row, png_budget, tiff_pixel_budget};
 pub use calibration::{Calibration, Constant};
 pub use expr::{DocFeatures, Env, Expr, Feature, ModelError, PageFeatures, eval};
-pub use terms::png_model;
+pub use terms::{png_model, tiff_encode_model};
 
 /// A quantity the model bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -57,7 +57,7 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 
 - **`cargo test` alone fails on a fresh checkout.** The host tests load `dist/verifier/verifier.wasm` (built from the generated `Tables.v1`) through `opencdr-testkit`. `make rs-test`, and so `make fast-check` and `make check`, depend on that file, so it is built with Lean and the pinned wasi-sdk when it is missing or older than its inputs. `make rs-test-light` skips `opencdr-host` and prints that it did.
 - **CI caches the module in two keys.** `verifier-tools` (`~/.elan`, `~/.cache/opencdr`) restores by prefix. `verifier-output` (`dist/verifier`, `proofs/.lake`) is exact-key only: a restored file gets a fresh mtime, so a prefix match would let make skip a rebuild of stale sources. elan is installed only when `lake` is absent, from the v4.5.0 release pinned by SHA-256.
-- **The guest test modules are built once, outside the tests, into `dist/guests`.** `make rs-test` (and `make guests`) runs `scripts/guests-build.sh`, which builds every module with the flags of `opencdr-testkit` and copies it to a fixed path; a stamp over the sources and `Cargo.lock` decides when it runs again. Tests read those files and never build. A nested cargo build inside a test waits on the outer run's target-directory lock forever, and an inherited `CARGO_ENCODED_RUSTFLAGS` outranks `RUSTFLAGS` without any error, so the one build tool removes it.
+- **The guest test modules are built once, outside the tests, into `dist/guests`.** `make rs-test` (and `make guests`) runs `scripts/wasm.sh`, whose one table holds the flags of every module; it builds each module and copies it to a fixed path, then checks `identify.wasm`; a stamp over the sources, `Cargo.lock` and `scripts/wasm.sh` decides when it runs again. Tests read those files and never build. A nested cargo build inside a test waits on the outer run's target-directory lock forever, and an inherited `CARGO_ENCODED_RUSTFLAGS` outranks `RUSTFLAGS` without any error, so the one build tool removes it.
 - **Staleness and link-map names.** Restored caches and fresh checkouts have arbitrary mtimes, so the verifier module follows a content stamp (`dist/verifier/.inputs.sha256`), never file timestamps. A link-map object name must be anchored (`/<name>.o:(`): an unanchored `[^/ ()]+\.o` matched the mktemp directory `build.oXXXXXX` as a phantom object and failed CI.
 
 ## Lean gate: `make proofs` (#275)
@@ -70,3 +70,30 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 - **A kernel case file that imports the proofs is not a second opinion.** `Cases` imports `Theorems`, which imports the spec's own proofs, so a case file built on `Cases` reaches them; that is why the audit excludes the verifier's `Sim` modules and the certificate, not the `OpenCDR.IR.Proofs` prefix. A check that is too broad fails the build, and the failure names the import that caused it.
 - **A verifier mutant needs both groups, and the run showed all fifteen.** Every verifier rule is both tested by a kernel case and proved by a `Sim` module (42 of 42 killed, the proof error and the case error in named files). A rule with only one group is the vacuity to look for: a proof that does not depend on the mutated line is found by its group missing.
 - **Lake 5.0.0 here has no job-count flag.** `lake build -j N` fails with `unknown short option '-j'`. A script that needs a fixed job count has to limit the machine itself (for example with `taskset`), not rely on lake.
+
+## Embedded modules, the public crate and the CLI (#169)
+
+- **Make expands a rule's prerequisites when it reads the rule.** `rs-lint: $(MODULES_BUILT)` written above the line that defines `MODULES_BUILT` silently depends on nothing, so a fresh checkout compiles without its embedded modules. Define the variable above every Rust target that uses it.
+- **`Policy::builder().metadata_groups(empty)` is a usage error** ("names no group"). A rebuilt policy (the interim budgets are filled that way) must pass the groups only when there are some; the rebuild's error was mapped to `internal-error`, so every default-budget run exited 4 until the test that compares the rebuilt and explicit policies caught it.
+- **`toml` 1.x gates `Table` and `Value` behind `serde`.** `default-features = false, features = ["parse"]` alone fails with "no `Table` in the root"; the `serde` feature is enabled for the value tree only (no derive).
+- **`channels = auto` keeps RGB for a grey input** (alpha only when the source has it). A test that compares a grey source with the output must expand each sample to three equal channels.
+
+## Host bindings and the cross-host gate (#170)
+
+- **One value path, one parser.** A binding maps its native values to `PolicyValue` mechanically and calls `Policy::from_values`, which spells each value as the CLI's text and calls `from_pairs`. A key or value rule written in a binding would drift from the CLI; the e2e gate exists to catch that, and it only works because the parser is shared.
+- **Engine construction is the cost, not disarm.** In the debug addon, `Engine::new` compiles the four modules in about 8 s; a disarm of a small PNG takes about 3 ms. A Node test file that built an engine per call ran for four minutes. Tests share one engine; the convenience `disarm()` is for the quickstart and the comparison that needs it.
+- **`pytest` from the repository root collects `tools/tests`.** The project's `testpaths` only apply when pytest starts inside the project, so the Makefile passes `hosts/python/tests` explicitly.
+- **Unused `#[napi]` functions are dead code in the test build.** A `check_policy` export with no caller failed `clippy -D warnings` under `--all-targets`; the Node host validates at disarm, so the function went.
+- **`unsafe_code` is `deny`, not `forbid`, in the two native crates.** pyo3 and napi macros expand to exported `unsafe` symbols; the crates write none of their own.
+- **The rejection text is shared, so the bindings say CLI flags.** `Rejected::render()` names `--max-dimensions` and `--oversize fit` on every host, which keeps the rejection byte-identical across the CLI and the bindings. The `key` field carries the snake_case setting for each host to map; a binding-spelled change line would need a per-host text table.
+
+## C guest recipe (#124)
+
+- **A C stub must match the SDK's declaration of `stdio` objects.** wasi-sdk 34 declares `extern FILE *const stderr` and `stdout`; a stub written `FILE *stderr = NULL` fails with "redefinition with a different type". Define them with the header's `const`.
+
+## Rust reference verifier (#133)
+
+- **`max_pixels = 0` is refused at different frames by the two verifiers.** `VerifierParams::from_bytes` refuses it at the first step, while `Spec.lean` admits the params and refuses the first header; the verdict agrees and only the refusal index differs, so the differential must compare verdicts before indices.
+- **Follow the spec's refusal index, not the wire owner's (#133 pass 2).** The shipped module and `Spec.lean` admit a zero side and a zero `max_pixels` as params, and both refuse at the first header. The reference now reads the params as the spec does (`RefParams`), and the vectors name frame 1. Pass 1's expectation of frame 0 came from `VerifierParams::from_bytes` and was wrong; the zero-width vector is renamed to match.
+- **A differential needs a negative control before it is trusted (#133 pass 2).** Refusing `max_pixels = 0` in the reference (the pass-1 behaviour) failed the zero-pixel vector and seed 1, stream 22, at frame 0. A green differential that was never shown red proves nothing.
+- **cargo-mutants exits 2 on any missed mutant.** The gate reads `mutants.out/outcomes.json` and judges the ratio (`scripts/mutants-gate.sh`), so a non-zero cargo-mutants status is not the verdict.

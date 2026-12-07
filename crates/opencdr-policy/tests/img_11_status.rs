@@ -4,8 +4,8 @@
 //! against the same table.
 
 use opencdr_policy::{
-    Code, DecodeOutcome, EarlierFact, Kind, Permits, Source, decoder_outcome, encoder_outcome,
-    fact_of, skip_refusal,
+    Code, DecodeOutcome, EarlierFact, Format, Kind, Permits, Source, encoder_outcome, fact_of,
+    skip_refusal,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -89,12 +89,7 @@ fn img_11_decision_8_status_table_maps_every_row_to_its_stable_code() {
             NO_FLAGS,
             Some((Code::AlphaNotAllowed, Some("background"))),
         ),
-        (
-            10,
-            Source::Other,
-            NO_FLAGS,
-            Some((Code::OutputNotAvailable, Some("tone_mapping"))),
-        ),
+        (10, Source::Other, NO_FLAGS, Some((Code::InvalidIr, None))),
         (
             11,
             Source::Tiff,
@@ -150,27 +145,52 @@ fn img_11_decision_8_status_11_names_raw_only_from_the_tiff_decoder() -> TestRes
 }
 
 #[test]
-fn img_11_decision_8_status_10_names_tone_mapping_with_no_target() -> TestResult {
+fn img_11_decision_8_status_10_is_invalid_ir_in_0_1_x() -> TestResult {
     let DecodeOutcome::Refused(rejected) = decoder_outcome(10, Source::Other, NO_FLAGS) else {
         return Err("status 10 must refuse".into());
     };
+    assert_eq!(rejected.code(), Code::InvalidIr);
+    assert_eq!(rejected.key(), None);
     assert!(rejected.allowed().is_empty());
-    assert_eq!(rejected.change(), "none in this release");
     Ok(())
 }
 
 #[test]
 fn img_11_encoder_table_finishes_zero_and_names_output_format_for_one() {
-    assert_eq!(encoder_outcome(0), Ok(()));
-    let not_available = encoder_outcome(1)
+    assert_eq!(encoder_outcome(0, Format::Tiff, CEILING), Ok(()));
+    let not_available = encoder_outcome(1, Format::Tiff, CEILING)
         .err()
         .map(|rejected| (rejected.code(), rejected.key()));
     assert_eq!(
         not_available,
         Some((Code::OutputNotAvailable, Some("output_format")))
     );
-    let internal = encoder_outcome(6).err().map(|rejected| rejected.code());
+    let internal = encoder_outcome(6, Format::Tiff, CEILING)
+        .err()
+        .map(|rejected| rejected.code());
     assert_eq!(internal, Some(Code::InternalError));
+}
+
+/// The classic TIFF ceiling, the limit the TIFF attempts run under in these tests.
+const CEILING: u64 = opencdr_core::status::CLASSIC_TIFF_CEILING;
+
+#[test]
+fn res_3_encoder_status_2_is_output_bytes_exceeded_for_tiff_with_the_applied_limit() -> TestResult {
+    let refused = encoder_outcome(2, Format::Tiff, CEILING)
+        .err()
+        .ok_or("status 2 from tiff must refuse")?;
+    assert_eq!(refused.code(), Code::OutputBytesExceeded);
+    assert_eq!(refused.key(), Some("max_output_bytes"));
+    assert!(
+        refused.render().contains("4095 MiB"),
+        "the refusal must name the applied ceiling: {}",
+        refused.render()
+    );
+    let other = encoder_outcome(2, Format::Png, CEILING)
+        .err()
+        .map(|rejected| rejected.code());
+    assert_eq!(other, Some(Code::InternalError));
+    Ok(())
 }
 
 #[test]
@@ -217,4 +237,20 @@ fn img_11_an_animated_fact_skips_every_kind_but_animation_and_camera_raw_skips_a
         assert_eq!(raw.input_format(), Some("raw"));
     }
     Ok(())
+}
+
+/// The box the status tests fit a page into: the largest the policy can name, so a status names no tighter limit.
+const CAPS: opencdr_policy::PageCaps = opencdr_policy::PageCaps {
+    max_width: 65_535,
+    max_height: 65_535,
+    max_pixels: 4_294_967_296,
+};
+
+/// The decoder status table with the page box of [`CAPS`].
+fn decoder_outcome(
+    status: i32,
+    source: opencdr_policy::Source,
+    permits: opencdr_policy::Permits,
+) -> opencdr_policy::DecodeOutcome {
+    opencdr_policy::decoder_outcome(status, source, permits, CAPS)
 }

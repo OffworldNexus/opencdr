@@ -179,6 +179,46 @@ fn img_4_mode_none_writes_no_metadata_and_keeps_the_orientation() -> TestResult 
 }
 
 #[test]
+fn img_4_the_report_counts_the_fields_it_drops_and_the_stream_carries_the_rest() -> TestResult {
+    // Artist (a bidi override) and Copyright (a control) fail their rule. Under the full mask the report counts both
+    // and the stream carries the two others: the carried fields are n, the drops k, and n - k Meta frames are written.
+    let block = exif_block(&tiff(
+        vec![
+            ascii(0x013B, "A\u{202E}lice".as_bytes()),
+            ascii(0x8298, b"Copy\x07right"),
+            ascii(0x0110, "Café".as_bytes()),
+            ascii(0x010E, b"Lake"),
+        ],
+        None,
+        None,
+    ));
+    let (report, document) = decode::run(&png(&block), keeping(MetaFields::ALL))
+        .map_err(|error| format!("refused: {error:?}"))?;
+    ensure(
+        report.dropped == 2,
+        format!("the report drops {}", report.dropped),
+    )?;
+    ensure(
+        document.metadata.len() == 2,
+        format!("the stream carries {} fields", document.metadata.len()),
+    )?;
+    // A field outside the mask fails its rule and is never read, so it is not counted.
+    let outside = MetaFields::from_fields([MetaField::CameraModel, MetaField::Description]);
+    let (report, _) = decode::run(&png(&block), keeping(outside))
+        .map_err(|error| format!("refused: {error:?}"))?;
+    ensure(
+        report.dropped == 0,
+        format!("a mask without the failing fields drops {}", report.dropped),
+    )?;
+    // Mode none parses nothing, so it drops nothing.
+    let mut attempt = Attempt::new(Layout::Gray8);
+    attempt.metadata = 0;
+    let (report, _) =
+        decode::run(&png(&block), attempt).map_err(|error| format!("refused: {error:?}"))?;
+    ensure(report.dropped == 0, "mode none reports a drop")
+}
+
+#[test]
 fn img_4_a_text_the_honest_predicate_cannot_vouch_for_is_dropped_and_the_rest_kept() -> TestResult {
     let long_text = vec![b'x'; 4_000];
     let ifd0 = vec![

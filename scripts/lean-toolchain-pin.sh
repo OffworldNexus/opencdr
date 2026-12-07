@@ -91,6 +91,9 @@ use_elan() {
     fi
 }
 
+# The one fetch-and-verify of the pinned downloads (shared with scripts/wasi-sdk.sh and scripts/c-guest.sh).
+. "$(dirname "${BASH_SOURCE[0]}")/pinned-fetch.sh"
+
 # The elan release that installs the toolchain, pinned by SHA-256 (#185). `ensure_lean` installs it when `lake` is
 # absent, on Linux x86_64 only; anywhere else it does nothing and the caller's check reports the missing `lake`.
 ELAN_VERSION="v4.5.0"
@@ -106,22 +109,12 @@ ensure_lean() {
     use_elan
     command -v lake >/dev/null && return 0
     [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ] || return 0
-    local cache archive partial unpack
+    local cache archive unpack
     cache="$(lean_cache_dir)"
     archive="$cache/elan/$ELAN_ARCHIVE"
     echo "${PIN_TAG:-verifier-build}: lake not found; installing elan $ELAN_VERSION into \$HOME/.elan" >&2
-    if [ ! -f "$archive" ]; then
-        mkdir -p "$cache/elan"
-        partial="$(mktemp -d "$cache/elan/fetch.XXXXXX")"
-        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
-            -o "$partial/archive.tar.gz" \
-            "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/$ELAN_ARCHIVE" ||
-            die "could not fetch elan $ELAN_VERSION"
-        mv "$partial/archive.tar.gz" "$archive"
-        rmdir "$partial"
-    fi
-    echo "$ELAN_SHA256  $archive" | sha256sum -c --status - ||
-        die "elan archive $archive does not match the pinned SHA-256 (delete it and retry)"
+    fetch_pinned "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/$ELAN_ARCHIVE" \
+        "$ELAN_SHA256" "$archive"
     unpack="$(mktemp -d "$cache/elan/unpack.XXXXXX")"
     tar -xzf "$archive" -C "$unpack" --no-same-owner || die "could not unpack $archive"
     "$unpack/elan-init" -y --no-modify-path --default-toolchain none || die "elan-init failed"

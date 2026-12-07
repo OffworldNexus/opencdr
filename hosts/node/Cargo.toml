@@ -1,0 +1,29 @@
+# The native half of the Node package `opencdr` (npm): one `opencdr::Engine` behind an N-API class; `disarm` runs on the
+# libuv thread pool. Built as `libopencdr_node.so` and copied to hosts/node/opencdr.node by `make node-addon`. It holds
+# no policy logic: the JavaScript layer only maps the result JSON to its classes and errors.
+[package]
+name = "opencdr-node"
+description = "The native half of the Node package opencdr: an Engine behind an N-API class, run off the JavaScript thread"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "opencdr_node"
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+opencdr = { path = "../../crates/opencdr" }
+# N-API 9 is what Node 22 (the CI and the minimum) implements. napi-rs is MIT.
+napi = { version = "3", features = ["napi9", "serde-json"] }
+napi-derive = "3"
+serde_json = "1"
+
+[build-dependencies]
+napi-build = "2"

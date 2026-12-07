@@ -2,7 +2,8 @@
 //! admits in its deepest layout. A 65,535 x 3 RGBA16 animation of two frames makes every band one row of 524,280
 //! bytes, the largest a frame can hold. The test runs it through `Host::disarm` (the real identify, verifier and
 //! encoder, with a decoder that replays the frames) and checks that the output is the page; then it runs the same
-//! module directly under wasmtime and reads its memory, which must stay under 4 MiB.
+//! module through `Host::encode_ir` (the same VM, imports, limiter and classification an attempt uses) and reads its memory,
+//! which must stay under 4 MiB.
 
 // Test code: the frame offsets are sums of lengths the test has just measured.
 #![allow(clippy::arithmetic_side_effects)]
@@ -11,9 +12,11 @@ mod common;
 
 use std::time::Duration;
 
-use common::{TestResult, identify_bytes, import_fuel, png_head, verifier_bytes, wat};
+use common::{
+    TestResult, encoder_limits, identify_bytes, import_fuel, png_head, verifier_bytes, wat,
+};
 use opencdr_host::{EncoderInfo, Host, HostConfig, ModulePin, ModulePins, ModuleSource};
-use opencdr_ir::{AnimFrame, Layout};
+use opencdr_ir::{AnimFrame, EncoderOptions, Layout};
 use opencdr_policy::{BitDepth, Channels, Format, Kind, Policy};
 use opencdr_testkit::ir_gen;
 
@@ -105,92 +108,6 @@ fn replay_decoder(stream_frames: &[Vec<u8>]) -> Result<String, String> {
     ))
 }
 
-/// Runs the encoder module directly under wasmtime on `stream`: the `read` and `write` imports serve the stream and
-/// collect the output. Returns the status, the memory size in bytes at the end, and the output.
-fn run_directly(encoder: &[u8], stream: Vec<u8>) -> Result<(i32, u64, Vec<u8>), String> {
-    struct Io {
-        stream: Vec<u8>,
-        out: Vec<u8>,
-    }
-    let engine = wasmtime::Engine::default();
-    let module = wasmtime::Module::new(&engine, encoder).map_err(|e| format!("{e:?}"))?;
-    let mut store = wasmtime::Store::new(
-        &engine,
-        Io {
-            stream,
-            out: Vec::new(),
-        },
-    );
-    let mut linker = wasmtime::Linker::new(&engine);
-    linker
-        .func_wrap(
-            "opencdr",
-            "read",
-            |mut caller: wasmtime::Caller<'_, Io>, offset: i64, ptr: i64, len: i64| -> i64 {
-                let Some(memory) = caller
-                    .get_export("memory")
-                    .and_then(wasmtime::Extern::into_memory)
-                else {
-                    return -1;
-                };
-                let (Ok(offset), Ok(ptr), Ok(len)) = (
-                    usize::try_from(offset),
-                    usize::try_from(ptr),
-                    usize::try_from(len),
-                ) else {
-                    return -1;
-                };
-                let chunk = {
-                    let rest = caller.data().stream.get(offset..).unwrap_or(&[]);
-                    rest.get(..rest.len().min(len)).unwrap_or(&[]).to_vec()
-                };
-                if memory.write(&mut caller, ptr, &chunk).is_err() {
-                    return -1;
-                }
-                i64::try_from(chunk.len()).unwrap_or(-1)
-            },
-        )
-        .map_err(|e| format!("{e:?}"))?;
-    linker
-        .func_wrap(
-            "opencdr",
-            "write",
-            |mut caller: wasmtime::Caller<'_, Io>, ptr: i64, len: i64| -> i64 {
-                let Some(memory) = caller
-                    .get_export("memory")
-                    .and_then(wasmtime::Extern::into_memory)
-                else {
-                    return -1;
-                };
-                let (Ok(ptr), Ok(len)) = (usize::try_from(ptr), usize::try_from(len)) else {
-                    return -1;
-                };
-                let mut buf = vec![0_u8; len];
-                if memory.read(&caller, ptr, &mut buf).is_err() {
-                    return -1;
-                }
-                caller.data_mut().out.extend_from_slice(&buf);
-                i64::try_from(len).unwrap_or(-1)
-            },
-        )
-        .map_err(|e| format!("{e:?}"))?;
-    let instance = linker
-        .instantiate(&mut store, &module)
-        .map_err(|e| format!("{e:?}"))?;
-    let encode = instance
-        .get_typed_func::<(i32, i64), i32>(&mut store, "opencdr_encode")
-        .map_err(|e| format!("{e:?}"))?;
-    let status = encode
-        .call(&mut store, (0, 0))
-        .map_err(|e| format!("{e:?}"))?;
-    let memory = instance
-        .get_memory(&mut store, "memory")
-        .ok_or("the module exports no memory")?;
-    let size = u64::try_from(memory.data_size(&store)).map_err(|e| format!("{e}"))?;
-    let out = std::mem::take(&mut store.data_mut().out);
-    Ok((status, size, out))
-}
-
 /// The identity a module is pinned under: the encoder's own, or a fixture's.
 fn identity(module: &ModuleSource) -> EncoderInfo {
     match module {
@@ -254,21 +171,27 @@ fn wall_1_the_worst_page_disarms_and_the_real_encoder_stays_under_four_mib() -> 
         ));
     }
 
-    // The direct run: the same module, its memory read after the call.
-    let (status, memory, out) = run_directly(&encoder, stream)?;
-    // The measured figure the resource model is checked against; shown with `cargo test -- --nocapture`.
+    // The same encoder through the host's own encoder run: its memory after the call is the measured figure the resource
+    // model is checked against (shown with `cargo test -- --nocapture`).
+    let limits = encoder_limits(8 << 20, 64 << 20);
+    let encoded = host
+        .encode_ir(
+            Format::Png,
+            EncoderOptions::new(true, false),
+            &stream,
+            &limits,
+        )
+        .map_err(|rejected| format!("the worst page's encoder run was refused: {rejected:?}"))?;
+    let memory = encoded.memory_bytes;
     eprintln!("encoder memory at the worst page: {memory} bytes");
-    if status != 0 {
-        return Err(format!("the encoder returned status {status}"));
-    }
     if memory >= MEMORY_CEILING {
         return Err(format!(
             "the encoder's memory is {memory} bytes, over the {MEMORY_CEILING}-byte ceiling"
         ));
     }
-    let direct = opencdr_testkit::oracle::decode(&out)?;
+    let direct = opencdr_testkit::oracle::decode(&encoded.bytes)?;
     if direct.frames.len() != FRAMES {
-        return Err("the direct run's output has the wrong frame count".into());
+        return Err("the encoder run's output has the wrong frame count".into());
     }
     Ok(())
 }

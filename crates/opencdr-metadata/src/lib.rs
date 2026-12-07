@@ -45,17 +45,36 @@ impl fmt::Display for MetadataError {
 
 impl std::error::Error for MetadataError {}
 
+/// What one EXIF block gave the decoder: the entries it emitted, and how many permitted fields it carried but did not
+/// emit. A field is dropped when its value failed its IR rule (the decoder's `dropped` count, report bits 25 to 28).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MetaRead {
+    /// The emitted entries, in ascending field order, each field once.
+    pub entries: Vec<MetaEntry>,
+    /// The permitted fields the block carries that were not emitted (`0` to 14).
+    pub dropped: u8,
+}
+
 /// Reads the fields `mask` permits from an EXIF block, in ascending field order, one entry per field,
-/// each typed and within its IR rule. `mask` is the policy's [`MetaFields`]: the fields the shipped
-/// (Lean) verifier enforces, so nothing outside it is read. Which in-mask fields are present is up to
-/// the honest decoder.
+/// each typed and within its IR rule, and counts the permitted fields it dropped. `mask` is the policy's
+/// [`MetaFields`]: the fields the shipped (Lean) verifier enforces, so nothing outside it is read. Which
+/// in-mask fields are present is up to the honest decoder.
 ///
 /// # Errors
 ///
 /// [`MetadataError::Malformed`] when the TIFF header or IFD0 cannot be walked within the bounds.
-/// A malformed sub-IFD only drops its own fields.
-pub fn read_exif(block: &[u8], mask: MetaFields) -> Result<Vec<MetaEntry>, MetadataError> {
+/// A malformed sub-IFD only drops its own fields, and those are not counted: nothing was read from them.
+pub fn read_fields(block: &[u8], mask: MetaFields) -> Result<MetaRead, MetadataError> {
     exif::read(block, mask)
+}
+
+/// The entries [`read_fields`] emits, without the count.
+///
+/// # Errors
+///
+/// As [`read_fields`].
+pub fn read_exif(block: &[u8], mask: MetaFields) -> Result<Vec<MetaEntry>, MetadataError> {
+    read_fields(block, mask).map(|read| read.entries)
 }
 
 /// The EXIF orientation of a block, as its value `1` to `8`, for `opencdr_policy::Orientation`.

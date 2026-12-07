@@ -6,7 +6,7 @@
 //! structure through the same entry point a decoder uses.
 
 use opencdr_ir::{MetaEntry, MetaField, MetaFields, MetaValue};
-use opencdr_metadata::{is_valid_text, read_exif, read_orientation};
+use opencdr_metadata::{is_valid_text, read_exif, read_fields, read_orientation};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -322,6 +322,53 @@ fn img_4_a_text_of_exactly_the_cap_is_kept_and_one_byte_more_is_dropped() -> Tes
     let at_cap = "x".repeat(64);
     let block = block(vec![ascii(0x010F, &at_cap)], Vec::new(), Vec::new());
     assert_eq!(read(&block)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn img_4_the_read_counts_the_permitted_fields_it_drops_and_no_others() -> TestResult {
+    // Artist (a bidi override) and Copyright (a control) fail their rule; CameraModel and Description pass.
+    let block = block(
+        vec![
+            ascii(0x013B, "A\u{202E}lice"),
+            ascii(0x8298, "Copy\u{7}right 2024"),
+            ascii(0x0110, "Café"),
+            ascii(0x010E, "Plain description"),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+    // Every field permitted: the two failures are counted, and the two carried values are emitted.
+    let all = read_fields(&block, MetaFields::ALL)?;
+    if all.dropped != 2 || all.entries.len() != 2 {
+        return Err(format!(
+            "all fields: {} dropped, {} emitted",
+            all.dropped,
+            all.entries.len()
+        )
+        .into());
+    }
+    // A mask without the failing fields: nothing permitted is dropped, so nothing is counted.
+    let passing = MetaFields::from_fields([MetaField::CameraModel, MetaField::Description]);
+    let kept = read_fields(&block, passing)?;
+    if kept.dropped != 0 || kept.entries.len() != 2 {
+        return Err(format!(
+            "passing fields: {} dropped, {} emitted",
+            kept.dropped,
+            kept.entries.len()
+        )
+        .into());
+    }
+    // A mask holding one failing field: it is dropped, and no entry is emitted.
+    let artist = read_fields(&block, MetaFields::from_fields([MetaField::Artist]))?;
+    if artist.dropped != 1 || !artist.entries.is_empty() {
+        return Err(format!(
+            "the artist alone: {} dropped, {} emitted",
+            artist.dropped,
+            artist.entries.len()
+        )
+        .into());
+    }
     Ok(())
 }
 

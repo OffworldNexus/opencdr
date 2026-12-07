@@ -29,6 +29,8 @@ pub enum UsageReason {
     UnsupportedInputFormat,
     /// A colour space reserved until an ADR enables it.
     ReservedValue,
+    /// A tone mapping reserved in 0.1.x (owner decision #258): only `none` is enabled.
+    ToneMappingReserved,
     /// A list with no alternative.
     NoAlternatives,
     /// A list of more than eight alternatives.
@@ -51,6 +53,10 @@ pub enum UsageReason {
     GroupsWithoutKeep,
     /// `metadata` set to `keep` or `external` with no `metadata_groups`.
     GroupsRequired,
+    /// A value nested deeper, a list longer or a text longer than the caps of a host (SEC 2).
+    ValueTooLarge,
+    /// `name` given as something other than text.
+    NameNotText,
 }
 
 impl UsageReason {
@@ -60,22 +66,25 @@ impl UsageReason {
         match self {
             Self::UnknownKey => "unknown policy key",
             Self::DuplicateKey => "a policy key is given twice",
-            Self::MissingKind => "kind is required in every alternative",
+            Self::MissingKind => "required in every alternative",
             Self::UnknownValue => "not one of the valid choices",
             Self::EmptyInputFormats => "input_formats names no format",
             Self::UnsupportedInputFormat => "this build does not decode that format",
             Self::ReservedValue => "reserved until an ADR enables it",
+            Self::ToneMappingReserved => "reserved in 0.1.x",
             Self::NoAlternatives => "a policy list needs at least one alternative",
             Self::TooManyAlternatives => "a policy list holds at most eight alternatives",
             Self::DuplicateName => "alternative names must be unique in the list",
             Self::InvalidName => "an alternative name uses characters outside its rule",
             Self::QualityWithLossless => "quality cannot be set together with lossless",
-            Self::QualityWithOutput => "quality applies only to lossy WebP",
+            Self::QualityWithOutput => "quality applies to lossy WebP and JPEG, not this output",
             Self::LosslessWithOutput => "lossless applies only to WebP",
             Self::EmptyMetadataGroups => "metadata_groups names no group",
             Self::RepeatedGroup => "a group is named more than once",
             Self::GroupsWithoutKeep => "the groups keep fields only with metadata keep or external",
             Self::GroupsRequired => "metadata keep and external need metadata_groups",
+            Self::ValueTooLarge => "a value is nested, long or large beyond its cap",
+            Self::NameNotText => "name must be text",
         }
     }
 }
@@ -201,8 +210,13 @@ impl std::error::Error for UsageError {}
 /// The known key nearest to `text`, when it is within two edits: the hint for a mistyped key.
 #[must_use]
 pub fn nearest_key(text: &str) -> Option<&'static str> {
-    key::ALL
-        .iter()
+    nearest_in(text, key::ALL)
+}
+
+/// The entry of `list` nearest to `text`, when it is within two edits: the hint for a mistyped key of that spelling.
+#[must_use]
+pub fn nearest_in(text: &str, list: &'static [&'static str]) -> Option<&'static str> {
+    list.iter()
         .map(|known| (edit_distance(text, known), *known))
         .min_by_key(|(distance, _)| *distance)
         .filter(|(distance, _)| *distance <= 2)

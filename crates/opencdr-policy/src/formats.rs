@@ -33,10 +33,10 @@ spelled_enum! {
 
 impl Format {
     /// The formats this build writes as an output, in documentation order.
-    pub const OUTPUTS: [Self; 3] = [Self::Webp, Self::Png, Self::Tiff];
+    pub const OUTPUTS: [Self; 4] = [Self::Webp, Self::Png, Self::Jpeg, Self::Tiff];
 
     /// The accepted output spellings, for usage errors.
-    pub const OUTPUT_NAMES: &'static [&'static str] = &["webp", "png", "tiff"];
+    pub const OUTPUT_NAMES: &'static [&'static str] = &["webp", "png", "jpeg", "tiff"];
 
     /// Whether this build decodes the format for `kind`.
     #[must_use]

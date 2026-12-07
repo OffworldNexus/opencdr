@@ -116,7 +116,9 @@ pub struct Rejected {
     page: Option<(u32, u32)>,
     value: Option<&'static str>,
     output: Option<Format>,
+    drop_setting: Option<&'static str>,
     reasons: Vec<Reason>,
+    usage: Option<String>,
 }
 
 impl Rejected {
@@ -133,7 +135,9 @@ impl Rejected {
             page: None,
             value: None,
             output: None,
+            drop_setting: None,
             reasons: Vec::new(),
+            usage: None,
         }
     }
 
@@ -141,6 +145,14 @@ impl Rejected {
     #[must_use]
     pub const fn unsupported_format(row: &FormatRow) -> Self {
         Self::new(Code::UnsupportedFormat).with_input_format(row.name)
+    }
+
+    /// The setting the remedy drops: with `output-not-available` for a WebP-only setting (`quality`, `lossless`), the
+    /// change is the enabled output without it, such as `--output-format png and drop --quality`.
+    #[must_use]
+    pub const fn with_drop_setting(mut self, setting: &'static str) -> Self {
+        self.drop_setting = Some(setting);
+        self
     }
 
     /// An output this build cannot write: `output-not-available`, keyed by `output_format`, naming the format.
@@ -163,6 +175,15 @@ impl Rejected {
     pub fn no_alternative(reasons: Vec<Reason>) -> Self {
         let mut rejected = Self::new(Code::NoAlternativeAccepted);
         rejected.reasons = reasons;
+        rejected
+    }
+
+    /// The usage error of a policy list that is not valid (a slice of policies, `Code::Usage`): its full text, which
+    /// already starts `error[usage]:`, and the exit status `2`.
+    #[must_use]
+    pub fn usage(error: &crate::usage::UsageError) -> Self {
+        let mut rejected = Self::new(Code::Usage);
+        rejected.usage = Some(error.to_string());
         rejected
     }
 
@@ -341,7 +362,7 @@ impl Rejected {
             Code::UnsupportedInput => {
                 "send a file within the supported subset of its format".to_owned()
             }
-            Code::UnsupportedColor => "re-export as sRGB or Display P3".to_owned(),
+            Code::UnsupportedColor => "re-export as sRGB".to_owned(),
             Code::MalformedInput => "none: the file is broken".to_owned(),
             Code::DimensionsExceeded => "--oversize fit, or a larger --max-dimensions".to_owned(),
             Code::PixelsExceeded => "--oversize fit, or a larger --max-pixels".to_owned(),
@@ -365,6 +386,9 @@ impl Rejected {
     /// The multi-line rendering every surface prints, in the shape of `docs/policy.md`.
     #[must_use]
     pub fn render(&self) -> String {
+        if self.code == Code::Usage {
+            return self.usage.clone().unwrap_or_default();
+        }
         let mut text = format!("error[{}]: {}", self.code, self.what());
         if self.code == Code::NoAlternativeAccepted {
             for reason in &self.reasons {
@@ -401,13 +425,19 @@ impl Rejected {
                 )
             }
             (Some(key::OUTPUT_FORMAT), Some(output)) => match self.kind {
-                Some(kind) => format!(
+                Some(kind) if !output.holds_kind(kind) => format!(
                     "output_format {} cannot hold kind = {}",
                     output.name(),
                     kind.name()
                 ),
-                None => format!("output_format {} cannot hold this request", output.name()),
+                _ => format!(
+                    "output_format {} is not available in this release",
+                    output.name()
+                ),
             },
+            (Some(key::METADATA), _) => {
+                "metadata external is not written in this release".to_owned()
+            }
             (Some(key::OUTPUT_FORMAT), None) => {
                 "output_format is not available in this release".to_owned()
             }
@@ -441,6 +471,7 @@ impl Rejected {
             Some(key::BIT_DEPTH) => options.push("--bit-depth 8".to_owned()),
             Some(key::CHANNELS) => options.push("--channels rgb".to_owned()),
             Some(key::COLOR_SPACE) => options.push("--color-space srgb".to_owned()),
+            Some(key::METADATA) => options.push("--metadata none".to_owned()),
             _ => {}
         }
         options.extend(
@@ -449,10 +480,13 @@ impl Rejected {
                 .map(|output| format!("--output-format {}", output.name())),
         );
         if options.is_empty() {
-            "none in this release".to_owned()
-        } else {
-            options.join(", or ")
+            return "none in this release".to_owned();
         }
+        let mut change = options.join(", or ");
+        if let Some(setting) = self.drop_setting {
+            change.push_str(&format!(" and drop {}", key::flag(setting)));
+        }
+        change
     }
 }
 

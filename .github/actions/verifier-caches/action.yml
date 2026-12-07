@@ -15,7 +15,8 @@ runs:
         path: |
           ~/.elan
           ~/.cache/opencdr/verifier
-        key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'proofs/lean-toolchain.sha256', 'scripts/lean-toolchain-pin.sh', 'scripts/verifier-build.sh') }}
+          ~/.cache/opencdr/wasi-sdk
+        key: verifier-tools-${{ runner.os }}-${{ hashFiles('proofs/lean-toolchain', 'proofs/lean-toolchain.sha256', 'scripts/lean-toolchain-pin.sh', 'scripts/verifier-build.sh', 'scripts/wasi-sdk.sh', 'scripts/pinned-fetch.sh') }}
         restore-keys: |
           verifier-tools-${{ runner.os }}-
     - name: Digest of the verifier's inputs (the module's import closure, scripts/verifier-build.sh)

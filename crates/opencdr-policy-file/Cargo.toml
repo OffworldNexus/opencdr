@@ -1,0 +1,18 @@
+[package]
+name = "opencdr-policy-file"
+description = "OpenCDR policy file: reads policy.toml into the same text pairs Policy::from_pairs takes, so the file, the CLI flags and the bindings share one parser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Host side only: a guest never reads a policy file. `toml` 1.x is MIT OR Apache-2.0 (checked by `cargo deny`). Its
+# `Table` and `Value` are gated behind `serde`, which this crate uses for the value tree only (no derive).
+[dependencies]
+opencdr-policy = { path = "../opencdr-policy" }
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde"] }

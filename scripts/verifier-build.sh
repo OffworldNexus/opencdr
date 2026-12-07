@@ -21,12 +21,9 @@ PROOFS="$REPO/proofs"
 export ELAN_TOOLCHAIN="$(tr -d '[:space:]' <"$PROOFS/lean-toolchain")"
 OUT="$REPO/dist/verifier"
 
-# Pins. The SDK digest is the GitHub release asset digest of wasi-sdk-34 (x86_64 Linux tarball),
-# also recorded in docs/research/2026-12-05-c-codecs-wasm.md. Changing a pin is a review item.
-SDK_NAME="wasi-sdk-34.0-x86_64-linux"
-SDK_URL="https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/${SDK_NAME}.tar.gz"
-SDK_SHA256="b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4"
-SDK_CLANG_ID="23.1.0-wasi-sdk"
+# The wasi-sdk pin, its fetch and its unpacking are one library, shared with scripts/c-guest.sh.
+# shellcheck source=wasi-sdk.sh
+. "$REPO/scripts/wasi-sdk.sh"
 
 # The cache lives outside the repository (never under /tmp: tmpfs is RAM).
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/opencdr/verifier"
@@ -38,8 +35,6 @@ if [ -d "$HOME/.elan/bin" ]; then
 fi
 export SOURCE_DATE_EPOCH=0
 
-ARCHIVE=""
-SDK_ROOT=""
 TABLES=""
 NAME=""
 
@@ -51,36 +46,6 @@ die() {
 # The Lean toolchain pin: manifest, digest, the build-time check (#185).
 PIN_TAG=verifier-build
 source "$REPO/scripts/lean-toolchain-pin.sh"
-
-fetch_archive() {
-    ARCHIVE="$CACHE/dl/$SDK_NAME.tar.gz"
-    if [ ! -f "$ARCHIVE" ]; then
-        mkdir -p "$CACHE/dl"
-        local partial
-        partial="$(mktemp -d "$CACHE/dl/fetch.XXXXXX")"
-        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
-            -o "$partial/archive.tar.gz" "$SDK_URL" || die "could not fetch $SDK_URL"
-        mv "$partial/archive.tar.gz" "$ARCHIVE"
-        rmdir "$partial"
-    fi
-    echo "$SDK_SHA256  $ARCHIVE" | sha256sum -c --status - ||
-        die "wasi-sdk archive $ARCHIVE does not match the pinned SHA-256 (delete it and retry)"
-}
-
-# Unpack the verified archive into a fresh directory: a build never reuses an earlier unpacking.
-unpack_sdk() {
-    local dest="$1"
-    mkdir -p "$dest"
-    tar -xzf "$ARCHIVE" -C "$dest" --no-same-owner || die "could not unpack $ARCHIVE"
-    SDK_ROOT="$dest/$SDK_NAME"
-    [ -x "$SDK_ROOT/bin/clang" ] || die "the unpacked SDK has no clang"
-    local version
-    version="$("$SDK_ROOT/bin/clang" --version)"
-    case "$version" in
-    *"$SDK_CLANG_ID"*) ;;
-    *) die "$SDK_ROOT/bin/clang is not $SDK_CLANG_ID" ;;
-    esac
-}
 
 # The table source is declared by the Lean wrapper. Only the generated Tables.v1 is built: the module is
 # always dist/verifier/verifier.wasm, and a wrapper that declares anything else is refused.
@@ -218,7 +183,7 @@ build_once() {
     local work="$1"
     local sdk_dir="$work/sdk"
     mkdir -p "$work"
-    unpack_sdk "$sdk_dir"
+    sdk_unpack "$sdk_dir"
     # A copy of the sources only, without any `.lake`: no Lean output of an earlier run (a restored
     # cache, an incremental build) can reach this build, so the same inputs always give the same module.
     (cd "$PROOFS" && tar --exclude=.lake -cf - .) | (cd "$work" && tar -xf -)
@@ -389,8 +354,8 @@ inputs_sha256() {
         closure_sources
         find proofs/runtime -type f -not -path '*/.lake/*'
         printf '%s\n' proofs/lakefile.toml proofs/lake-manifest.json proofs/lean-toolchain \
-            proofs/lean-toolchain.sha256 scripts/verifier-build.sh scripts/lean-toolchain-pin.sh \
-            scripts/wasm_check.py scripts/verifier-smoke.py scripts/verifier_vectors.py \
+            proofs/lean-toolchain.sha256 scripts/verifier-build.sh scripts/lean-toolchain-pin.sh scripts/wasi-sdk.sh scripts/pinned-fetch.sh \
+            scripts/wasm_check.py scripts/wasm_check_cdecoder.py scripts/verifier-smoke.py scripts/verifier_vectors.py \
             scripts/verifier-vectors.json
     } | LC_ALL=C sort -u | xargs sha256sum | manifest_digest)
 }
@@ -410,7 +375,7 @@ main() {
     command -v lake >/dev/null || die "lake not found: install elan (https://github.com/leanprover/elan)"
     command -v uv >/dev/null || die "uv not found"
     read_tables_kind
-    fetch_archive
+    sdk_fetch
     uv run --no-project "$REPO/scripts/wasm_check.py" --self-test >"$CACHE/self-test.txt" 2>&1 ||
         { cat "$CACHE/self-test.txt" >&2; die "the shape checker's self-test failed"; }
     local base

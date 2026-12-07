@@ -1,0 +1,31 @@
+{
+  "name": "opencdr",
+  "version": "0.0.0",
+  "description": "Disarm a file into a fresh one that fits a policy: decoded in a sandbox and rebuilt from a verified intermediate representation",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "errors.js",
+    "native.js",
+    "results.js",
+    "opencdr.node",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

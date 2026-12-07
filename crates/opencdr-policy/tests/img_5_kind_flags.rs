@@ -10,6 +10,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 fn img_5_an_animation_permits_animation_and_no_pages() -> TestResult {
     let animated = Policy::builder()
         .kind(Kind::Animation)
+        .output_format(Format::Png)
         .channels(Channels::Rgb)
         .build()?
         .attempt_params()?;
@@ -29,6 +30,7 @@ fn img_5_an_animation_permits_animation_and_no_pages() -> TestResult {
 fn img_5_a_still_permits_neither_animation_nor_pages() -> TestResult {
     let still = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Png)
         .channels(Channels::Rgb)
         .build()?
         .attempt_params()?;

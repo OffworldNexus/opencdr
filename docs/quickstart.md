@@ -6,7 +6,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
     ```console
     $ uv tool install opencdr
-    $ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
+    $ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2048x2048
     $ opencdr budget image 4000x3000
     ```
 
@@ -18,9 +18,12 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
     ```python
     from pathlib import Path
-    from opencdr import Policy, disarm
+    from opencdr import Engine, Policy
+    engine = Engine()
     policy = Policy(kind="image", max_dimensions=(2048, 2048))
-    clean = disarm(Path("upload.bin").read_bytes(), policy)
+    clean = engine.disarm(Path("upload.bin").read_bytes(), policy)
+    if clean.status == "disarmed":
+        Path("clean.png").write_bytes(clean.bytes)
     ```
 
 === "Node"
@@ -30,9 +33,11 @@ Disarm an image under a size and kind constraint with three commands, from the s
     ```
 
     ```js
-    import { disarm } from "opencdr";
-    import { readFile } from "node:fs/promises";
-    const clean = await disarm(await readFile("upload.bin"), { kind: "image", maxDimensions: [2048, 2048] });
+    import { Engine } from "opencdr";
+    import { readFile, writeFile } from "node:fs/promises";
+    const engine = new Engine();
+    const clean = await engine.disarm(await readFile("upload.bin"), { kind: "image", maxDimensions: [2048, 2048] });
+    if (clean.status === "disarmed") await writeFile("clean.png", clean.bytes);
     ```
 
 === "Rust"
@@ -43,22 +48,28 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
-    use opencdr::{disarm, Kind, Policy};
-    let policy = Policy::builder().kind(Kind::Image).max_dimensions(2048, 2048).build()?;
+    use opencdr::{Kind, Policy, disarm};
+    let policy = Policy::builder()
+        .kind(Kind::Image)
+        .max_dimensions(2048, 2048)
+        .build()?;
     let clean = disarm(&std::fs::read("upload.bin")?, &policy)?;
     ```
 
 !!! warning "Nothing is released yet"
-    Package names, commands, keys and the output format are the design target until the first release settles them. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available`.
+    Package names, commands, keys and the output format are the design target until the first release settles them.
+
+!!! note "The default output"
+    The default output is the first format your build offers among webp, png, jpeg, tiff that can hold the kind; this build offers png, so the commands write PNG and print `note[output]`. Lossy WebP, the preferred output, arrives once `webp-lossy` passes its trust gate, and then the same commands write WebP. An explicit WebP request exits `3` and names PNG as the output that works.
 
 ## What the commands do
 
-`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The image is lossy WebP by default. Lossy WebP is offered only once `webp-lossy` passes its trust gate; until the gate passes it is `output-not-available`. The output depends only on the verified IR and your policy; metadata is dropped unless you keep named groups, and EXIF orientation is applied. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 > clean.webp`.
+`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The output depends only on the verified IR and your policy; metadata is dropped, and EXIF orientation is applied. `-o` refuses an existing file unless you pass `--force`, and writes through a temporary file that it renames into place. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 > clean.png`.
 
 ```mermaid
 flowchart LR
   in["upload.bin"] --> dec["decoder VM"] -- "IR frames" --> ver{{"verifier"}}
-  ver --> enc["encoder VM"] --> out["clean.webp: a fresh image"]
+  ver --> enc["encoder VM"] --> out["clean.png: a fresh image"]
   ver -. "violation" .-> rej["Rejected(code)"]
 ```
 
@@ -67,24 +78,31 @@ flowchart LR
 A 4000×3000 photo against `--max-dimensions 2048x2048` is fitted by default: it is decoded at 2048×1536, never enlarged, and the result reports `fitted`. With `--oversize reject` it is refused instead. Above a target's side limit, `--oversize fit` or another `--output-format` is the change. Messages name the code, the limit and the setting to change, and never echo input bytes. The `note[fitted]` line goes to stderr and its wording is illustrative; the first run exits `0`, the second `3`.
 
 ```console
-$ opencdr disarm photo.png -o clean.webp --kind image --max-dimensions 2048x2048
-note[fitted]: image is 4000x3000, written at 2048x1536
-$ opencdr disarm photo.png -o clean.webp --kind image --max-dimensions 2048x2048 --oversize reject
-error[dimensions-exceeded]: image is 4000x3000, max_dimensions = 2048x2048 allows at most that
-  change: --oversize fit or a larger --max-dimensions
+$ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048
+note[fitted]: a page was fitted to its box; written at 2048x1536
+note[output]: default output format: png (webp is not offered in this build)
+$ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048 --oversize reject
+error[dimensions-exceeded]: a page is larger than max_dimensions
+  why: max_dimensions is 2048x2048
+  change: --oversize fit, or a larger --max-dimensions
 ```
+
+## Engines and cost
+
+Keep one `Engine` per process and share it. Its first disarm compiles the embedded modules; the Python and Node hosts do that on a worker thread, never on the JavaScript thread. On the development machine a release build compiles them in about half a second (measured on the Python extension, three engines in one process: 0.82, 0.54 and 0.52 s); a debug build takes several seconds. `disarm()` builds an engine for each call, so it pays that cost every time. A loop over many documents needs one `Engine`, as the Python and Node examples above do not show for brevity.
 
 ## Handling the outcome in code
 
-Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched` with its `position` and `name`, `fitted` and `background_applied` (reported by the decoder, not verified), and `metadata` only with `metadata = "external"`) or `Rejected` (`code`, `key`, `limit`, `allowed`, `input_format`, and `reasons` for `no-alternative-accepted`). Python and Node return a tagged object whose `status` is `"disarmed"` or `"rejected"`; Rust returns `Result<Disarmed, Rejected>`. Only a usage error raises (Python, Node) or fails `build()` (Rust), and it stops before any input is read. `disarm` takes one policy or a list of policies (Rust: `&Policy` or `&[Policy]`); the [policy page](policy.md) has the alternatives rules, and [Rejections](reference/rejections.md) lists every code.
+Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched` with its `position` and `name`, `fitted` and `background_applied` (reported by the decoder, not verified), and `metadata` only with `metadata = "external"`) or `Rejected` (`code`, `key`, `limit`, `allowed`, `input_format`, and `reasons` for `no-alternative-accepted`). Python and Node return a tagged object whose `status` is `"disarmed"` or `"rejected"`; Rust returns `Result<Disarmed, Box<Rejected>>`, and its methods (`code()`, `key()`, `limit()`) are reached through the box. Only a usage error raises (Python, Node) or fails `build()` (Rust), and it stops before any input is read. `disarm` takes one policy or a list of policies (Rust: `&Policy`, or a slice or array of policies such as `&[photo, scan]`); the [policy page](policy.md) has the alternatives rules, and [Rejections](reference/rejections.md) lists every code.
 
 === "Python"
 
     ```python
     from pathlib import Path
-    from opencdr import Policy, disarm
+    from opencdr import Engine, Policy
+    engine = Engine()
     policy = Policy(kind="image", max_dimensions=(2048, 2048))
-    result = disarm(Path("upload.bin").read_bytes(), policy)
+    result = engine.disarm(Path("upload.bin").read_bytes(), policy)
     if result.status == "rejected": print(result.code, result.key, result.limit)
     else: print("matched", result.matched.position, result.matched.name)
     ```
@@ -92,10 +110,11 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 === "Node"
 
     ```js
-    import { disarm } from "opencdr";
+    import { Engine } from "opencdr";
     import { readFile } from "node:fs/promises";
+    const engine = new Engine();
     const policy = { kind: "image", maxDimensions: [2048, 2048] };
-    const result = await disarm(await readFile("upload.bin"), policy);
+    const result = await engine.disarm(await readFile("upload.bin"), policy);
     if (result.status === "rejected") console.log(result.code, result.key, result.limit);
     else console.log("matched", result.matched.position, result.matched.name);
     ```
@@ -104,11 +123,14 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 
     ```rust
     // inside fn main() -> Result<(), Box<dyn std::error::Error>>
-    use opencdr::{disarm, Kind, Policy};
-    let policy = Policy::builder().kind(Kind::Image).max_dimensions(2048, 2048).build()?;
+    use opencdr::{Kind, Policy, disarm};
+    let policy = Policy::builder()
+        .kind(Kind::Image)
+        .max_dimensions(2048, 2048)
+        .build()?;
     match disarm(&std::fs::read("upload.bin")?, &policy) {
-        Ok(d) => println!("matched {} {}", d.matched.position, d.matched.name),
-        Err(r) => eprintln!("{} {:?} {:?}", r.code, r.key, r.limit),
+        Ok(d) => println!("matched {} {}", d.matched.position(), d.matched.name()),
+        Err(r) => eprintln!("{} {:?} {:?}", r.code(), r.key(), r.limit()),
     }
     ```
 
@@ -117,7 +139,8 @@ Every disarm returns `Disarmed` (`bytes`, `format`, `encoder`, `pages`, `matched
 | Exit | Meaning |
 |---|---|
 | 0 | Disarmed: the fresh image was written |
-| 2 | Usage error: a bad key or value, a missing `kind`, or an option that does not apply to the output, naming the valid choices; stopped before any input is read |
+| 1 | I/O error: the input or the output could not be read or written; nothing was replaced |
+| 2 | Usage error: a bad key or value, a missing `kind`, or an option that does not apply to the output, naming the valid choices; stopped before any input is read. An existing `-o` file without `--force` is a usage error too |
 | 3 | Rejected: a limit was reached, or the input was refused |
 | 4 | Internal error: a fault in the encoder or host core |
 

@@ -32,7 +32,8 @@
 //! | 36–37 | `memory_bomb`, `busy_loop` | limit | the policy's `max_memory` and `max_fuel` |
 //! | 38–40 | `ignored_refusal_then_writes`, `write_pointer_outside_memory`, `read_pointer_outside_memory` | frame, import | the first refusal fixes the outcome; an import's pointer is in memory |
 //! | 41–53 | `status_1` … `status_13`, `status_negative` | status | the closed decoder status set |
-//! | 54–57 | `success_reserved_bit_25`, `success_unassigned_source`, `success_mapping_contradicts_policy`, `success_without_end` | status (54–55), report (56–57) | the success word's bits and fields (a decoder fault: `internal-error`); the report against the policy, `End` |
+//! | 54–57 | `success_reserved_bit_29`, `success_unassigned_source`, `success_mapping_contradicts_policy`, `success_without_end` | status (54–55), report (56–57) | the success word's bits and fields (a decoder fault: `internal-error`); the report against the policy, `End` |
+//! | 71–74 | `dropped_fifteen_unassigned`, `dropped_three_on_three_field_mask`, `dropped_under_mode_none`, `reserved_bit_31_negative` | status (71, 74), report (72–73) | `dropped` 15 is unassigned; `dropped` plus the verified `meta_count` above the mask's field count (any drop under `none`); the sign bit and bits 29 to 31 are zero |
 //! | 58–60 | `bad_begin_magic`, `bad_ir_version`, `bad_kind` | verifier | `Begin`'s magic, version and kind |
 //! | 61–64 | `rows_one_byte_long`, `extra_rows_after_page_before_end`, `loop_count_on_still`, `delay_on_still` | verifier | the derived `Rows` length; one page of rows; a still's loop and delay are 0 |
 //! | 65–69 | `duplicate_meta_field`, `meta_count_too_few`, `meta_count_too_many`, `meta_count_allowed_payload_missing`, `meta_count_past_the_fields` | verifier | metadata ids ascend; the declared metadata count is exact; at most 14 fields |

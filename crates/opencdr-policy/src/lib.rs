@@ -43,6 +43,7 @@ mod status;
 mod unsupported;
 mod usage;
 mod value;
+pub mod values;
 
 pub use alternatives::{Alternative, Alternatives, MAX_ALTERNATIVES, Matched};
 pub use attempt::AttemptParams;
@@ -50,9 +51,14 @@ pub use code::Code;
 pub use colour_report::{ColourReport, ReportName, ReportRule};
 pub use fit::{Fitted, PageCaps, fit_page, pixel_count};
 pub use formats::{FORMAT_TABLE, Format, FormatRow, identify_refusal, row_for_id};
+pub use key::Spelling;
 pub use kind::Kind;
 pub use limit::LimitValue;
-pub use limits::{Limits, input_bytes_refusal};
+pub use limits::{
+    INTERIM_DEFAULT_MAX_FUEL, INTERIM_DEFAULT_MAX_INPUT_BYTES, INTERIM_DEFAULT_MAX_IR_BYTES,
+    INTERIM_DEFAULT_MAX_MEMORY, INTERIM_DEFAULT_MAX_OUTPUT_BYTES, INTERIM_DEFAULT_MAX_TIME, Limits,
+    input_bytes_refusal,
+};
 pub use meta_group::{MetaGroup, MetaGroups};
 pub use opencdr_core::Orientation;
 pub use opencdr_core::report::{Gamut, Mapping, SourceColour};
@@ -64,8 +70,10 @@ pub use status::{
     DecodeOutcome, EarlierFact, Permits, Source, decoder_outcome, encoder_outcome, fact_of,
     skip_refusal,
 };
-pub use usage::{UsageError, UsageReason};
+pub use usage::{UsageError, UsageReason, nearest_in, nearest_key};
+pub use value::dimensions as parse_dimensions;
 pub use value::{
     Background, BitDepth, Channels, ColourName, MAX_SIDE, MetadataMode, Oversize, ToneMapping,
     colour_name, colour_space,
 };
+pub use values::PolicyValue;

@@ -11,7 +11,7 @@
 
 mod common;
 
-use common::png::{hostile_host, hostile_input};
+use common::png::{hostile_host, hostile_host_echo, hostile_input};
 use common::{TestResult, builder};
 use opencdr_host::Host;
 use opencdr_hostile::{SCENARIOS, Scenario, Source};
@@ -34,14 +34,22 @@ fn policy_for(scenario: u8) -> Result<Policy, String> {
         15 => builder(Kind::Image).max_pixels(1000),
         22 | 70 => builder(Kind::Animation),
         23 => builder(Kind::Image)
+            .output_format(opencdr_policy::Format::Png)
             .metadata(MetadataMode::Keep)
             .metadata_groups(ALL_GROUPS),
         24 => builder(Kind::Image).metadata(MetadataMode::None),
         25 | 27 | 28 | 29 | 30 => builder(Kind::Image)
-            .metadata(MetadataMode::External)
+            .output_format(opencdr_policy::Format::Png)
+            .metadata(MetadataMode::Keep)
             .metadata_groups([MetaGroup::Camera]),
+        // The Author group is exactly three fields: the three emitted and a claim of three more dropped.
+        72 => builder(Kind::Image)
+            .output_format(opencdr_policy::Format::Png)
+            .metadata(MetadataMode::Keep)
+            .metadata_groups([MetaGroup::Author]),
         26 | 31 | 32 | 65..=69 => builder(Kind::Image)
-            .metadata(MetadataMode::External)
+            .output_format(opencdr_policy::Format::Png)
+            .metadata(MetadataMode::Keep)
             .metadata_groups(ALL_GROUPS),
         37 => builder(Kind::Image).max_fuel(10_000_000),
         _ => builder(Kind::Image),
@@ -65,14 +73,15 @@ fn expected(scenario: &Scenario) -> Result<Expected, String> {
             id => Err(format!("scenario {id} is a limit with no expected record")),
         },
         Source::Status => match scenario.id {
-            // Status 10 under the default `tone_mapping = none` is refused by name (ADR-0002 decision 3).
-            49 => Ok((Code::OutputNotAvailable, Some("tone_mapping"))),
+            // Status 10 is `invalid-ir` in 0.1.x: no honest decoder returns it, since an HDR source is refused as
+            // status 12 in the pre-scan (ADR-0002 decision 3 as amended by #258).
+            49 => Ok((Code::InvalidIr, None)),
             41 => Ok((Code::MalformedInput, None)),
             42 => Ok((Code::UnsupportedInput, None)),
             43 => Ok((Code::DimensionsExceeded, Some("max_dimensions"))),
             44 => Ok((Code::PixelsExceeded, Some("max_pixels"))),
             45 => Ok((Code::AnimationNotAllowed, Some("kind"))),
-            46 | 50 | 52 | 53 | 54 | 55 => Ok((Code::InternalError, None)),
+            46 | 50 | 52 | 53 | 54 | 55 | 71 | 74 => Ok((Code::InternalError, None)),
             47 => Ok((Code::PagesNotAllowed, Some("kind"))),
             48 => Ok((Code::AlphaNotAllowed, Some("background"))),
             51 => Ok((Code::UnsupportedColor, None)),
@@ -150,12 +159,24 @@ fn check_scenario(host: &Host, scenario: &Scenario) -> Result<Option<String>, St
     }
 }
 
+fn is_metadata_row(name: &str) -> bool {
+    name.contains("meta") || name.contains("dropped")
+}
+
 #[test]
 fn wall_1_the_hostile_decoder_table() -> TestResult {
-    let host = hostile_host()?;
+    let real = hostile_host()?;
+    let echo = hostile_host_echo()?;
     let mut mismatches = Vec::new();
     for scenario in SCENARIOS {
-        if let Some(problem) = check_scenario(&host, scenario)? {
+        // Metadata rows need the verifier to see the Meta frames, which the real PNG encoder refuses first; the echo
+        // encoder reads the verified stream, so those rows run on it. Every other row runs on the real encoder.
+        let host = if is_metadata_row(scenario.name) {
+            &echo
+        } else {
+            &real
+        };
+        if let Some(problem) = check_scenario(host, scenario)? {
             mismatches.push(problem);
         }
     }

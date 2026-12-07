@@ -53,11 +53,14 @@ pub enum Code {
     InvalidIr,
     /// A fault inside OpenCDR.
     InternalError,
+    /// A policy list that is not valid, given through the Rust API as a slice (a usage error: exit `2`, no input
+    /// read). A file or flag list is refused by its own usage error before this exists.
+    Usage,
 }
 
 impl Code {
     /// Every code, in documentation order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::KindNotAllowed,
         Self::FormatNotAllowed,
         Self::UnknownFormat,
@@ -80,6 +83,7 @@ impl Code {
         Self::NoAlternativeAccepted,
         Self::InvalidIr,
         Self::InternalError,
+        Self::Usage,
     ];
 
     /// The stable string of this code.
@@ -108,6 +112,7 @@ impl Code {
             Self::NoAlternativeAccepted => "no-alternative-accepted",
             Self::InvalidIr => "invalid-ir",
             Self::InternalError => "internal-error",
+            Self::Usage => "usage",
         }
     }
 
@@ -116,6 +121,7 @@ impl Code {
     pub const fn exit_status(self) -> u8 {
         match self {
             Self::InternalError => 4,
+            Self::Usage => 2,
             _ => 3,
         }
     }
@@ -149,6 +155,7 @@ impl Code {
             Self::NoAlternativeAccepted => "no alternative of the list accepts the input",
             Self::InvalidIr => "the decoder's output failed verification",
             Self::InternalError => "a fault inside OpenCDR",
+            Self::Usage => "a policy list that is not valid",
         }
     }
 }

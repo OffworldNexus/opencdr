@@ -1,0 +1,32 @@
+[package]
+name = "opencdr-cli"
+description = "The opencdr command: disarm a file into a fresh one that fits a policy from the shell, and budget an image size"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The library holds every rule and runs over injected streams; `main` is the composition root (the environment and the
+# terminals are read there only). Argument parsing is std-only: the flag spelling is the policy's own key table.
+[lib]
+name = "opencdr_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "opencdr"
+path = "src/main.rs"
+# The binary has no API of its own; its docs would collide with the `opencdr` library's output directory.
+doc = false
+
+[dependencies]
+opencdr = { path = "../opencdr" }
+opencdr-policy-file = { path = "../opencdr-policy-file" }
+
+[dev-dependencies]
+# Dev only: the PNG writer and the independent PNG reader the disarm tests check the output with.
+opencdr-testkit = { path = "../opencdr-testkit" }

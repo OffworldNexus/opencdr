@@ -215,6 +215,13 @@ class Variant:
     analogue_note: str = ""
     extra_forbidden: tuple[str, ...] = ()
     max_memory_mb: int = 64
+    policy: tuple[
+        tuple[str, str | int | bool], ...
+    ] = ()  # the optional flat [policy] table
+    expect_code: str = (
+        ""  # identify entries only: the typed refusal (identify_codes.py)
+    )
+    expect_input_format: str = ""  # with expect_code = "unsupported-format"
 
     @property
     def entry_id(self) -> str:
