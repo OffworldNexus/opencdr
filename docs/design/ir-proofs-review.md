@@ -1,5 +1,5 @@
 ---
-status: Review notes for the owner's sign-off (#131; epic #83)
+status: Review notes (#131; epic #83); the owner signed off the three spec files (#269, §8)
 owner: architect
 issue: "#131"
 ---
@@ -7,7 +7,7 @@ issue: "#131"
 
 The Lean spec (`proofs/OpenCDR/IR/Spec.lean`, `Text.lean`, `Wire.lean`) is the reference reading of IR v1: `SafeIR` is what T1 and T2 (#87) bind the shipped verifier to. A spec that misreads the design makes a proved verifier wrong. This page maps every rule of `images-ir.md` §4.4–§4.7 (and the ADR-0002, ADR-0001 and #181 decisions they cite) to the Lean that states it.
 
-**How to use it.** For each row, read the rule, then the Lean at the cited lines. **Verdict** is `matches`, `differs` or `unclear`, with one line of evidence. An agent reviewer that wrote neither the spec nor the verifier (`review-sec`) filled it on 2026-12-06 (§7). The owner then signs off on the filled table and the three files (`Spec.lean` 398 lines, `Text.lean` 323, `Wire.lean` 61); that sign-off is a person's, not an agent's. `SafeIR P p frames := ∃ d, docOk P p d ∧ serialise d = frames` (`Spec.lean:329`): every byte rule below is a property of `serialise`, every bound one of `docOk`.
+**How to use it.** For each row, read the rule, then the Lean at the cited lines. **Verdict** is `matches`, `differs` or `unclear`, with one line of evidence. An agent reviewer that wrote neither the spec nor the verifier (`review-sec`) filled it on 2026-12-06 (§7). The owner then signed off the three files (`Spec.lean` 398 lines, `Text.lean` 323, `Wire.lean` 61) on this table (#269, §8); that sign-off is a person's, not an agent's. `SafeIR P p frames := ∃ d, docOk P p d ∧ serialise d = frames` (`Spec.lean:329`): every byte rule below is a property of `serialise`, every bound one of `docOk`.
 
 ```mermaid
 flowchart LR
@@ -98,8 +98,8 @@ flowchart LR
 ## 6. Questions the reviewer answers
 
 1. **Too much admitted.** Does `SafeIR` admit any stream that the `ir-contract` rules forbid: a string in the pixel path, an offset or reference, an opaque blob, a count not declared before what it counts, a second byte form of one document, a field whose value the encoder cannot represent? T4 (`canonical`, now proved) rules out the second byte form and truncated fields; say whether anything else gets through.
-2. **Too much refused.** Does it refuse anything an honest decoder following `images-ir.md` emits? Known and documented: a `Maybe` mark after a decomposable starter. Its natural cases are Yoruba, Igbo, Navajo and Lithuanian tone and accent text (U+1ECD U+0300, U+1EB9 U+0301, U+01EB U+0301, U+0105 U+0301: NFC, refused; F1). Look for others (boundary values of `max_pixels`, `loop_count` with one frame, the alpha twin across pages, a metadata-only mask).
-3. **Text scope.** The predicate is per field (`textOk` on one value). Is that the scope §4.7 and the consumers need (concatenated fields, LRM/RLM beside an unisolated field, NFC across a field boundary)? Is `hardDenyRanges` the right fixed list, given `tables_exhaustive.py` checks it against UCD 18.0.0?
+2. **Too much refused.** Does it refuse anything an honest decoder following `images-ir.md` emits? Known and documented: a `Maybe` mark after a decomposable starter. Decided (#270, option A): the over-refusal stays in v1 as documented (§7 F1). Its natural cases are Yoruba, Igbo, Navajo and Lithuanian tone and accent text (U+1ECD U+0300, U+1EB9 U+0301, U+01EB U+0301, U+0105 U+0301: NFC, refused; F1). Look for others (boundary values of `max_pixels`, `loop_count` with one frame, the alpha twin across pages, a metadata-only mask).
+3. **Text scope.** The predicate is per field (`textOk` on one value). Is that the scope §4.7 and the consumers need (concatenated fields, LRM/RLM beside an unisolated field, NFC across a field boundary)? Is `hardDenyRanges` the right fixed list, given `tables_exhaustive.py` checks it against UCD 18.0.0? Decided (#270, option A): the per-field scope stays in v1 as documented (§7 F6).
 4. **Gaps both ways.** Name any rule of §4.4–§4.7 with no Lean (W16 is one by design), and any Lean rule the design does not state.
 5. **Data rows.** Are `layoutsV1`, `colorSpacesV1`, `Profile.v1.pagesOk`, the `metaFields` table and `Params.bytes` identical to ADR-0002 and ADR-0001 decision 6?
 
@@ -109,10 +109,14 @@ flowchart LR
 
 | # | Finding | Resolution |
 |---|---|---|
-| F1 | the documented over-refusal (`Maybe` mark after a decomposable starter) hits real NFC text: Yoruba, Igbo, Navajo, Lithuanian | Q2 above names them. Admitting them needs a new table and changes the accepted set: **owner question** (IR v2 candidate) |
+| F1 | the documented over-refusal (`Maybe` mark after a decomposable starter) hits real NFC text: Yoruba, Igbo, Navajo, Lithuanian | Q2 above names them. Admitting them needs a new table and changes the accepted set. **Decided by the owner (#270, option A):** kept in v1 as documented; admitting them is an IR v2 change |
 | F2 | "no invisible character" overclaims: U+3000, U+2800, runs of U+0020 pass | `Text.lean`'s `hardDenyRanges` comment now says "no default-ignorable or format character" and names the blank-looking characters that pass. Comment only |
 | F3 | `magic u32 = "OCIR"` under "every field little-endian" reads as bytes `52 49 43 4F`; Lean, Rust and the smoke use `4F 43 49 52` | follow-up: say "the four bytes `4F 43 49 52`" in `images-ir.md` §4.4 and ADR-0002 decision 1 (outside #131's paths) |
 | F4 | W16 has no Lean statement; T2 needs it, or a verifier's 4,096-byte bound could refuse a valid document | follow-up for #87: lemma `docOk P p d → ∀ f ∈ serialise d, tagOf f = TAG_ROWS ∨ f.length ≤ CONTROL_WINDOW`. The W16 byte count is corrected |
 | F5 | T5 reads broader than it is: strong characters at a field's edge still affect neutrals | `Text.lean` header and T5's docstring now say X1–X8 only, and that consumers isolate each field. Declined: an append lemma for `xRun`, since FSI resolution reads the text after it and the lemma would need a side condition |
-| F6 | NFC does not hold across fields: a field may start with a `Maybe` mark | already documented (ADR-0004, #178 amendment, "Per field"). Refusing a leading mark changes the accepted set: **owner question** (IR v2 candidate) |
+| F6 | NFC does not hold across fields: a field may start with a `Maybe` mark | already documented (ADR-0004, #178 amendment, "Per field"). Refusing a leading mark changes the accepted set. **Decided by the owner (#270, option A):** the per-field scope stays in v1 as documented; refusing a leading mark is an IR v2 change |
 | F7 | encoder limits: APNG `fcTL` cannot carry every `delay_ms` above 65,535; EXIF `ISOSpeedRatings` is a SHORT | follow-up for the encoders: a rounding rule or `output-not-available` for delays; `ISOSpeed` (LONG) for ISO above 65,535. No spec change |
+
+## 8. Owner sign-off (#269)
+
+The owner signed off `Spec.lean`, `Text.lean` and `Wire.lean` as the reference reading of `images-ir.md` §4.4–§4.7, on the filled table in §§1–5 and the findings in §7. That sign-off is the person's. It covers these three files and no other pinned file. T1 is claimed for the shipped verifier on that reading. T1 covers whole accepted streams (the host's accepted run, including `opencdr_verify_end`), not an accepted prefix; the prefix lemma and an early refusal of unfinishable headers are #333.

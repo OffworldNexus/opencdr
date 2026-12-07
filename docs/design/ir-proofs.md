@@ -86,7 +86,7 @@ Kernel cases (each paired with `safeIRb` through `verdict` where a `Params` can 
 
 **Rust reference (#133) mirrors** (the per-Meta-frame bit test in the Rust reference's `parse` lands with #133; the 32-byte params refusals are already in `opencdr-ir`'s `VerifierParams`); its fuzz and differential draw the fourth word from `0`, every union of groups, each single bit 0–13, the reserved values above and random `u64`, each under every metadata mode, and run the exhaustive 14 × 14 matrix of single-bit masks against one-field streams of every id.
 
-**Independent review of `SafeIR_v1`.** The spec's author is not the verifier's author (#87). `review-sec` attacked the spec for streams it admits that `ir-contract` forbids, and found none (§9). The rule-by-rule checklist is [ir-proofs-review.md](ir-proofs-review.md) (#131): an independent reviewer fills it, then a person who wrote neither the spec nor the verifier signs off `Spec.lean`, `Text.lean` and `Wire.lean` against `images-ir.md` §4.4–§4.7 before T1 is claimed.
+**Independent review of `SafeIR_v1`.** The spec's author is not the verifier's author (#87). `review-sec` attacked the spec for streams it admits that `ir-contract` forbids, and found none (§9). The rule-by-rule checklist is [ir-proofs-review.md](ir-proofs-review.md) (#131): `review-sec` filled all 53 rows, all `matches`, and the owner signed off `Spec.lean`, `Text.lean` and `Wire.lean` as the reading of `images-ir.md` §4.4–§4.7 (#269). T1 is claimed for the shipped verifier on that reading. T1 covers whole accepted streams (the host's accepted run, including `opencdr_verify_end`), not an accepted prefix (#333).
 
 ## 3. Text predicate amendment (ADR-0002 decision 5, proposed)
 
@@ -240,12 +240,12 @@ Facts left to the tests (task A):
 Research go/no-go items 1–8 map as follows:
 
 1. Two-machine reproducible build: §7.
-2. Kernel cases: `Cases.lean` now; verifier cases at #87.
+2. Kernel cases: `Cases.lean` and the verifier's cases (#87, `VerifierCases.lean` and the others).
 3. Bignum-trapping differential fuzzing: slice 4.
 4. An independent reference verifier: the Rust one in `opencdr-ir`, slice 4.
 5. Bignum: the audit and runtime rules above, with no emitted-C text check.
 6. Tables in their final representation: slice 2.
-7. T1–T5 proved; arena fit recorded as the measured F5.
+7. T1–T5 proved; arena fit recorded as the measured F5. T1 covers whole accepted streams, not an accepted prefix (#333).
 8. Link and artifact checks: ADR-0004 decision 6.
 
 **Verifier subset.** The research subset stands, with these changes, all checked by `#assert_verifier_subset`:
@@ -374,13 +374,13 @@ $ make proofs-measure   # the keys of §6, one key=value line each (the nightly 
 10. **verifier**: `dist/verifier/verifier.wasm` is current; the step reports `rebuilt` when the stamp or the module changed across its `make` call, and `current` otherwise.
 11. **pins**: the pinned files still hash to what step 2 recorded; a rewrite during the run fails here.
 
-**What the gate does not settle.** Building the package elaborates every unpinned file under `proofs/`, and elaboration runs arbitrary code. Steps 3 to 5 are built to keep that code from deciding the verdict (an out-of-tree checker over the oleans, and the build's process group killed when the build ends); a child that calls `setsid()` escapes the group, and a kernel-valid olean that changes nothing the checker reads passes. Unpinned sources need a human review before merge (owner decision #312 on who signs the pinned files).
+**What the gate does not settle.** Building the package elaborates every unpinned file under `proofs/`, and elaboration runs arbitrary code. Steps 3 to 5 are built to keep that code from deciding the verdict (an out-of-tree checker over the oleans, and the build's process group killed when the build ends); a child that calls `setsid()` escapes the group, and a kernel-valid olean that changes nothing the checker reads passes. Unpinned sources need a human review before merge. Owner decision #312 went against CODEOWNERS and against a merge-pr rule for the gate: the gate protects against accidents and statement drift, not against a PR that edits its own gate.
 
 `--only STEP` runs one step as a development aid; its summary says it is not a gate result. `make proofs` runs no flag.
 
 `make proofs-measure` (#275 D2) is the measurement of section 6: it reads the build's smoke output (checked against the module's sha256) and probes the shipped module, and prints one `key=value` line per key. It is not part of `make proofs`; the nightly job puts its output in the job summary.
 
-- **#87 writes** `proofs/OpenCDR/Verifier.lean`, importing `Wire`, `Tables` and `Abi` only (`Tables/V1.lean` imports `Tables` only; Gate excludes `Spec` and `Text` from both). It defines `build : Tables → VerifierAbi`, `certified`, `tables_wellFormed`, the `@[export]` wrappers and `exports_eq`.
+- **#87 wrote** `proofs/OpenCDR/Verifier.lean`, importing `Wire`, `Tables` and `Abi` only (`Tables/V1.lean` imports `Tables` only; Gate excludes `Spec` and `Text` from both). It defines `build : Tables → VerifierAbi`, `certified`, `tables_wellFormed`, the `@[export]` wrappers and `exports_eq`.
 - **The C runtime and glue** go in `crates/opencdr-verifier/runtime/`.
 - **The mutant patches** go in `proofs/mutants/`.
 - **The module's exports** are `memory`, `opencdr_window`, `opencdr_verify_step` and `opencdr_verify_end` (`images-ir.md` §4.2).
@@ -388,7 +388,7 @@ $ make proofs-measure   # the keys of §6, one key=value line each (the nightly 
 
 ## 8. Slices
 
-1. **T4 and the spec sign-off** (`proofs/**`; architect or implementer). Prove `canonical`; the independent person review of §2 signs off; add the spec mutants of §5. Afterwards `lake build Gate` fails only for want of #87's verifier. **Status (#131):** T4 proved; the spec mutants run (§5, 24 of 24 killed); the checklist is filled by an independent agent reviewer ([ir-proofs-review.md](ir-proofs-review.md)); `Gate` fails only on #87's `certified` and `tables_wellFormed`. Open: the person's sign-off.
+1. **T4 and the spec sign-off** (`proofs/**`; architect or implementer). Prove `canonical`; the independent person review of §2 signs off; add the spec mutants of §5. After #87, `lake build Gate` passes (T1 and T2 proved). **Status (#131):** T4 proved; the spec mutants run (§5, 24 of 24 killed); the checklist is filled by an independent agent reviewer ([ir-proofs-review.md](ir-proofs-review.md)); `Gate` has been green since #87 (T1 and T2 proved). Sign-off: the owner signed off `Spec.lean`, `Text.lean` and `Wire.lean` (#269).
 2. **Table generator** (`tools/gen_ucd_tables.py`, `crates/opencdr-ir/src/tables/v1.rs`, `proofs/OpenCDR/IR/Tables/V1.lean`). One `uv` script writes both, from the pinned UCD files with SHA-256 recorded. `make tables-check` regenerates and diffs. It also runs the §4 exhaustive tests.
 3. **Lean verifier, T1 and T2** (#87). Covers `Verifier.lean`, the wasm build in `crates/opencdr-verifier/`, `scripts/proofs.sh` (with `measure`), and the `proofs` and `proofs-measure` Makefile targets (`proofs` joins `GATES` and `check`). It also adds the verifier mutants and the allow list.
 4. **Reference verifier and differential** (`crates/opencdr-ir`). Covers the Rust reference written from the spec by an author who did not write the Lean verifier, its fuzz and mutation gates, and the differential: wasm, Rust, bignum-trapping native, the spec's `parse` against the encoder's reader. The implemented differential, its gates and the follow-ups are in [ir-reference-verifier.md](ir-reference-verifier.md).

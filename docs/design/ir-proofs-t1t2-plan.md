@@ -1,5 +1,5 @@
 ---
-status: Slices A–C built (architect, 2026-12-07: T1 and T2 proved, `Gate` green); slice D open (#275)
+status: Slices A–D built (architect, 2026-12-07: T1 and T2 proved, `Gate` green; slice D is the `make proofs` gate, #275); the owner signed off `Spec.lean`, `Text.lean` and `Wire.lean` (#269)
 owner: architect
 issue: "#87 (epic #83): make proofs, T1 and T2 for the shipped verifier"
 ---
@@ -7,7 +7,7 @@ issue: "#87 (epic #83): make proofs, T1 and T2 for the shipped verifier"
 
 Inputs: [ADR-0004](../decisions/ADR-0004-ir-proofs.md) decisions 3–7 and [ir-proofs.md](ir-proofs.md) §2, §5–§8. There is no user surface, so `TESTING_PLAN.md` does not change.
 
-**Security.** With `Gate` green, every stream the host accepts is `serialise d` for some `d` with `docOk`, under the 32 parameter bytes it was given. What stays trusted is the list in ADR-0004 decision 5 plus the statement files, which the gate now pins (§3). T1 and T2 come from one equivalence at the document level, so they share every lemma.
+**Security.** With `Gate` green, every stream the host accepts is `serialise d` for some `d` with `docOk`, under the 32 parameter bytes it was given. T1 as proved covers whole accepted streams (the host's accepted run, including `verify_end`), not an accepted prefix (#333). What stays trusted is the list in ADR-0004 decision 5 plus the statement files, which the gate now pins (§3). T1 and T2 come from one equivalence at the document level, so they share every lemma.
 
 ## 1. Proof architecture
 
@@ -102,7 +102,7 @@ Built in slice C (#274). The planned `Simulation` (420 lines) is six modules, ea
 
 `doc_iff (c : MetaCtx) (hok : (paramsOfV c.p).ok (Profile.v1 c.T)) : accM c.L c.p (unpack State.zero) fs ↔ ∃ d, docOk (Profile.v1 c.T) (paramsOfV c.p) d ∧ serialise d = fs`. No statement was false for the shipped verifier: slice C found no bug.
 
-**Scope of T1 (review-sec).** T1 is about the whole streams the host accepts. The host hands each frame to the encoder as its step returns `0`, before `opencdr_verify_end`, and a prefix the verifier accepts need not extend to a `SafeIR` stream: a first header whose `meta_count` exceeds the fields the mask admits is accepted, and no stream completes it. Only a released output is covered; the encoder must stay robust on a refused prefix. A prefix lemma (every accepted prefix is a prefix of `serialise d` for some `d` satisfying `docOk` except the counts still to come), and whether the verifier should refuse such a header early, are follow-ups.
+**Scope of T1 (review-sec).** T1 is about the whole streams the host accepts. The host hands each frame to the encoder as its step returns `0`, before `opencdr_verify_end`, and a prefix the verifier accepts need not extend to a `SafeIR` stream: a first header whose `meta_count` exceeds the fields the mask admits is accepted, and no stream completes it. Only a released output is covered; the encoder must stay robust on a refused prefix. A prefix lemma (every accepted prefix is a prefix of `serialise d` for some `d` satisfying `docOk` except the counts still to come), and whether the verifier should refuse such a header early, are follow-ups. The owner leans to refusing such a header early (option A, #309; open to revisit). #333 does that refusal and states the prefix contract, with a cost estimate for the prefix lemma before it is proved.
 
 **The three hardest lemmas.**
 
