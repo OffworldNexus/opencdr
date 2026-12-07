@@ -5,6 +5,8 @@
 //! the hard-deny list and the surrogate, noncharacter and range rules come next, and the tables decide
 //! the rest.
 
+#[cfg(any(test, feature = "testkit"))]
+use super::Joining;
 use super::{lookup, v1};
 
 /// What the spec says about one code point, before the position rules apply.
@@ -21,14 +23,14 @@ pub enum TextClass {
 }
 
 /// The context set of `okAt` (`Text.lean`): ZWNJ, ZWJ, LRM, RLM, ALM, LRI, RLI, FSI, PDI, VS15 and VS16.
-const CONTEXT: [u32; 11] = [
+pub(crate) const CONTEXT: [u32; 11] = [
     0x200C, 0x200D, 0x200E, 0x200F, 0x061C, 0x2066, 0x2067, 0x2068, 0x2069, 0xFE0E, 0xFE0F,
 ];
 
 /// `hardDenyRanges` of `Text.lean`, copied once. The tests check it, with the context set, against the
 /// generated invisible set (`v1::INVISIBLE`), and `proofs/OpenCDR/IR/AuditCases.lean` checks it in Lean.
 #[rustfmt::skip]
-const HARD_DENY: &[(u32, u32)] = &[
+pub(crate) const HARD_DENY: &[(u32, u32)] = &[
     (0x0000, 0x001F), (0x007F, 0x009F), (0x00AD, 0x00AD), (0x034F, 0x034F), (0x0600, 0x0605),
     (0x061C, 0x061C), (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2),
     (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x2028, 0x202E),
@@ -56,6 +58,21 @@ pub fn class(cp: u32) -> TextClass {
 #[must_use]
 pub fn combining_class(cp: u32) -> u8 {
     lookup::value_of(v1::CCC, cp).unwrap_or(0)
+}
+
+/// The joining type of `cp` (`DerivedJoiningType.txt`): `U` when no row lists it. Read only by the Rust reference
+/// verifier's ZWNJ rule (#133), so it exists in testkit and test builds only.
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) fn joining(cp: u32) -> Joining {
+    lookup::value_of(v1::JOINING, cp).unwrap_or(Joining::U)
+}
+
+/// Whether `cp` is an emoji base of a standardised text/emoji variation sequence (the 371 bases of
+/// `emoji-variation-sequences.txt`): the only code points a U+FE0E or U+FE0F may follow. Read only by the reference
+/// verifier, so testkit and test builds only.
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) fn is_emoji_vs_base(cp: u32) -> bool {
+    lookup::contains(v1::EMOJI_VS_BASES, cp)
 }
 
 /// `hardDeny` of `Text.lean`: the list, surrogates, noncharacters and anything above U+10FFFF.

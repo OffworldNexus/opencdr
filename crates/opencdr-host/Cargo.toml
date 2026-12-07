@@ -38,6 +38,9 @@ opencdr-host = { path = ".", features = ["testkit"] }
 opencdr-guest-png = { path = "../opencdr-guest-png" }
 # Dev only: the honest text predicate and the EXIF reader, which the metadata tests check against the real verifier.
 opencdr-metadata = { path = "../opencdr-metadata" }
+# Dev only: the reference verifier, its golden vectors and seeded streams (the `testkit` feature): the differential
+# replays them on the shipped verifier module and on the reference.
+opencdr-ir = { path = "../opencdr-ir", features = ["testkit"] }
 # Dev only: the hostile decoder's scenario table and its pin (`PIN`, the name `opencdr-hostile`). The WALL-1 tests run
 # its module from dist/guests through the host with the encoder and decoder pins (ENCODER_PIN and DECODER_PIN, from
 # opencdr-guest-png). A test artefact under tests/guests: never a dependency of a shipped crate.

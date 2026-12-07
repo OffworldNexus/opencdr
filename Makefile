@@ -36,7 +36,7 @@ define gate
 endef
 
 .PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
-        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants \
+        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants mutants-verifier \
         py-format py-lint host-test node-addon fixtures cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier c-guest \
         docs-check docs-serve tables-check
@@ -159,6 +159,15 @@ mutants: ## Mutation testing on disk scratch: make mutants CRATE=opencdr-ir
 	@test -n "$(CRATE)" || { echo "usage: make mutants CRATE=<crate>" >&2; exit 2; }
 	mkdir -p $(HOME)/.cache/opencdr-mutants
 	TMPDIR=$(HOME)/.cache/opencdr-mutants $(CARGO) mutants -p $(CRATE)
+
+# The mutation gate of the Rust reference verifier (docs/design/ir-reference-verifier.md). It runs for minutes, so it is
+# not part of fast-check or check. The previous outcomes are removed first, so the gate reads this run only, and the
+# locked dependency graph is used. cargo-mutants' exit status is passed on: scripts/mutants-gate.sh judges the outcomes
+# file itself (killed = (caught + timeout) / (caught + timeout + missed) must reach 85 %).
+mutants-verifier: ## Mutation gate of the Rust reference verifier: cargo-mutants on opencdr-ir's src/reference, at least 85 % killed (long; not in fast-check or check)
+	mkdir -p $(HOME)/.cache/opencdr-mutants
+	rm -rf mutants.out
+	TMPDIR=$(HOME)/.cache/opencdr-mutants $(CARGO) mutants -p opencdr-ir --file 'crates/opencdr-ir/src/reference/**' --cargo-arg=--locked; bash scripts/mutants-gate.sh $$?
 
 py-format: ## Format Python tools, scripts, corpus generators and the Python host
 	$(UVX) ruff format $(PY_PATHS)
