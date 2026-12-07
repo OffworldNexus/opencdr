@@ -71,7 +71,7 @@ flowchart LR
 | Exit | Meaning |
 |---|---|
 | 0 | `Disarmed`: the fresh file was written |
-| 1 | `I/O error`: the input or the output could not be read or written; nothing was replaced |
+| 1 | `I/O error`: the input or the output could not be read or written, a missing or unreadable input file or `--policy` file included (`error[io]`); nothing was replaced |
 | 2 | Usage error: a bad key or value, an existing `-o` file without `--force`, a missing `kind`, duplicate names, `quality` set explicitly with `png`, `tiff` or `lossless` (the TIFF `kind = "pages"` implies included), `lossless` with any output but `webp`, `max_output_bytes` above 4 GiB with a TIFF output, `keep` or `external` metadata without `metadata_groups` (or groups with `none`), an empty or repeated group, or `--or` with `--policy`; names the valid choices and stops before any input is read |
 | 3 | `Rejected`: every code below except `internal-error` |
 | 4 | `internal-error` |
