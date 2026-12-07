@@ -49,7 +49,7 @@ setup: ## One-time toolchain setup: the WASM target the guests build for
 
 fast-check: guard forbid-gate rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
-check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz c-guest docs-check tables-check ## Epic/release gate (run once per epic)
+check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz docs-check tables-check ## Epic/release gate (run once per epic; fast-check already builds the C archives through rs-test)
 
 clean: rs-format py-format ## Format Rust and Python
 
@@ -59,10 +59,11 @@ guard: ## Refuse .env secrets, committed WASM and archives, files over 5 MiB, pl
 inputs-check: ## Refuse Git LFS pointer files in tests/inputs and corpus (fails on a tree with no LFS inputs: exit 4)
 	$(UV) run --no-project tools/lfs_check.py tests/inputs corpus
 
-forbid-gate: ## Encoder forbid gates (tools/forbid_gate.py): the TIFF writer, the JPEG writer and the JPEG guest's wasm32 trees forbid unsafe code, have no build script or proc-macro, hold their pins, and the guest's tree matches its allow-list; the artefact symbol check (C16) is not in this gate
+forbid-gate: ## Encoder forbid gates (tools/forbid_gate.py): the TIFF writer, the JPEG writer and the JPEG guest's encoder and decoder wasm32 trees forbid unsafe code (the decoder's ffi.rs is the named carve-out), have no build script or proc-macro, hold their pins, and match their allow-lists; the artefact symbol check (C16) is not in this gate
 	$(UV) run --no-project tools/forbid_gate.py --package opencdr-tiff-writer
 	$(UV) run --no-project tools/forbid_gate.py --package opencdr-jpeg-writer
 	$(UV) run --no-project tools/forbid_gate.py --package opencdr-guest-jpeg
+	$(UV) run --no-project tools/forbid_gate.py --package opencdr-guest-jpeg-decoder
 
 rs-format: ## Format the Rust workspace
 	$(call rs,$(CARGO) fmt --all)
@@ -95,7 +96,26 @@ $(VERIFIER_STAMP): FORCE
 $(VERIFIER_WASM): $(VERIFIER_STAMP)
 	bash scripts/verifier-build.sh
 
-# The guest test modules (dist/guests: the PNG encoder and decoder, identify, the hostile decoder). They are built
+# The C recipe (scripts/c-guest.sh; docs/design/c-guest-build.md): the probe module and the static archives that C-backed
+# guests link (dist/c-guest), each built twice with the pinned wasi-sdk and compared. The stamp hashes the recipe's inputs,
+# so a change rebuilds them; the guest modules below depend on the archive, so it is built before any module that links it.
+# `make c-guest` forces the build; `make rs-test` builds it when its inputs changed (the host test loads the probe).
+# Defined above the guest rules: make reads a rule's prerequisites where the rule is written.
+C_GUEST_WASM := dist/c-guest/probe.wasm
+C_GUEST_ARCHIVE := dist/c-guest/libopencdr_jpeg.a
+C_GUEST_STAMP := dist/c-guest/.inputs.sha256
+
+$(C_GUEST_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/c-guest.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+# A grouped target (make 4.3+): one run of the script makes the probe and the archive together, never one per output.
+$(C_GUEST_WASM) $(C_GUEST_ARCHIVE) &: $(C_GUEST_STAMP)
+	bash scripts/c-guest.sh
+
+c-guest: $(C_GUEST_STAMP) ## Build the C recipe's probe and archives twice, compare and check them -> dist/c-guest (forced; `make rs-test` builds them when stale)
+	bash scripts/c-guest.sh
+
+# The guest test modules (dist/guests: the PNG encoder and decoder, identify, the hostile decoder, the JPEG decoder). They are built
 # once per run, never by a test: scripts/wasm.sh owns every build flag (its one table), and the stamp hashes every
 # Rust source and manifest outside the host crate, Cargo.lock and the script (scripts/wasm.sh --inputs-sha256), so a
 # change to any input rebuilds them and an unchanged tree skips the build. `make guests` forces the build; `make wasm`
@@ -106,25 +126,11 @@ GUESTS_BUILT := dist/guests/.built
 $(GUESTS_STAMP): FORCE
 	+@mkdir -p $(dir $@) && bash scripts/wasm.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
 
-$(GUESTS_BUILT): $(GUESTS_STAMP)
+$(GUESTS_BUILT): $(GUESTS_STAMP) $(C_GUEST_ARCHIVE)
 	bash scripts/wasm.sh && touch $@
 
-guests: $(GUESTS_STAMP) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
+guests: $(GUESTS_STAMP) $(C_GUEST_ARCHIVE) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
 	bash scripts/wasm.sh && touch $(GUESTS_BUILT)
-
-# The C recipe's probe (scripts/c-guest.sh; docs/design/c-guest-build.md): a zero-import C decoder built twice with the pinned
-# wasi-sdk and compared. `make rs-test` builds it when its inputs changed (the host test loads it); `make c-guest` forces it.
-C_GUEST_WASM := dist/c-guest/probe.wasm
-C_GUEST_STAMP := dist/c-guest/.inputs.sha256
-
-$(C_GUEST_STAMP): FORCE
-	+@mkdir -p $(dir $@) && bash scripts/c-guest.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
-
-$(C_GUEST_WASM): $(C_GUEST_STAMP)
-	bash scripts/c-guest.sh
-
-c-guest: $(C_GUEST_STAMP) ## Build the C recipe's probe module twice, compare and check it -> dist/c-guest (forced; `make rs-test` builds it when stale)
-	bash scripts/c-guest.sh
 
 # The modules the `opencdr` crate embeds (dist/modules: identify, verifier, png-decode, png-encode, and pins.rs). The
 # crate's `include_bytes!` needs them, so every Rust target that compiles it depends on MODULES_BUILT. The stamp hashes
@@ -193,7 +199,7 @@ host-test: $(if $(CRATES),$(MODULES_BUILT)) $(if $(NODE_HOST),node-addon) $(if $
 	$(if $(PY_HOST),MATURIN_PEP517_ARGS="--profile dev" $(UV) run --project hosts/python --reinstall-package opencdr pytest hosts/python/tests,@echo "[no python host yet] $@")
 	$(if $(NODE_HOST),cd hosts/node && node --test test/*.test.js,@echo "[no node host yet] $@")
 
-wasm: $(GUESTS_STAMP) ## Build every guest WASM module into dist/guests, then check identify.wasm (scripts/wasm.sh; forced)
+wasm: $(GUESTS_STAMP) $(C_GUEST_ARCHIVE) ## Build every guest WASM module into dist/guests, then check identify.wasm (scripts/wasm.sh; forced)
 	$(call gate,wasm)
 	@if [ -f scripts/wasm.sh ]; then touch $(GUESTS_BUILT); fi
 

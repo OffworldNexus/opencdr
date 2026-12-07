@@ -182,28 +182,36 @@ class ForbidGateTest(unittest.TestCase):
         )
         self.assertEqual(problems, ["jpeg-encoder is not in the tree"])
 
-    def test_a_deny_root_passes_when_its_only_allow_site_is_the_named_file(
+    def test_a_deny_root_passes_when_its_only_allow_sites_are_the_named_files(
         self,
     ) -> None:
-        # The guest's shape: the root denies unsafe code and the entry module alone allows it.
+        # The guest's shape: the root denies unsafe code and the named sites (the wasm entry and the decoder's FFI) allow it.
         manifest = write_crate(
             self.root / "guest",
             "opencdr-guest-jpeg",
             DENY_LINE + "pub fn value() -> u8 { 1 }\n",
         )
+        (self.root / "guest" / "src" / "decode").mkdir()
         (self.root / "guest" / "src" / "entry.rs").write_text(
+            "#![allow(unsafe_code)]\n", encoding="utf-8"
+        )
+        (self.root / "guest" / "src" / "decode" / "ffi.rs").write_text(
             "#![allow(unsafe_code)]\n", encoding="utf-8"
         )
         self.assertEqual(self.problems_of(manifest, "opencdr-guest-jpeg"), [])
 
     def test_a_deny_root_is_refused_when_another_file_allows_unsafe_code(self) -> None:
-        # The negative control: a second file that allows unsafe code is not one of the named sites.
+        # The negative control: a third file that allows unsafe code is not one of the named sites.
         manifest = write_crate(
             self.root / "guest-extra",
             "opencdr-guest-jpeg",
             DENY_LINE + "pub fn value() -> u8 { 1 }\n",
         )
+        (self.root / "guest-extra" / "src" / "decode").mkdir()
         (self.root / "guest-extra" / "src" / "entry.rs").write_text(
+            "#![allow(unsafe_code)]\n", encoding="utf-8"
+        )
+        (self.root / "guest-extra" / "src" / "decode" / "ffi.rs").write_text(
             "#![allow(unsafe_code)]\n", encoding="utf-8"
         )
         (self.root / "guest-extra" / "src" / "other.rs").write_text(
@@ -213,6 +221,30 @@ class ForbidGateTest(unittest.TestCase):
             self.problems_of(manifest, "opencdr-guest-jpeg"),
             [
                 "opencdr-guest-jpeg 0.1.0: src/other.rs allows unsafe code, and it is not an allowed unsafe site"
+            ],
+        )
+
+    def test_unsafe_in_the_decoder_codec_is_refused_beside_the_carve_out(self) -> None:
+        # The negative control: the carve-out is one file. Unsafe code in the codec, beside it, is not an allowed site.
+        manifest = write_crate(
+            self.root / "guest-codec",
+            "opencdr-guest-jpeg",
+            DENY_LINE + "pub fn value() -> u8 { 1 }\n",
+        )
+        (self.root / "guest-codec" / "src" / "decode").mkdir()
+        (self.root / "guest-codec" / "src" / "entry.rs").write_text(
+            "#![allow(unsafe_code)]\n", encoding="utf-8"
+        )
+        (self.root / "guest-codec" / "src" / "decode" / "ffi.rs").write_text(
+            "#![allow(unsafe_code)]\n", encoding="utf-8"
+        )
+        (self.root / "guest-codec" / "src" / "decode" / "codec.rs").write_text(
+            "#![allow(unsafe_code)]\n", encoding="utf-8"
+        )
+        self.assertEqual(
+            self.problems_of(manifest, "opencdr-guest-jpeg"),
+            [
+                "opencdr-guest-jpeg 0.1.0: src/decode/codec.rs allows unsafe code, and it is not an allowed unsafe site"
             ],
         )
 
@@ -294,6 +326,7 @@ class ForbidGateTest(unittest.TestCase):
             "opencdr-tiff-writer",
             "opencdr-jpeg-writer",
             "opencdr-guest-jpeg",
+            "opencdr-guest-jpeg-decoder",
         ):
             with self.subTest(package=package):
                 output = io.StringIO()

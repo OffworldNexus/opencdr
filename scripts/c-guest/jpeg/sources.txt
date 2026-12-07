@@ -1,0 +1,66 @@
+# The libjpeg-turbo 3.2.1 sources of the JPEG decoder archive (libopencdr_jpeg.a), relative to the unpacked tarball.
+# Left out on purpose:
+#   src/jdatasrc.c, src/jerror.c   stdio (the shim replaces the error manager and the source manager)
+#   src/jdarith.c, src/jaricom.c   arithmetic decoding (WITH_ARITH_DEC off: refused by the decoder)
+#   every encoder file, TurboJPEG, the SIMD tree (WITH_SIMD=0), and the tools (cjpeg, djpeg, rd*, wr*)
+# Compiled in, on purpose:
+#   the 12- and 16-bit wrappers: libjpeg-turbo 3.x picks the precision of a file at run time (jdmaster.c), so the 8-bit
+#   build refers to their symbols. The shim refuses every file whose precision is not 8 at read_header, before any of
+#   that code runs (scripts/c-guest/jpeg/shim.c).
+#   lossless decoding (jdlhuff, jdlossls, jddiffct): jmorecfg.h defines D_LOSSLESS_SUPPORTED; the decoder refuses a
+#   lossless file by its process in the slice that decodes pixels.
+src/jcomapi.c
+src/jdapimin.c
+src/jdhuff.c
+src/jdicc.c
+src/jdinput.c
+src/jdlhuff.c
+src/jdmarker.c
+src/jdmaster.c
+src/jdphuff.c
+src/jdtrans.c
+src/jmemmgr.c
+src/jmemnobs.c
+src/jpeg_nbits.c
+src/wrapper/jdapistd-8.c
+src/wrapper/jdapistd-12.c
+src/wrapper/jdapistd-16.c
+src/wrapper/jdcoefct-8.c
+src/wrapper/jdcoefct-12.c
+src/wrapper/jdcolor-8.c
+src/wrapper/jdcolor-12.c
+src/wrapper/jdcolor-16.c
+src/wrapper/jddctmgr-8.c
+src/wrapper/jddctmgr-12.c
+src/wrapper/jddiffct-8.c
+src/wrapper/jddiffct-12.c
+src/wrapper/jddiffct-16.c
+src/wrapper/jdlossls-8.c
+src/wrapper/jdlossls-12.c
+src/wrapper/jdlossls-16.c
+src/wrapper/jdmainct-8.c
+src/wrapper/jdmainct-12.c
+src/wrapper/jdmainct-16.c
+src/wrapper/jdmerge-8.c
+src/wrapper/jdmerge-12.c
+src/wrapper/jdpostct-8.c
+src/wrapper/jdpostct-12.c
+src/wrapper/jdpostct-16.c
+src/wrapper/jdsample-8.c
+src/wrapper/jdsample-12.c
+src/wrapper/jdsample-16.c
+src/wrapper/jidctflt-8.c
+src/wrapper/jidctflt-12.c
+src/wrapper/jidctfst-8.c
+src/wrapper/jidctfst-12.c
+src/wrapper/jidctint-8.c
+src/wrapper/jidctint-12.c
+src/wrapper/jidctred-8.c
+src/wrapper/jidctred-12.c
+src/wrapper/jquant1-8.c
+src/wrapper/jquant1-12.c
+src/wrapper/jquant2-8.c
+src/wrapper/jquant2-12.c
+src/wrapper/jutils-8.c
+src/wrapper/jutils-12.c
+src/wrapper/jutils-16.c

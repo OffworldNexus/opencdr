@@ -62,8 +62,11 @@ decision = "#3"
 id = "libjpeg-turbo"
 name = "libjpeg-turbo"
 version = "3.2.1"
-# LICENSE.md covers the SIMD files too, which are under the zlib licence.
-spdx = "IJG AND BSD-3-Clause AND Zlib"
+# The decoder (#28) links the libjpeg API library, whose files are under the IJG licence. LICENSE.md of the pinned tarball is
+# shipped whole, as its licence requires: its BSD-3-Clause part covers the TurboJPEG API and the build system, which the
+# decoder does not compile. LICENSE.md's zlib licence covers only the SIMD files, which WITH_SIMD=0 leaves out, so it is
+# not listed.
+spdx = "IJG AND BSD-3-Clause"
 source = "https://github.com/libjpeg-turbo/libjpeg-turbo"
 files = ["LICENSE.md", "README.ijg"]
 ijg = true

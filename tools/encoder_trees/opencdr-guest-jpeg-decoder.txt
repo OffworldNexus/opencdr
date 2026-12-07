@@ -1,0 +1,11 @@
+# The expected normalised `cargo tree` of the package: one line per crate, in tree order, with the features it resolves.
+# Command: cargo tree --locked --target wasm32-unknown-unknown -e normal -p opencdr-guest-jpeg --no-default-features --features decoder
+#          --prefix none --format '{p} [{f}]', with each workspace crate's path removed.
+# Regenerate after a reviewed change: uv run --no-project tools/forbid_gate.py --package opencdr-guest-jpeg-decoder --write-allowlist
+# `make forbid-gate` fails on any difference from this file.
+opencdr-guest-jpeg v0.0.0 [decoder]
+opencdr-core v0.0.0 []
+opencdr-guest v0.0.0 []
+opencdr-core v0.0.0 []
+opencdr-ir v0.0.0 []
+opencdr-ir v0.0.0 []

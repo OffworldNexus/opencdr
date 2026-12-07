@@ -19,6 +19,9 @@ pub enum Guest {
     TiffEncoder,
     /// The baseline JPEG encoder: `jpeg-encoder` 0.7.1 behind the IR (ADR-0002 decision 7). Built for the tests only.
     JpegEncoder,
+    /// The JPEG decoder: the Rust glue over libjpeg-turbo 3.2.1 (ADR-0001 decision 9, docs/design/images-ir.md section 4.3).
+    /// Built for the tests only; its archive is built by `make c-guest` before `scripts/wasm.sh` links it.
+    JpegDecoder,
     /// The identify module.
     Identify,
     /// The hostile test decoder (`tests/guests/opencdr-hostile`).
@@ -34,6 +37,7 @@ impl Guest {
             Self::PngDecoder => "png-decoder.wasm",
             Self::TiffEncoder => "tiff-encoder.wasm",
             Self::JpegEncoder => "jpeg-encoder.wasm",
+            Self::JpegDecoder => "jpeg-decoder.wasm",
             Self::Identify => "identify.wasm",
             Self::Hostile => "hostile.wasm",
         }

@@ -14,10 +14,14 @@ crate-type = ["cdylib", "rlib"]
 [lints]
 workspace = true
 
-# One crate, the role selected by features. Slice 1 builds the encoder only; the decoder (libjpeg-turbo, C) is slice 2.
+# One crate, two roles selected by features (ADR-0002 decision 7, as opencdr-guest-png). The encoder is `opencdr-jpeg-writer`
+# and links no C. The decoder is libjpeg-turbo, a static archive (scripts/c-guest/jpeg) that `scripts/wasm.sh` links into
+# the decoder module through its own RUSTFLAGS; no cargo dependency carries it. Build each module with exactly its role
+# (`--no-default-features --features encoder` or `--features decoder`); the decoder's FFI is wasm32 only.
 [features]
-default = ["encoder"]
+default = ["encoder", "decoder"]
 encoder = ["dep:opencdr-jpeg-writer"]
+decoder = []
 
 # The guest SDK supplies the `read` and `write` imports to the wasm entry: wasm32 only, as in opencdr-guest-tiff.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

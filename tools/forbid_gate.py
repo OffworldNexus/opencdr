@@ -11,8 +11,12 @@ for wasm32-unknown-unknown, with the features the package builds with, and fails
 - a crate has a build script or is a proc-macro (code that runs on the host at build time);
 - a pinned crate (the package's PINS) is missing, is another version, or is locked with another `.crate` checksum;
 - a crate the package names as bare (jpeg-encoder) resolves any feature (std and simd both off);
-- the package has an allow-list (tools/encoder_trees/<package>.txt) and the normalised `cargo tree` of the package, with the
-  features each crate resolves, differs from it in any line or in its order.
+- the row has an allow-list (tools/encoder_trees/<row>.txt) and the normalised `cargo tree` of the row, with the features each
+  crate resolves, differs from it in any line or in its order. Two rows of opencdr-guest-jpeg are allow-listed: the encoder
+  tree (`opencdr-guest-jpeg`) and the decoder tree (`opencdr-guest-jpeg-decoder`, `--features decoder`). The decoder's C
+  archive is linked by the build, not by cargo, so its tree is workspace crates only and names no third-party pin.
+- the carve-out files of DENY_ROOT_SITES (the wasm entries, the SDK's FFI and the decoder's ffi.rs) are the only files that
+  allow unsafe code: any other file of a deny-rooted guest that allows it fails.
 
 A package the gate does not know fails closed: exit 2, never a pass.
 
@@ -67,11 +71,12 @@ FORBID_UNLESS_SIMD = re.compile(
 DENY = re.compile(r"^\s*#!\[deny\(unsafe_code\)\]", re.MULTILINE)
 ALLOW_UNSAFE = "allow(unsafe_code)"
 LIBRARY_KINDS = {"lib", "rlib", "cdylib", "staticlib", "dylib"}
-# The guest crates whose root denies unsafe code, with the files under their `src/` that may allow it (the wasm entry, and
-# the SDK's FFI). Any other file that allows it fails the gate.
+# The guest crates whose root denies unsafe code, with the files under their `src/` that may allow it: the wasm entries
+# (entry.rs), the SDK's FFI (opencdr-guest's ffi.rs), and the JPEG decoder's one carve-out (decode/ffi.rs: the C allocator,
+# the read callback and the shim's declarations; docs/design/images-ir.md section 4.3). Any other file that allows it fails.
 DENY_ROOT_SITES: dict[str, frozenset[str]] = {
     "opencdr-guest": frozenset({"src/ffi.rs"}),
-    "opencdr-guest-jpeg": frozenset({"src/entry.rs"}),
+    "opencdr-guest-jpeg": frozenset({"src/entry.rs", "src/decode/ffi.rs"}),
 }
 # The path `cargo tree` prints after a workspace crate's version; removed so an allow-list holds in any checkout.
 PATH_SUFFIX = re.compile(r" \([^()]*\)")
@@ -79,7 +84,7 @@ ALLOWLIST_HEADER = (
     "# The expected normalised `cargo tree` of the package: one line per crate, in tree order, with the features it resolves.",
     "# Command: cargo tree --locked --target wasm32-unknown-unknown -e normal -p {package} {args}",
     "#          --prefix none --format '{{p}} [{{f}}]', with each workspace crate's path removed.",
-    "# Regenerate after a reviewed change: uv run --no-project tools/forbid_gate.py --package {package} --write-allowlist",
+    "# Regenerate after a reviewed change: uv run --no-project tools/forbid_gate.py --package {row} --write-allowlist",
     "# `make forbid-gate` fails on any difference from this file.",
 )
 
@@ -98,17 +103,28 @@ class Gate:
     cargo_args: tuple[str, ...] = ()
     bare: frozenset[str] = frozenset()
     allowlist: str | None = None
+    # The cargo package the row checks, when the row's name is a role of it (the decoder row below).
+    package: str | None = None
 
 
+# The keys are the names `--package` takes. A row whose key is a role of a package names the package in `package`.
 GATES: dict[str, Gate] = {
     "opencdr-tiff-writer": Gate(pins=PINS_TIFF),
     "opencdr-jpeg-writer": Gate(pins=PINS_JPEG, bare=frozenset({"jpeg-encoder"})),
-    # The shipped module is built from this guest with `--no-default-features --features encoder` (scripts/wasm.sh).
+    # The shipped encoder module is built from this guest with `--no-default-features --features encoder` (scripts/wasm.sh).
     "opencdr-guest-jpeg": Gate(
         pins=PINS_JPEG,
         cargo_args=("--no-default-features", "--features", "encoder"),
         bare=frozenset({"jpeg-encoder"}),
         allowlist="opencdr-guest-jpeg.txt",
+    ),
+    # The decoder module of the same guest (`--features decoder`, scripts/wasm.sh). Its tree is workspace crates only: the
+    # libjpeg archive is linked by the build, not a cargo dependency, so no third-party crate is pinned or allow-listed.
+    "opencdr-guest-jpeg-decoder": Gate(
+        package="opencdr-guest-jpeg",
+        pins={},
+        cargo_args=("--no-default-features", "--features", "decoder"),
+        allowlist="opencdr-guest-jpeg-decoder.txt",
     ),
 }
 
@@ -365,8 +381,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     manifest = Path(args.manifest_path).resolve()
     allow_path = ALLOWLIST_DIR / gate.allowlist if gate.allowlist else None
+    package = gate.package or args.package
     try:
-        lines = tree_lines(manifest, args.package, gate.cargo_args)
+        lines = tree_lines(manifest, package, gate.cargo_args)
         tree, features = parse_tree(lines)
         index = cargo_metadata(manifest)
         locked = locked_checksums(manifest.parent / "Cargo.lock")
@@ -378,7 +395,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"forbid-gate: FAIL {args.package} has no allow-list to write")
             return 2
         header = [
-            line.format(package=args.package, args=" ".join(gate.cargo_args))
+            line.format(
+                package=package, row=args.package, args=" ".join(gate.cargo_args)
+            )
             for line in ALLOWLIST_HEADER
         ]
         allow_path.write_text("\n".join(header + lines) + "\n", encoding="utf-8")

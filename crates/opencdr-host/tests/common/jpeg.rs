@@ -17,6 +17,22 @@ use opencdr_testkit::{Guest, guest_bytes, ir_gen};
 
 use super::{host_of, identify_bytes, verifier_bytes};
 
+/// A host for the JPEG decoder tests (#28): the real identify and verifier, the real JPEG decoder (libjpeg-turbo, built by
+/// `make c-guest`), and the real PNG encoder, which is the released output of this release. Each module is pinned by its
+/// own bytes.
+///
+/// # Errors
+///
+/// A message when an artefact is missing or the host does not load.
+pub fn jpeg_decoder_host() -> Result<Host, String> {
+    host_of(vec![
+        ModuleSource::Identify(identify_bytes()?),
+        ModuleSource::Verifier(verifier_bytes()?),
+        ModuleSource::Decoder(Format::Jpeg, guest_bytes(Guest::JpegDecoder)?),
+        ModuleSource::Encoder(Format::Png, guest_bytes(Guest::PngEncoder)?),
+    ])
+}
+
 /// A host that loads the real identify and verifier modules and the JPEG encoder module, pinned by its bytes.
 ///
 /// # Errors
