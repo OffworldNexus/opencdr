@@ -61,7 +61,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
 ## What the commands do
 
-`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The output depends only on the verified IR and your policy; metadata is dropped, and EXIF orientation is applied. `-o` refuses an existing file unless you pass `--force`, and writes through a temporary file that it renames into place. The default output is the first format your build offers that can hold the kind: this build offers PNG, so the commands write PNG and print `note[output]`, and lossy WebP arrives once `webp-lossy` passes its trust gate. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 > clean.png`. Shell completions: `opencdr completions bash|zsh|fish` prints a script.
+`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The output depends only on the verified IR and your policy; metadata is dropped, and EXIF orientation is applied. `-o` refuses an existing file unless you pass `--force`, and writes through a temporary file that it renames into place. The default output is the first format your build offers that can hold the kind: this build offers PNG, so the commands write PNG and print `note[output]`, and lossy WebP arrives once `webp-lossy` passes its trust gate. `budget` prints the memory and fuel a size needs before you run anything; the model behind it, and the defaults a policy gets, are on [Resources](reference/resources.md). Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 > clean.png`. Shell completions: `opencdr completions bash|zsh|fish` prints a script.
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,7 @@ A 4000×3000 photo against `--max-dimensions 2048x2048` is fitted by default: it
 
 ```console
 $ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048
-ok[disarmed]: wrote 2048x1536 png, 901109 bytes, to the output file
+ok[disarmed]: wrote 2048x1536 png, 901,109 bytes, to the output file
 note[fitted]: a page was fitted to its box; written at 2048x1536
 note[output]: default output format: png (webp is not offered in this build)
 $ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048 --oversize reject

@@ -90,6 +90,9 @@ pub(crate) struct Guest {
     pub(crate) limits: StoreLimits,
     /// The guest's side of the pipeline.
     pub(crate) pipe: Pipe,
+    /// The largest memory size the limiter has allowed, in bytes, instantiation included. Memory never shrinks, so
+    /// this is the instance's linear memory at the end of its run: the usage the diagnostics report.
+    pub(crate) peak_memory: usize,
 }
 
 impl Guest {
@@ -110,6 +113,7 @@ impl Guest {
             poisoned: false,
             limits,
             pipe: Pipe::None,
+            peak_memory: 0,
         }
     }
 
@@ -140,7 +144,9 @@ impl ResourceLimiter for Guest {
         maximum: Option<usize>,
     ) -> wasmtime::Result<bool> {
         let allowed = self.limits.memory_growing(current, desired, maximum)?;
-        if !allowed {
+        if allowed {
+            self.peak_memory = self.peak_memory.max(desired);
+        } else {
             self.record(Record::Memory);
         }
         Ok(allowed)

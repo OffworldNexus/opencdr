@@ -62,6 +62,28 @@ pub struct RunDiagnostics {
     /// The end of the verified prefix: the last frame the verifier accepted (the whole stream when the verifier
     /// accepted it all).
     pub verified_end: u64,
+    /// The decoder VM's usage in the last attempt (zero when no decoder ran).
+    pub decoder: VmUsage,
+    /// The verifier VM's usage in the last attempt (zero when no verifier was built).
+    pub verifier: VmUsage,
+    /// The encoder VM's usage in the last attempt (zero when no encoder ran).
+    pub encoder: VmUsage,
+}
+
+/// What one VM of an attempt used: its peak linear memory and the fuel it spent. Collected in every build, so the
+/// counting is the same everywhere; only the accessor that reads it is gated behind `testkit`.
+#[cfg_attr(
+    not(any(test, feature = "testkit")),
+    allow(dead_code, reason = "read only by the testkit accessors")
+)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct VmUsage {
+    /// The peak linear memory in bytes: the largest size the store's limiter allowed, instantiation included. A
+    /// verifier's is its fixed memory.
+    pub memory_bytes: u64,
+    /// The fuel the VM spent: its budget less what the store had left at the end of its run. A verifier's is summed
+    /// over every call it made, each call starting from the same per-call budget.
+    pub fuel: u64,
 }
 
 #[cfg(any(test, feature = "testkit"))]

@@ -67,12 +67,13 @@ pub fn grouped(count: u64) -> String {
     out
 }
 
-/// Bytes in the largest binary unit they fill exactly, else as a plain count.
+/// Bytes in the largest binary unit they fill exactly, else as a plain count with its thousands grouped:
+/// `524,296 bytes`, the same grouping every other count the CLI prints uses.
 fn write_bytes(f: &mut fmt::Formatter<'_>, bytes: u64) -> fmt::Result {
     for (size, unit) in BINARY_UNITS {
         if bytes >= size && bytes.checked_rem(size) == Some(0) {
             return write!(f, "{} {unit}", bytes.checked_div(size).unwrap_or(0));
         }
     }
-    write!(f, "{bytes} bytes")
+    write!(f, "{} bytes", grouped(bytes))
 }

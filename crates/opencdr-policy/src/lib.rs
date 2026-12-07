@@ -54,11 +54,7 @@ pub use formats::{FORMAT_TABLE, Format, FormatRow, identify_refusal, row_for_id}
 pub use key::Spelling;
 pub use kind::Kind;
 pub use limit::LimitValue;
-pub use limits::{
-    INTERIM_DEFAULT_MAX_FUEL, INTERIM_DEFAULT_MAX_INPUT_BYTES, INTERIM_DEFAULT_MAX_IR_BYTES,
-    INTERIM_DEFAULT_MAX_MEMORY, INTERIM_DEFAULT_MAX_OUTPUT_BYTES, INTERIM_DEFAULT_MAX_TIME, Limits,
-    input_bytes_refusal,
-};
+pub use limits::{Limits, input_bytes_refusal};
 pub use meta_group::{MetaGroup, MetaGroups};
 pub use opencdr_core::Orientation;
 pub use opencdr_core::report::{Gamut, Mapping, SourceColour};

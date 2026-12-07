@@ -1,7 +1,7 @@
-//! RES-4 through the command: `budget image WxH` prints the resource model's rows for the size and the budgets the policy
-//! runs under. The documented figures are read from the resource page (`docs/reference/resources.md`), row by row: a
-//! row names its term and gives its formula, which is evaluated for one page. The golden text of 4000x3000 pins the
-//! whole output; the checks here read the page, a policy's own budget and a size that is refused.
+//! RES-4 through the command: `budget image WxH` prints the resource model's figures for the size, each with its source and
+//! its fit, the budgets the policy runs under with their origin, and the figures over a budget with the size each key must
+//! reach. The figures are checked against each other, against the resource page, and against their own wording; the text
+//! of two sizes is pinned by golden files in the three ways of design §8.
 
 #![allow(
     clippy::disallowed_methods,
@@ -15,10 +15,10 @@ use std::path::Path;
 
 use common::golden::three_ways_stdout;
 use common::{PIPES, PLAIN, drive};
-use opencdr::LimitValue;
 
 type TestResult = Result<(), String>;
 
+/// The plain text of a budget run that must succeed.
 fn budget_text(args: &[&str]) -> Result<String, String> {
     let outcome = drive(args, b"", PLAIN, PIPES);
     if outcome.status != 0 {
@@ -27,120 +27,266 @@ fn budget_text(args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&outcome.stdout).into_owned())
 }
 
-/// The printed row whose label starts `label`.
+/// The printed row whose label starts `label`, the first such row.
 fn row<'a>(text: &'a str, label: &str) -> Result<&'a str, String> {
     text.lines()
         .find(|line| line.trim_start().starts_with(label))
         .ok_or_else(|| format!("no row for {label}"))
 }
 
-/// The resource page, read from the repository's documentation.
-fn resource_page() -> Result<String, String> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/reference/resources.md");
-    std::fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read the resource page: {error}"))
+/// The value cell of a figure or budget row: the cell after the label, up to the gap that ends it.
+fn value_cell(line: &str, label: &str) -> Result<String, String> {
+    let rest = line
+        .trim_start()
+        .strip_prefix(label)
+        .ok_or_else(|| format!("{line} is not the row of {label}"))?;
+    rest.split("  ")
+        .map(str::trim)
+        .find(|cell| !cell.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{label} has no value"))
 }
 
-/// The formula a page's table gives for `term`: the second cell of the row whose first cell is `term`.
-fn documented_formula(page: &str, term: &str) -> Result<String, String> {
-    page.lines()
-        .filter_map(|line| {
-            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-            match cells.get(1) {
-                Some(first) if *first == term => cells
-                    .get(2)
-                    .map(|formula| formula.trim_matches('`').to_owned()),
-                _ => None,
-            }
-        })
+/// The count a printed value states: the grouped number in its parentheses when it has them (`2^36 units (68,719,476,736)`),
+/// else its first number (`134,036,715 bytes`).
+fn count_of(value: &str) -> Result<u64, String> {
+    let inside = match value.split_once('(') {
+        Some((_, inside)) => inside.split(')').next().unwrap_or_default(),
+        None => value,
+    };
+    inside
+        .replace(',', "")
+        .split_whitespace()
         .next()
-        .ok_or_else(|| format!("the page gives no row for {term}"))
+        .and_then(|word| word.parse::<u64>().ok())
+        .ok_or_else(|| format!("no count in {value}"))
 }
 
-/// A formula of sums and products of numbers, with `N` the page count, as bytes. `None` for a formula with a symbol
-/// the page leaves to the input (`M`, `P`, ...).
-fn evaluate(formula: &str, pages: u64) -> Option<u64> {
-    let mut total: u64 = 0;
-    for term in formula.split(" + ") {
-        let mut product: u64 = 1;
-        for factor in term.split(" × ") {
-            let factor = factor.trim();
-            let value = if factor == "N" {
-                pages
-            } else {
-                factor.replace(',', "").parse::<u64>().ok()?
-            };
-            product = product.checked_mul(value)?;
-        }
-        total = total.checked_add(product)?;
-    }
-    Some(total)
+/// The count a figure row prints, by its label.
+fn count(text: &str, label: &str) -> Result<u64, String> {
+    count_of(&value_cell(row(text, label)?, label)?)
 }
 
-/// RES-4: each figure the page documents for one page prints as the page states it. A `Host buffer` of `8 + 524,288`
-/// prints its sum in bytes; a `Host result` of `12 × N` prints 12 for one page; the verifier's `at most 1 MiB` is a
-/// ceiling that is not measured; a formula with the input's own size prints as depending on the input.
+/// The resource page, read from the repository's documentation.
+fn committed_page() -> Result<String, String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/reference/resources.md");
+    std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The cells of a markdown table row, trimmed.
+fn cells(line: &str) -> Vec<String> {
+    line.trim()
+        .trim_matches('|')
+        .split('|')
+        .map(|cell| cell.trim().to_owned())
+        .collect()
+}
+
 #[test]
-fn res_4_the_documented_figures_print_as_documented() -> TestResult {
-    let page = resource_page()?;
-    let text = budget_text(&["budget", "image", "4000x3000"])?;
-    let pairs = [
-        ("Verifier", "verifier memory"),
-        ("Host buffer", "host frame buffer"),
-        ("Host result", "host results"),
-        ("IR bytes", "IR bytes"),
-    ];
-    for (term, label) in pairs {
-        let formula = documented_formula(&page, term)?;
-        let printed = row(&text, label)?;
-        let expected = if let Some(limit) = formula.strip_prefix("at most ") {
-            ["ceiling ", limit, " (not measured)"].concat()
-        } else if let Some(bytes) = evaluate(&formula, 1) {
-            LimitValue::Bytes(bytes).to_string()
-        } else {
-            "depends on the input size".to_owned()
-        };
-        if !printed.trim_start().starts_with(label) || !printed.ends_with(expected.as_str()) {
+fn res_4_the_figures_are_numbers_and_follow_the_size() -> TestResult {
+    let small = budget_text(&["budget", "image", "200x200"])?;
+    let big = budget_text(&["budget", "image", "4000x4000"])?;
+    for text in [&small, &big] {
+        if text.contains("unmeasured") {
+            return Err(format!("a PNG figure prints unmeasured: {text}"));
+        }
+    }
+    for label in [
+        "decoder memory",
+        "encoder memory",
+        "IR bytes",
+        "input bytes",
+        "fuel: decoder",
+        "fuel: verifier",
+        "fuel: encoder",
+    ] {
+        if count(&big, label)? <= count(&small, label)? {
             return Err(format!(
-                "{term} is documented as {formula:?}; printed: {printed}"
+                "{label} does not grow with the size: {}",
+                row(&big, label)?
+            ));
+        }
+    }
+    // The verifier's memory is its module's constant, and the host's buffer is a formula of nothing: the same at every size.
+    for label in ["verifier memory", "host frame buffer"] {
+        if count(&big, label)? != count(&small, label)? {
+            return Err(format!("{label} moves with the size"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn res_4_the_page_row_for_4000x3000_is_the_cli_numbers() -> TestResult {
+    // The page and the command answer from one model: compare their numbers, not their formatting.
+    let cli = budget_text(&["budget", "image", "4000x3000"])?;
+    let page = committed_page()?;
+    let header = cells(
+        page.lines()
+            .find(|line| line.starts_with("| Size |"))
+            .ok_or("the page has no budget table")?,
+    );
+    let figures = cells(
+        page.lines()
+            .find(|line| line.starts_with("| 4000x3000 |"))
+            .ok_or("the page has no 4000x3000 row")?,
+    );
+    let on_page = |name: &str| -> Result<u64, String> {
+        let column = header
+            .iter()
+            .position(|head| head == name)
+            .ok_or_else(|| format!("the page has no {name} column"))?;
+        let cell = figures
+            .get(column)
+            .ok_or_else(|| format!("the page's 4000x3000 row has no {name} cell"))?;
+        cell.replace(',', "")
+            .parse::<u64>()
+            .map_err(|error| format!("{name} = {cell}: {error}"))
+    };
+    for (label, column) in [
+        ("decoder memory", "Decoder memory"),
+        ("encoder memory", "Encoder memory"),
+        ("IR bytes", "IR bytes"),
+        ("fuel: decoder", "Fuel decoder"),
+        ("fuel: verifier", "Fuel verifier"),
+        ("fuel: encoder", "Fuel encoder"),
+    ] {
+        let printed = count(&cli, label)?;
+        let expected = on_page(column)?;
+        if printed != expected {
+            return Err(format!(
+                "{label}: the CLI prints {printed}, the page {expected}"
             ));
         }
     }
     Ok(())
 }
 
-/// RES-4: a figure the page leaves unmeasured prints as unmeasured, because its formula has constants no measurement has
-/// set yet. No number is invented for it.
 #[test]
-fn res_4_a_figure_the_documentation_leaves_unmeasured_prints_as_unmeasured() -> TestResult {
+fn res_4_each_figure_says_its_source_and_its_fit() -> TestResult {
     let text = budget_text(&["budget", "image", "4000x3000"])?;
-    for label in [
-        "decoder memory",
-        "encoder memory",
-        "fuel: decoder",
-        "fuel: verifier",
-        "fuel: encoder",
+    for (label, word) in [
+        ("decoder memory", "measured model"),
+        ("fuel: decoder", "measured model"),
+        ("host frame buffer", "fixed"),
+        ("IR bytes", "fixed"),
+        ("input bytes", "assumed"),
     ] {
-        if !row(&text, label)?.ends_with("unmeasured") {
-            return Err(format!("{label} is not unmeasured: {}", row(&text, label)?));
+        if !row(&text, label)?.contains(word) {
+            return Err(format!(
+                "{label} does not say {word}: {}",
+                row(&text, label)?
+            ));
         }
+    }
+    for label in ["decoder memory", "encoder memory", "fuel: decoder"] {
+        let line = row(&text, label)?;
+        if !line.contains("fits") && !line.contains("does not fit") {
+            return Err(format!("{label} has no fit verdict: {line}"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn res_4_the_budgets_say_whether_the_policy_or_the_default_sets_them() -> TestResult {
+    let text = budget_text(&["budget", "image", "100x100", "--max-memory", "32MiB"])?;
+    if !row(&text, "max_memory")?.contains("32 MiB per VM") {
+        return Err(format!("the policy's memory is not printed: {text}"));
+    }
+    if !row(&text, "max_memory")?.contains("policy") {
+        return Err(format!("the policy's memory does not say policy: {text}"));
+    }
+    if !row(&text, "max_fuel")?.contains("default") {
+        return Err(format!("an unnamed budget does not say default: {text}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn res_4_a_figure_over_its_budget_is_named_with_the_size_it_needs() -> TestResult {
+    let text = budget_text(&["budget", "image", "4000x3000", "--max-memory", "8MiB"])?;
+    let decoder = count(&text, "decoder memory")?;
+    let needed = text
+        .lines()
+        .find(|line| line.trim_start().starts_with("needs max_memory >= "))
+        .ok_or_else(|| format!("no needs line for max_memory: {text}"))?;
+    let size = needed
+        .split(">=")
+        .nth(1)
+        .ok_or("the needs line has no size")?;
+    if count_of(size)? != decoder {
+        return Err(format!(
+            "the decoder needs {decoder} bytes but the line says {needed}"
+        ));
+    }
+    if !row(&text, "decoder memory")?.contains("does not fit") {
+        return Err(format!(
+            "the decoder over the budget does not say so: {text}"
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn res_4_a_resized_page_says_the_figures_are_for_its_fitted_size() -> TestResult {
+    let text = budget_text(&[
+        "budget",
+        "image",
+        "4000x3000",
+        "--max-dimensions",
+        "2048x2048",
+    ])?;
+    let headline = text.lines().next().ok_or("no headline")?;
+    if !headline.contains("4000x3000 -> 2048x1536") {
+        return Err(format!(
+            "the headline does not name the fitted size: {headline}"
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn res_4_a_size_the_policy_refuses_is_a_rejection_not_a_budget() -> TestResult {
+    let outcome = drive(
+        &[
+            "budget",
+            "image",
+            "4000x3000",
+            "--max-dimensions",
+            "2048x2048",
+            "--oversize",
+            "reject",
+        ],
+        b"",
+        PLAIN,
+        PIPES,
+    );
+    if outcome.status != 3 || !outcome.stderr.starts_with("error[dimensions-exceeded]:") {
+        return Err(format!("exited {}: {}", outcome.status, outcome.stderr));
+    }
+    if !outcome.stdout.is_empty() {
+        return Err("a refused size printed a budget".to_owned());
     }
     Ok(())
 }
 
 /// RES-4: the budget of 4000x3000 is the same text in pipes, on an 80-column terminal and under `NO_COLOR`.
 #[test]
-fn res_4_the_budget_of_a_4000x3000_image_is_its_golden_text_in_three_ways() -> TestResult {
-    three_ways_stdout("res_4_budget_4000x3000", &["budget", "image", "4000x3000"])
+fn res_4_budget_figures_4000x3000_is_its_golden_text_in_three_ways() -> TestResult {
+    three_ways_stdout(
+        "res_4_budget_figures_4000x3000",
+        &["budget", "image", "4000x3000"],
+    )
 }
 
+/// RES-4: a figure over its budget, and the key that must rise, in the three ways.
 #[test]
-fn res_4_a_policy_budget_replaces_the_default_it_names() -> TestResult {
-    let text = budget_text(&["budget", "image", "100x100", "--max-memory", "32MiB"])?;
-    if !row(&text, "max_memory")?.contains("32 MiB per VM") {
-        return Err(format!("the policy's memory is not printed: {text}"));
-    }
-    Ok(())
+fn res_4_budget_shortfall_8mib_is_its_golden_text_in_three_ways() -> TestResult {
+    three_ways_stdout(
+        "res_4_budget_shortfall_8mib",
+        &["budget", "image", "4000x3000", "--max-memory", "8MiB"],
+    )
 }
 
 #[test]

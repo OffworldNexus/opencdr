@@ -21,16 +21,16 @@ The first command prints this on standard error, the same words a pipe receives 
 
 ```console
 $ NO_COLOR=1 opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048 -v
-ok[disarmed]: wrote 2048x1536 png, 901109 bytes, to the output file
+ok[disarmed]: wrote 2048x1536 png, 901,109 bytes, to the output file
 note[fitted]: a page was fitted to its box; written at 2048x1536
 note[output]: default output format: png (webp is not offered in this build)
 note[encoder]: png-inhouse 0.0.0
 limits
   max_input_bytes   256 MiB
-  max_ir_bytes      1 GiB
+  max_ir_bytes      256 MiB
   max_output_bytes  256 MiB
-  max_memory        256 MiB per VM
-  max_fuel          2^36 units (68,719,476,736) per VM
+  max_memory        128 MiB per VM
+  max_fuel          2^38 units (274,877,906,944) per VM
   max_time          30 s per attempt
 ```
 

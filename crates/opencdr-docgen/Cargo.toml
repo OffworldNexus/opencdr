@@ -1,0 +1,20 @@
+[package]
+name = "opencdr-docgen"
+description = "OpenCDR's generated reference pages, rendered from the resource model by the resources_page binary (internal; not published)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# The library is named `render`: `render::render(template)` is the one entry point. It reads only the public policy API.
+[lib]
+name = "render"
+
+[dependencies]
+opencdr-ir = { path = "../opencdr-ir" }
+opencdr-policy = { path = "../opencdr-policy" }

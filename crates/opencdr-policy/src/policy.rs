@@ -243,37 +243,22 @@ impl Policy {
 }
 
 impl Policy {
-    /// The budgets this policy runs under: each one it names, else its interim default. Every field is `Some`.
+    /// The budgets this policy runs under: each one it names, else its generated default
+    /// ([`crate::resource::generated_defaults`]). Every field is `Some`.
     #[must_use]
     pub fn resolved_limits(&self) -> Limits {
-        use crate::limits::{
-            INTERIM_DEFAULT_MAX_FUEL, INTERIM_DEFAULT_MAX_INPUT_BYTES,
-            INTERIM_DEFAULT_MAX_IR_BYTES, INTERIM_DEFAULT_MAX_MEMORY,
-            INTERIM_DEFAULT_MAX_OUTPUT_BYTES, INTERIM_DEFAULT_MAX_TIME,
-        };
+        let generated = crate::resource::generated_defaults();
         Limits {
-            max_input_bytes: Some(
-                self.limits
-                    .max_input_bytes
-                    .unwrap_or(INTERIM_DEFAULT_MAX_INPUT_BYTES),
-            ),
-            max_ir_bytes: Some(
-                self.limits
-                    .max_ir_bytes
-                    .unwrap_or(INTERIM_DEFAULT_MAX_IR_BYTES),
-            ),
-            max_output_bytes: Some(
-                self.limits
-                    .max_output_bytes
-                    .unwrap_or(INTERIM_DEFAULT_MAX_OUTPUT_BYTES),
-            ),
-            max_memory: Some(self.limits.max_memory.unwrap_or(INTERIM_DEFAULT_MAX_MEMORY)),
-            max_fuel: Some(self.limits.max_fuel.unwrap_or(INTERIM_DEFAULT_MAX_FUEL)),
-            max_time: Some(self.limits.max_time.unwrap_or(INTERIM_DEFAULT_MAX_TIME)),
+            max_input_bytes: self.limits.max_input_bytes.or(generated.max_input_bytes),
+            max_ir_bytes: self.limits.max_ir_bytes.or(generated.max_ir_bytes),
+            max_output_bytes: self.limits.max_output_bytes.or(generated.max_output_bytes),
+            max_memory: self.limits.max_memory.or(generated.max_memory),
+            max_fuel: self.limits.max_fuel.or(generated.max_fuel),
+            max_time: self.limits.max_time.or(generated.max_time),
         }
     }
 
-    /// This policy with each unset budget filled by its interim default. A policy that names every budget is
+    /// This policy with each unset budget filled by its generated default. A policy that names every budget is
     /// returned unchanged, so the same policy always runs the same way.
     #[must_use]
     pub fn with_default_limits(&self) -> Self {

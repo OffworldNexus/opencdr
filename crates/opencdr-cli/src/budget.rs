@@ -1,9 +1,12 @@
-//! `opencdr budget image WxH`: the rows of a PNG of that size under the policy, and the budgets the policy runs under.
-//! Every figure is the policy's own: the model supplies the rows (`opencdr_policy::resource::png_budget`), the policy the
-//! budgets (`resolved_limits`), and this module only lays them out as one table.
+//! `opencdr budget image WxH`: the resource model's figures for a PNG of that size under the policy, each with its source
+//! and, for memory and fuel, whether it fits; the budgets the policy runs under, each with its origin; and the figures
+//! over a budget, with the size each key must reach. Every figure is the model's (`opencdr::resource::png_budget_report`)
+//! and every count is printed by the policy's own `LimitValue`. This module only lays the typed report out as a document.
 
-use opencdr::resource::{Figure, Row, png_budget};
-use opencdr::{Code, LimitValue, Limits, Rejected, parse_dimensions};
+use opencdr::resource::{
+    BudgetReport, Dimensions, Figure, Fit, Origin, PngInput, Source, Unit, png_budget_report,
+};
+use opencdr::{LimitValue, Limits, parse_dimensions};
 
 use crate::args::{Budget, Verbosity, usage};
 use crate::cli::BUDGET_EXAMPLE;
@@ -11,7 +14,8 @@ use crate::exit::Failure;
 use crate::policies;
 use crate::render::{Block, Doc, Label, Role, Sink, Stream, Table, Text};
 
-/// Runs `budget image` and returns the exit status.
+/// Runs `budget image` and returns the exit status. A report with figures over their budgets is still a report: it exits
+/// 0, and names each key to raise. Only a size the policy refuses, or a usage error, ends the run with another status.
 pub fn run(budget: &Budget, sink: &mut Sink<'_, '_>) -> u8 {
     let Some(size) = parse_dimensions(&budget.size) else {
         return sink.fail(Failure::usage(
@@ -23,63 +27,256 @@ pub fn run(budget: &Budget, sink: &mut Sink<'_, '_>) -> u8 {
         Ok(policy) => policy,
         Err(message) => return sink.fail(Failure::usage(message)),
     };
-    let limits = policy.resolved_limits();
-    let Ok(rows) = png_budget(&limits, size) else {
-        return sink.fail(Failure::rejected(&Rejected::new(Code::InternalError)));
+    let input = PngInput {
+        width: size.0,
+        height: size.1,
+        input_layout: None,
+        interlaced: None,
+        file_bytes: None,
     };
-    sink.doc(Stream::Stdout, &budget_doc(size, &rows, &limits));
+    let report = match png_budget_report(&policy, &input) {
+        Ok(report) => report,
+        Err(rejected) => return sink.fail(Failure::rejected(&rejected)),
+    };
+    sink.doc(Stream::Stdout, &budget_doc(&report));
     0
 }
 
-/// The document of a budget: its headline, then one table with the figure rows, a `budgets` row, and the limits.
-fn budget_doc(size: (u32, u32), rows: &[Row], limits: &Limits) -> Doc {
-    let mut table = figure_rows(rows);
-    table.push(vec![Text::default(), Text::default()]);
-    table.push(vec![
-        Text::of(Role::Key, "budgets"),
-        Text::plain("the policy's own value, else the default"),
-    ]);
-    table.extend(
-        limits_pairs(limits)
-            .into_iter()
-            .map(|(key, value)| vec![key, value]),
+/// The document of a budget: its headline and the assumption, the figures, the budgets, and the figures over a budget.
+fn budget_doc(report: &BudgetReport) -> Doc {
+    let mut doc = Doc::default()
+        .with(Verbosity::Quiet, Block::Line(headline(report)))
+        .with(
+            Verbosity::Quiet,
+            Block::Line(Text::plain(
+                "the input file's size is assumed: the natural size of a PNG of this size, not a measurement",
+            )),
+        )
+        .with(
+            Verbosity::Quiet,
+            Block::Table(Table::new(figure_rows(report))),
+        );
+    doc = doc.with(
+        Verbosity::Quiet,
+        Block::Section(
+            Text::plain("budgets: the policy's own value, else the default"),
+            Doc::default().with(
+                Verbosity::Quiet,
+                Block::Table(Table::new(budget_rows(&report.limits))),
+            ),
+        ),
     );
-    Doc::default()
-        .with(Verbosity::Quiet, Block::Line(headline(size)))
-        .with(Verbosity::Quiet, Block::Table(Table::new(table)))
+    if !report.shortfalls.is_empty() {
+        doc = doc.with(
+            Verbosity::Quiet,
+            Block::Section(
+                Text::plain("figures over their budget: raise each key to at least the size"),
+                shortfall_lines(report),
+            ),
+        );
+    }
+    doc
 }
 
-/// The first line: the image's size and the worst case the figures are for.
-fn headline((width, height): (u32, u32)) -> Text {
-    let size = [width.to_string(), "x".to_owned(), height.to_string()].concat();
-    Text::plain("budget: image ").then(Role::Number, size).then(
+/// The first line: the image's size, the fitted size when the page is resized, and the worst case the figures are for.
+fn headline(report: &BudgetReport) -> Text {
+    let mut text = Text::plain("budget: image ").and(dimensions(report.input));
+    if report.resized {
+        text = text
+            .then(Role::Text, " -> ")
+            .and(dimensions(report.output))
+            .then(Role::Text, ", fitted to the box");
+    }
+    text.then(
         Role::Text,
-        ", PNG; worst case: interlaced, 8 bytes per pixel, input at its cap",
+        ", PNG; worst case over the input layouts and interlacing",
     )
 }
 
-/// The figure rows of the resource model, each as its name then its figure. The one place that reads `png_budget`'s rows.
-fn figure_rows(rows: &[Row]) -> Vec<Vec<Text>> {
-    rows.iter()
-        .map(|row| vec![Text::plain(row.label), figure(row.figure)])
-        .collect()
+/// A size as `WxH`, its numbers in the number role.
+fn dimensions(size: Dimensions) -> Text {
+    Text::of(Role::Number, size.width.to_string())
+        .then(Role::Text, "x")
+        .then(Role::Number, size.height.to_string())
 }
 
-/// One figure as its text: a number in the number role, a figure that is not measured dimmed.
-fn figure(figure: Figure) -> Text {
-    match figure {
-        Figure::Bytes(bytes) => Text::of(Role::Number, LimitValue::Bytes(bytes).to_string()),
-        Figure::Units(units) => Text::of(Role::Number, LimitValue::Fuel(units).to_string()),
-        Figure::Ceiling(bytes) => Text::plain("ceiling ")
-            .then(Role::Number, LimitValue::Bytes(bytes).to_string())
-            .then(Role::Hint, " (not measured)"),
-        Figure::Unmeasured => Text::of(Role::Hint, "unmeasured"),
-        Figure::DependsOnInput => Text::plain("depends on the input size"),
+/// The figure rows: label, value, source, and the fit verdict where a budget applies to the figure.
+fn figure_rows(report: &BudgetReport) -> Vec<Vec<Text>> {
+    let mut rows = vec![figure_row(
+        "decoder memory",
+        report.decoder.memory,
+        Some(report.decoder.fits_memory),
+    )];
+    if let Some(interlaced) = report.decoder_memory_if_interlaced {
+        rows.push(figure_row("decoder memory if interlaced", interlaced, None));
+    }
+    rows.extend([
+        figure_row(
+            "verifier memory",
+            report.verifier.memory,
+            Some(report.verifier.fits_memory),
+        ),
+        figure_row(
+            "encoder memory",
+            report.encoder.memory,
+            Some(report.encoder.fits_memory),
+        ),
+        figure_row("host frame buffer", report.host_buffer, None),
+        figure_row("host results", report.host_result, None),
+        figure_row("IR bytes", report.ir_bytes, None),
+        figure_row("input bytes", report.input_bytes, Some(report.input_fits)),
+        figure_row("output bytes", report.output_bytes, None),
+        figure_row(
+            "fuel: decoder",
+            report.decoder.fuel,
+            Some(report.decoder.fits_fuel),
+        ),
+        figure_row(
+            "fuel: verifier",
+            report.verifier.fuel,
+            Some(report.verifier.fits_fuel),
+        ),
+        figure_row(
+            "fuel: encoder",
+            report.encoder.fuel,
+            Some(report.encoder.fits_fuel),
+        ),
+    ]);
+    rows
+}
+
+/// One figure row: its label, its value, its source word, and the fit verdict (empty where no budget applies).
+fn figure_row(label: &'static str, figure: Figure, fit: Option<Fit>) -> Vec<Text> {
+    vec![
+        Text::plain(label),
+        value_text(figure),
+        source_text(figure.source),
+        fit.map_or_else(Text::default, fit_text),
+    ]
+}
+
+/// A figure's value in its unit, its number in the number role; a figure with no value says so, dimmed.
+fn value_text(figure: Figure) -> Text {
+    match (figure.value, figure.unit) {
+        (None, _) => Text::of(Role::Hint, "unmeasured"),
+        (Some(value), Unit::Bytes) => Text::of(Role::Number, LimitValue::Bytes(value).to_string()),
+        (Some(value), Unit::FuelUnits) => {
+            Text::of(Role::Number, LimitValue::Fuel(value).to_string())
+        }
     }
 }
 
-/// The limits of a resolved policy, each with its value in its unit: the list `budget` prints, and the list `-v` will
-/// print. `resolved_limits` gives every budget a value, so each limit is printed in full.
+/// Where a figure's value comes from, in words, dimmed.
+fn source_text(source: Source) -> Text {
+    let word = match source {
+        Source::MeasuredModel => "measured model",
+        Source::Fixed => "fixed",
+        Source::Assumed => "assumed",
+        Source::Unmeasured => "unmeasured",
+    };
+    Text::of(Role::Hint, word)
+}
+
+/// A fit verdict in words: a figure over its budget is an error-role word, one it cannot be compared for is dimmed.
+fn fit_text(fit: Fit) -> Text {
+    match fit {
+        Fit::Fits => Text::plain("fits"),
+        Fit::DoesNotFit => Text::of(Role::Error, "does not fit"),
+        Fit::Unknown => Text::of(Role::Hint, "unknown"),
+    }
+}
+
+/// The budget rows: key, value with its unit, and the origin word. The per-VM and per-attempt scopes follow the value.
+fn budget_rows(limits: &opencdr::resource::EffectiveLimits) -> Vec<Vec<Text>> {
+    vec![
+        budget_row(
+            "max_input_bytes",
+            Text::of(
+                Role::Number,
+                LimitValue::Bytes(limits.max_input_bytes.value).to_string(),
+            ),
+            origin_text(limits.max_input_bytes.origin),
+        ),
+        budget_row(
+            "max_ir_bytes",
+            Text::of(
+                Role::Number,
+                LimitValue::Bytes(limits.max_ir_bytes.value).to_string(),
+            ),
+            origin_text(limits.max_ir_bytes.origin),
+        ),
+        budget_row(
+            "max_output_bytes",
+            Text::of(
+                Role::Number,
+                LimitValue::Bytes(limits.max_output_bytes.value).to_string(),
+            ),
+            origin_text(limits.max_output_bytes.origin),
+        ),
+        budget_row(
+            "max_memory",
+            per(LimitValue::Bytes(limits.max_memory.value), " per VM"),
+            origin_text(limits.max_memory.origin),
+        ),
+        budget_row(
+            "max_fuel",
+            per(LimitValue::Fuel(limits.max_fuel.value), " per VM"),
+            origin_text(limits.max_fuel.origin),
+        ),
+        budget_row(
+            "max_time",
+            per(
+                LimitValue::Milliseconds(limits.max_time_ms.value),
+                " per attempt",
+            ),
+            origin_text(limits.max_time_ms.origin),
+        ),
+    ]
+}
+
+/// One budget row: its key in the key role, its value, and its origin.
+fn budget_row(key: &'static str, value: Text, origin: Text) -> Vec<Text> {
+    vec![Text::of(Role::Key, key), value, origin]
+}
+
+/// A value followed by its scope, such as `per VM`.
+fn per(value: LimitValue, scope: &'static str) -> Text {
+    Text::of(Role::Number, value.to_string()).then(Role::Text, scope)
+}
+
+/// Where a budget's value comes from: the policy names it, or the generated default supplies it.
+fn origin_text(origin: Origin) -> Text {
+    match origin {
+        Origin::Policy => Text::of(Role::Hint, "policy"),
+        Origin::Default => Text::of(Role::Hint, "default"),
+    }
+}
+
+/// One line per figure over its budget: `needs <key> >= <size>`, the key in the code role and the size in the number role.
+fn shortfall_lines(report: &BudgetReport) -> Doc {
+    report
+        .shortfalls
+        .iter()
+        .fold(Doc::default(), |doc, shortfall| {
+            let unit = shortfall.unit;
+            let size = match unit {
+                Unit::Bytes => LimitValue::Bytes(shortfall.needed),
+                Unit::FuelUnits => LimitValue::Fuel(shortfall.needed),
+            };
+            doc.with(
+                Verbosity::Quiet,
+                Block::Line(
+                    Text::plain("needs ")
+                        .then(Role::Code, shortfall.key)
+                        .then(Role::Text, " >= ")
+                        .then(Role::Number, size.to_string()),
+                ),
+            )
+        })
+}
+
+/// The limits of a resolved policy, each with its value in its unit: the list `-v` prints after a disarm. `resolved_limits`
+/// gives every budget a value, so each limit is printed in full.
 pub(crate) fn limits_pairs(limits: &Limits) -> Vec<(Text, Text)> {
     vec![
         limit(

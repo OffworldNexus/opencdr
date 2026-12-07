@@ -17,3 +17,5 @@ opencdr-ir = { path = "../opencdr-ir" }
 
 [dev-dependencies]
 opencdr-metadata = { path = "../opencdr-metadata" }
+# Dev only: the PNG writer whose files the file-size model is checked against. It depends on the IR alone, so no cycle.
+opencdr-testkit = { path = "../opencdr-testkit" }

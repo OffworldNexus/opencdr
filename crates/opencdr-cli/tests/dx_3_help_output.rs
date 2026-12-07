@@ -192,11 +192,11 @@ fn dx_3_a_wrapped_value_continues_under_its_first_line_at_40_columns() -> TestRe
     let lines: Vec<&str> = plain.lines().collect();
     let first = lines
         .iter()
-        .position(|line| line.contains("2^36"))
+        .position(|line| line.contains("2^38"))
         .ok_or("no line carries the max_fuel value")?;
     let column = lines
         .get(first)
-        .and_then(|line| line.find("2^36"))
+        .and_then(|line| line.find("2^38"))
         .ok_or("the max_fuel value is not on its line")?;
     let continued = lines
         .get(first.saturating_add(1))
