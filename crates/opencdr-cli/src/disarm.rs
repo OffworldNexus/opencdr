@@ -4,64 +4,50 @@
 
 use std::path::Path;
 
-use opencdr::{Alternatives, Code, Disarmed, Engine, Note, Rejected, notes};
+use opencdr::{Alternatives, Code, Disarmed, Engine, Rejected};
 
-use crate::args::{Disarm, Verbosity, usage};
-use crate::exit::{DISARMED, Failure, INTERNAL};
+use crate::args::{Disarm, usage};
+use crate::exit::{DISARMED, Failure};
 use crate::input::read_input;
-use crate::output::{check_target, write_file, write_stdout};
+use crate::output::{check_target, write_file};
 use crate::policies;
-use crate::streams::{Env, Streams};
+use crate::render::{Sink, Stream};
+use crate::report;
 
 /// Runs `disarm` over the injected streams and returns the exit status.
-pub fn run(disarm: &Disarm, env: Env, streams: &mut Streams<'_>) -> u8 {
-    let style = env.style(streams.terminal.stderr);
+pub fn run(disarm: &Disarm, sink: &mut Sink<'_, '_>) -> u8 {
+    sink.set_verbosity(disarm.verbosity);
     let alternatives = match policies::alternatives(disarm) {
         Ok(list) => list,
-        Err(text) => return fail(streams, env, Failure::Usage(text)),
+        Err(message) => return sink.fail(Failure::usage(message)),
     };
     let target = named(disarm.output.as_deref()).map(Path::new);
     let input = named(disarm.input.as_deref()).map(Path::new);
-    if target.is_none() && streams.terminal.stdout {
-        return fail(
-            streams,
-            env,
-            Failure::Usage(usage(
-                "refusing to write image bytes to a terminal\n  change: name an output with -o FILE, or pipe the output",
-            )),
-        );
+    if target.is_none()
+        && let Err(failure) = sink.check_image()
+    {
+        return sink.fail(failure);
     }
-    if input.is_none() && streams.terminal.stdin {
-        return fail(
-            streams,
-            env,
-            Failure::Usage(usage(
-                "no input: name a file, or pipe one to standard input",
-            )),
-        );
+    if input.is_none() && sink.streams.terminal.stdin {
+        return sink.fail(Failure::usage(usage(
+            "no input: name a file, or pipe one to standard input",
+        )));
     }
     if let Some(Err(failure)) = target.map(|target| check_target(target, input, disarm.force)) {
-        return fail(streams, env, failure);
+        return sink.fail(failure);
     }
     let cap = input_cap(&alternatives);
-    let bytes = match read_input(disarm.input.as_deref(), streams.stdin, cap) {
+    let bytes = match read_input(disarm.input.as_deref(), sink.streams.stdin, cap) {
         Ok(bytes) => bytes,
-        Err(failure) => return fail(streams, env, failure),
+        Err(failure) => return sink.fail(failure),
     };
     let engine = match Engine::new() {
         Ok(engine) => engine,
-        Err(_) => {
-            let rejected = Rejected::new(Code::InternalError);
-            crate::disarm::say(streams.stderr, &style.error(&rejected.render()));
-            return INTERNAL;
-        }
+        Err(_) => return sink.fail(Failure::rejected(&Rejected::new(Code::InternalError))),
     };
     match engine.disarm(&bytes, &alternatives) {
-        Ok(done) => finish(&done, &alternatives, target, disarm.verbosity, env, streams),
-        Err(rejected) => {
-            say(streams.stderr, &style.error(&rejected.render()));
-            rejected.code().exit_status()
-        }
+        Ok(done) => finish(&done, &alternatives, target, sink),
+        Err(rejected) => sink.fail(Failure::rejected(&rejected)),
     }
 }
 
@@ -85,43 +71,24 @@ fn input_cap(alternatives: &Alternatives) -> u64 {
         .unwrap_or_default()
 }
 
-/// Writes the bytes to the target, then the notes the verbosity asks for.
+/// Writes the verified bytes to the target, then reports the run on standard error: the result line and the notes of
+/// what changed, each at the verbosity that shows it (`report::finished`). Standard output carries the bytes only.
 fn finish(
     done: &Disarmed,
     alternatives: &Alternatives,
     target: Option<&Path>,
-    verbosity: Verbosity,
-    env: Env,
-    streams: &mut Streams<'_>,
+    sink: &mut Sink<'_, '_>,
 ) -> u8 {
-    let written = match target {
-        Some(path) => write_file(path, &done.bytes),
-        None => write_stdout(streams.stdout, &done.bytes),
+    let (written, destination) = match target {
+        Some(path) => (write_file(path, &done.bytes), "the output file"),
+        None => (sink.image(&done.bytes), "standard output"),
     };
     if let Err(failure) = written {
-        return fail(streams, env, failure);
+        return sink.fail(failure);
     }
-    if verbosity != Verbosity::Quiet {
-        for note in notes(done, alternatives) {
-            if matches!(note, Note::Encoder { .. }) && verbosity != Verbosity::Verbose {
-                continue;
-            }
-            say(streams.stderr, &note.to_string());
-        }
-    }
-    DISARMED
-}
-
-/// Prints a failure on standard error (coloured only on a terminal) and returns its status.
-fn fail(streams: &mut Streams<'_>, env: Env, failure: Failure) -> u8 {
-    say(
-        streams.stderr,
-        &env.style(streams.terminal.stderr).error(failure.text()),
+    sink.doc(
+        Stream::Stderr,
+        &report::finished(done, alternatives, destination),
     );
-    failure.status()
-}
-
-/// One line on a stream. A stream that cannot be written has nowhere to report the failure, so it is dropped.
-pub fn say(stream: &mut dyn std::io::Write, text: &str) {
-    let _ = writeln!(stream, "{text}");
+    DISARMED
 }

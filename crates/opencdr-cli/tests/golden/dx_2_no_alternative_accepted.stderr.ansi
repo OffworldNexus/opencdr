@@ -1,0 +1,7 @@
+[1m[31merror[0m[[1m[4mno-alternative-accepted[0m]: none of the 2 alternatives accepts this input
+  1 1: dimensions-exceeded: a page is larger than max_dimensions (max_dimensions
+  is 8x8)
+    [1mchange[0m: --oversize fit, or a larger --max-dimensions
+  2 2: dimensions-exceeded: a page is larger than max_dimensions (max_dimensions
+  is 4x4)
+    [1mchange[0m: --oversize fit, or a larger --max-dimensions

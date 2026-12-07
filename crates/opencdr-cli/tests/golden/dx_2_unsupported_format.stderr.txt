@@ -1,0 +1,2 @@
+error[unsupported-format]: the input is heic, which OpenCDR recognises but does not read yet
+  change: ask the sender for a JPEG or PNG copy; on an iPhone, choose "Most Compatible"; no OpenCDR setting changes this

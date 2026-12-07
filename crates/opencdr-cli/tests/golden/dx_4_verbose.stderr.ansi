@@ -1,0 +1,11 @@
+[32mok[0m[[1m[4mdisarmed[0m]: wrote [35m8[0mx[35m6[0m png, [35m139 bytes[0m, to the output file
+[36mnote[0m[[1m[4mfitted[0m]: a page was fitted to its box; written at [35m8[0mx[35m6[0m
+[36mnote[0m[[1m[4moutput[0m]: default output format: png (webp is not offered in this build)
+[36mnote[0m[[1m[4mencoder[0m]: png-inhouse [35m0[0m.[35m0[0m.[35m0[0m
+[1mlimits[0m
+  [1mmax_input_bytes[0m   [35m256 MiB[0m
+  [1mmax_ir_bytes[0m      [35m1 GiB[0m
+  [1mmax_output_bytes[0m  [35m256 MiB[0m
+  [1mmax_memory[0m        [35m256 MiB[0m per VM
+  [1mmax_fuel[0m          [35m2^36 units (68,719,476,736)[0m per VM
+  [1mmax_time[0m          [35m30 s[0m per attempt

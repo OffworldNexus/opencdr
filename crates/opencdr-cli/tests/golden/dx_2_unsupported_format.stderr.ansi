@@ -1,0 +1,4 @@
+[1m[31merror[0m[[1m[4munsupported-format[0m]: the input is heic, which OpenCDR recognises but does
+  not read yet
+  [1mchange[0m: ask the sender for a JPEG or PNG copy; on an iPhone, choose "Most
+  Compatible"; no OpenCDR setting changes this

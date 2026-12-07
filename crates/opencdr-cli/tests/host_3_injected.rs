@@ -2,8 +2,15 @@
 //! input is read; a terminal is never written and a pipe is never coloured; a rejection exits `3` with its documented
 //! lines and no byte of the input; the help lists every key with its default; notes follow the verbosity.
 
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "a test drives the command over injected streams and may write to a child process"
+)]
+
 mod common;
 
+use common::golden::strip_sgr;
 use common::{MARKER, PIPES, PLAIN, Probe, drive, drive_with, grey_png, marked_png};
 use opencdr::key;
 use opencdr_cli::{Env, Terminal};
@@ -100,9 +107,8 @@ fn host_3_every_usage_class_exits_2_naming_what_is_valid_and_reads_no_input() ->
 fn host_3_a_terminal_stdout_is_refused_before_any_input_is_read() -> TestResult {
     let mut probe = Probe::default();
     let terminal = Terminal {
-        stdin: false,
         stdout: true,
-        stderr: false,
+        ..Terminal::default()
     };
     let outcome = drive_with(
         &["disarm", "--kind", "image", "--output-format", "png"],
@@ -128,8 +134,7 @@ fn host_3_a_terminal_stdin_with_no_file_is_a_usage_error_before_any_read() -> Te
     let mut probe = Probe::default();
     let terminal = Terminal {
         stdin: true,
-        stdout: false,
-        stderr: false,
+        ..Terminal::default()
     };
     let outcome = drive_with(
         &[
@@ -279,9 +284,8 @@ fn host_3_an_error_on_a_terminal_is_coloured_until_no_color_or_term_dumb_turn_it
     truncated.truncate(48);
     let args = [PNG_OUT[0], PNG_OUT[1], PNG_OUT[2], PNG_OUT[3], "png"];
     let terminal = Terminal {
-        stdin: false,
-        stdout: false,
         stderr: true,
+        ..Terminal::default()
     };
     let coloured = drive(&args, &truncated, PLAIN, terminal);
     if !coloured.stderr.contains("\u{1b}[") {
@@ -292,7 +296,7 @@ fn host_3_an_error_on_a_terminal_is_coloured_until_no_color_or_term_dumb_turn_it
         &truncated,
         Env {
             no_color: true,
-            term_dumb: false,
+            ..Env::default()
         },
         terminal,
     );
@@ -300,8 +304,8 @@ fn host_3_an_error_on_a_terminal_is_coloured_until_no_color_or_term_dumb_turn_it
         &args,
         &truncated,
         Env {
-            no_color: false,
             term_dumb: true,
+            ..Env::default()
         },
         terminal,
     );
@@ -315,12 +319,15 @@ fn host_3_an_error_on_a_terminal_is_coloured_until_no_color_or_term_dumb_turn_it
     Ok(())
 }
 
+/// HOST-3: help and version go to standard output. The version is plain text on a terminal. The help's headings carry
+/// the palette's styles on a terminal (design §7), and `NO_COLOR` takes them away while the words stay the same.
 #[test]
-fn host_3_help_and_version_go_to_standard_output_without_colour() -> TestResult {
+fn host_3_help_and_version_go_to_standard_output_and_colour_follows_the_palette() -> TestResult {
     let terminal = Terminal {
         stdin: true,
         stdout: true,
         stderr: true,
+        ..Terminal::default()
     };
     let version = drive(&["--version"], b"", PLAIN, terminal);
     if version.status != 0
@@ -331,10 +338,22 @@ fn host_3_help_and_version_go_to_standard_output_without_colour() -> TestResult 
             String::from_utf8_lossy(&version.stdout)
         ));
     }
-    let help = drive(&["help", "disarm"], b"", PLAIN, terminal);
-    let text = String::from_utf8_lossy(&help.stdout).into_owned();
-    if help.status != 0 || !text.contains("--or") || text.contains('\u{1b}') {
-        return Err(format!("help said {text}"));
+    let styled = drive(&["help", "disarm"], b"", PLAIN, terminal);
+    let plain = drive(
+        &["help", "disarm"],
+        b"",
+        Env {
+            no_color: true,
+            ..Env::default()
+        },
+        terminal,
+    );
+    let text = String::from_utf8_lossy(&styled.stdout).into_owned();
+    if styled.status != 0 || !text.contains("--or") || !text.contains('\u{1b}') {
+        return Err(format!("help on a terminal is not styled: {text}"));
+    }
+    if plain.stdout.contains(&0x1b) || strip_sgr(&text) != String::from_utf8_lossy(&plain.stdout) {
+        return Err("NO_COLOR does not give the styled help's words without colour".to_owned());
     }
     Ok(())
 }
@@ -378,45 +397,6 @@ fn dx_1_an_unknown_help_topic_is_a_usage_error() -> TestResult {
     let outcome = drive(&["help", "nope"], b"", PLAIN, PIPES);
     if outcome.status != 2 || !outcome.stderr.contains("valid topics: disarm, budget") {
         return Err(format!("status {}: {}", outcome.status, outcome.stderr));
-    }
-    Ok(())
-}
-
-#[test]
-fn host_3_quiet_silences_the_notes_and_verbose_adds_the_encoder() -> TestResult {
-    let input = grey_png(8, 8);
-    let normal = drive(
-        &[PNG_OUT[0], PNG_OUT[1], PNG_OUT[2], PNG_OUT[3], "png"],
-        &input,
-        PLAIN,
-        PIPES,
-    );
-    let quiet = drive(
-        &[PNG_OUT[0], PNG_OUT[1], PNG_OUT[2], PNG_OUT[3], "png", "-q"],
-        &input,
-        PLAIN,
-        PIPES,
-    );
-    let verbose = drive(
-        &[PNG_OUT[0], PNG_OUT[1], PNG_OUT[2], PNG_OUT[3], "png", "-v"],
-        &input,
-        PLAIN,
-        PIPES,
-    );
-    if normal.status != 0 || quiet.status != 0 || verbose.status != 0 {
-        return Err("a disarm with notes failed".to_owned());
-    }
-    if normal.stderr.contains("note[encoder]") {
-        return Err("the default run printed the encoder note".to_owned());
-    }
-    if !quiet.stderr.is_empty() {
-        return Err(format!("-q printed: {}", quiet.stderr));
-    }
-    if !verbose.stderr.contains("note[encoder]: png-inhouse") {
-        return Err(format!("-v printed no encoder: {}", verbose.stderr));
-    }
-    if normal.stdout != quiet.stdout {
-        return Err("the notes changed the bytes".to_owned());
     }
     Ok(())
 }

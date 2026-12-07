@@ -1,0 +1,2 @@
+error[output-not-available]: output_format webp is not available in this release
+  change: --output-format png

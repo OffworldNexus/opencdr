@@ -1,0 +1,2 @@
+error[usage]: --color takes one of three values
+  valid: auto, always, never

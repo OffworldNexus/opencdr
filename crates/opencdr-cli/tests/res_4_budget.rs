@@ -1,10 +1,21 @@
 //! RES-4 through the command: `budget image WxH` prints the resource model's rows for the size and the budgets the policy
-//! runs under. The rows the documentation page states (`docs/reference/resources.md`) print their documented figure; the
-//! rest print as unmeasured or as depending on the input, never as an invented number.
+//! runs under. The documented figures are read from the resource page (`docs/reference/resources.md`), row by row: a
+//! row names its term and gives its formula, which is evaluated for one page. The golden text of 4000x3000 pins the
+//! whole output; the checks here read the page, a policy's own budget and a size that is refused.
+
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "a test drives the command over injected streams and reads the documentation page"
+)]
 
 mod common;
 
+use std::path::Path;
+
+use common::golden::three_ways_stdout;
 use common::{PIPES, PLAIN, drive};
+use opencdr::LimitValue;
 
 type TestResult = Result<(), String>;
 
@@ -23,25 +34,83 @@ fn row<'a>(text: &'a str, label: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("no row for {label}"))
 }
 
+/// The resource page, read from the repository's documentation.
+fn resource_page() -> Result<String, String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/reference/resources.md");
+    std::fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read the resource page: {error}"))
+}
+
+/// The formula a page's table gives for `term`: the second cell of the row whose first cell is `term`.
+fn documented_formula(page: &str, term: &str) -> Result<String, String> {
+    page.lines()
+        .filter_map(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            match cells.get(1) {
+                Some(first) if *first == term => cells
+                    .get(2)
+                    .map(|formula| formula.trim_matches('`').to_owned()),
+                _ => None,
+            }
+        })
+        .next()
+        .ok_or_else(|| format!("the page gives no row for {term}"))
+}
+
+/// A formula of sums and products of numbers, with `N` the page count, as bytes. `None` for a formula with a symbol
+/// the page leaves to the input (`M`, `P`, ...).
+fn evaluate(formula: &str, pages: u64) -> Option<u64> {
+    let mut total: u64 = 0;
+    for term in formula.split(" + ") {
+        let mut product: u64 = 1;
+        for factor in term.split(" × ") {
+            let factor = factor.trim();
+            let value = if factor == "N" {
+                pages
+            } else {
+                factor.replace(',', "").parse::<u64>().ok()?
+            };
+            product = product.checked_mul(value)?;
+        }
+        total = total.checked_add(product)?;
+    }
+    Some(total)
+}
+
+/// RES-4: each figure the page documents for one page prints as the page states it. A `Host buffer` of `8 + 524,288`
+/// prints its sum in bytes; a `Host result` of `12 × N` prints 12 for one page; the verifier's `at most 1 MiB` is a
+/// ceiling that is not measured; a formula with the input's own size prints as depending on the input.
 #[test]
 fn res_4_the_documented_figures_print_as_documented() -> TestResult {
+    let page = resource_page()?;
     let text = budget_text(&["budget", "image", "4000x3000"])?;
-    // resources.md: the verifier is "at most 1 MiB"; the host buffer is `8 + 524,288`; the host result `12 × N` for N pages.
-    if !row(&text, "verifier memory")?.contains("ceiling 1 MiB (not measured)") {
-        return Err(format!("verifier row: {}", row(&text, "verifier memory")?));
-    }
-    if !row(&text, "host frame buffer")?.ends_with("524296 bytes") {
-        return Err(format!(
-            "host buffer row: {}",
-            row(&text, "host frame buffer")?
-        ));
-    }
-    if !row(&text, "host results")?.ends_with("12 bytes") {
-        return Err(format!("host result row: {}", row(&text, "host results")?));
+    let pairs = [
+        ("Verifier", "verifier memory"),
+        ("Host buffer", "host frame buffer"),
+        ("Host result", "host results"),
+        ("IR bytes", "IR bytes"),
+    ];
+    for (term, label) in pairs {
+        let formula = documented_formula(&page, term)?;
+        let printed = row(&text, label)?;
+        let expected = if let Some(limit) = formula.strip_prefix("at most ") {
+            ["ceiling ", limit, " (not measured)"].concat()
+        } else if let Some(bytes) = evaluate(&formula, 1) {
+            LimitValue::Bytes(bytes).to_string()
+        } else {
+            "depends on the input size".to_owned()
+        };
+        if !printed.trim_start().starts_with(label) || !printed.ends_with(expected.as_str()) {
+            return Err(format!(
+                "{term} is documented as {formula:?}; printed: {printed}"
+            ));
+        }
     }
     Ok(())
 }
 
+/// RES-4: a figure the page leaves unmeasured prints as unmeasured, because its formula has constants no measurement has
+/// set yet. No number is invented for it.
 #[test]
 fn res_4_a_figure_the_documentation_leaves_unmeasured_prints_as_unmeasured() -> TestResult {
     let text = budget_text(&["budget", "image", "4000x3000"])?;
@@ -56,34 +125,19 @@ fn res_4_a_figure_the_documentation_leaves_unmeasured_prints_as_unmeasured() -> 
             return Err(format!("{label} is not unmeasured: {}", row(&text, label)?));
         }
     }
-    if !row(&text, "IR bytes")?.ends_with("depends on the input size") {
-        return Err(format!("IR bytes: {}", row(&text, "IR bytes")?));
-    }
     Ok(())
 }
 
+/// RES-4: the budget of 4000x3000 is the same text in pipes, on an 80-column terminal and under `NO_COLOR`.
 #[test]
-fn res_4_the_budgets_print_in_their_units_and_the_fuel_default_is_2_to_the_36() -> TestResult {
-    let text = budget_text(&["budget", "image", "4000x3000"])?;
-    for expected in [
-        "max_input_bytes   256 MiB",
-        "max_ir_bytes      1 GiB",
-        "max_output_bytes  256 MiB",
-        "max_memory        256 MiB per VM",
-        "max_fuel          2^36 units (68,719,476,736) per VM",
-        "max_time          30 s per attempt",
-    ] {
-        if !text.contains(expected) {
-            return Err(format!("the budget line {expected:?} is missing: {text}"));
-        }
-    }
-    Ok(())
+fn res_4_the_budget_of_a_4000x3000_image_is_its_golden_text_in_three_ways() -> TestResult {
+    three_ways_stdout("res_4_budget_4000x3000", &["budget", "image", "4000x3000"])
 }
 
 #[test]
 fn res_4_a_policy_budget_replaces_the_default_it_names() -> TestResult {
     let text = budget_text(&["budget", "image", "100x100", "--max-memory", "32MiB"])?;
-    if !text.contains("max_memory        32 MiB per VM") {
+    if !row(&text, "max_memory")?.contains("32 MiB per VM") {
         return Err(format!("the policy's memory is not printed: {text}"));
     }
     Ok(())

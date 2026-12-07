@@ -57,26 +57,37 @@ pub enum Note {
     },
 }
 
-impl fmt::Display for Note {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Note {
+    /// The code of the note: the word in its brackets (`note[fitted]`). The codes are stable, so a script can match them.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
         match self {
-            Self::Matched { position, name } => {
-                write!(f, "note[matched]: alternative {position} ({name})")
-            }
+            Self::Matched { .. } => "matched",
+            Self::Fitted { .. } => "fitted",
+            Self::Background => "background",
+            Self::Colour { .. } => "color",
+            Self::MetadataDropped { .. } => "metadata",
+            Self::DefaultOutput { .. } => "output",
+            Self::Encoder { .. } => "encoder",
+        }
+    }
+
+    /// What the note says, after the `: ` that follows its code.
+    #[must_use]
+    pub fn text(&self) -> String {
+        match self {
+            Self::Matched { position, name } => format!("alternative {position} ({name})"),
             Self::Fitted { pages } => {
                 let sizes: Vec<String> = pages
                     .iter()
                     .map(|(width, height)| format!("{width}x{height}"))
                     .collect();
-                write!(
-                    f,
-                    "note[fitted]: a page was fitted to its box; written at {}",
+                format!(
+                    "a page was fitted to its box; written at {}",
                     sizes.join(", ")
                 )
             }
-            Self::Background => f.write_str(
-                "note[background]: transparent pixels were composited onto the background",
-            ),
+            Self::Background => "transparent pixels were composited onto the background".to_owned(),
             Self::Colour {
                 source,
                 target,
@@ -84,41 +95,41 @@ impl fmt::Display for Note {
                 tone,
                 gamut,
             } => {
-                let head = match (source, assumed) {
+                let mut text = match (source, assumed) {
                     (Some(source), true) => format!(
-                        "note[color]: no colour description; read as {}, written as {}",
+                        "no colour description; read as {}, written as {}",
                         spelled(source),
                         spelled(target)
                     ),
-                    (Some(source), false) => format!(
-                        "note[color]: converted {} to {}",
-                        spelled(source),
-                        spelled(target)
-                    ),
-                    (None, _) => format!(
-                        "note[color]: pages differ in colour; written as {}",
-                        spelled(target)
-                    ),
+                    (Some(source), false) => {
+                        format!("converted {} to {}", spelled(source), spelled(target))
+                    }
+                    (None, _) => format!("pages differ in colour; written as {}", spelled(target)),
                 };
-                f.write_str(&head)?;
                 if let Some(tone) = tone {
-                    write!(f, ", tone mapped with {tone}")?;
+                    text.push_str(", tone mapped with ");
+                    text.push_str(tone);
                 }
                 if let Some(gamut) = gamut {
-                    write!(f, ", gamut mapped with {gamut}")?;
+                    text.push_str(", gamut mapped with ");
+                    text.push_str(gamut);
                 }
-                Ok(())
+                text
             }
-            Self::MetadataDropped { count } => write!(
-                f,
-                "note[metadata]: {count} metadata field(s) dropped (not plain text)"
+            Self::MetadataDropped { count } => {
+                format!("{count} metadata field(s) dropped (not plain text)")
+            }
+            Self::DefaultOutput { chosen, preferred } => format!(
+                "default output format: {chosen} ({preferred} is not offered in this build)"
             ),
-            Self::DefaultOutput { chosen, preferred } => write!(
-                f,
-                "note[output]: default output format: {chosen} ({preferred} is not offered in this build)"
-            ),
-            Self::Encoder { name, version } => write!(f, "note[encoder]: {name} {version}"),
+            Self::Encoder { name, version } => format!("{name} {version}"),
         }
+    }
+}
+
+impl fmt::Display for Note {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "note[{}]: {}", self.code(), self.text())
     }
 }
 
@@ -192,5 +203,59 @@ fn spelled(name: &str) -> &str {
         "srgb" => "sRGB",
         "display-p3" => "Display P3",
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One note of every kind, in the order `notes` reports them.
+    fn every_note() -> Vec<Note> {
+        vec![
+            Note::Matched {
+                position: 2,
+                name: "wide".to_owned(),
+            },
+            Note::Fitted {
+                pages: vec![(8, 6)],
+            },
+            Note::Background,
+            Note::Colour {
+                source: Some("display-p3"),
+                target: "srgb",
+                assumed: false,
+                tone: None,
+                gamut: Some("clip"),
+            },
+            Note::MetadataDropped { count: 2 },
+            Note::DefaultOutput {
+                chosen: "png",
+                preferred: "webp",
+            },
+            Note::Encoder {
+                name: "png-inhouse".to_owned(),
+                version: "0.1.0".to_owned(),
+            },
+        ]
+    }
+
+    /// Every note's display line, word for word, against literal lines: the code in brackets and the text after it. A
+    /// change to any note's words or codes changes one of these lines and fails here.
+    #[test]
+    fn dx_4_the_note_text_keeps_its_wording() {
+        let lines: Vec<String> = every_note().iter().map(Note::to_string).collect();
+        assert_eq!(
+            lines,
+            [
+                "note[matched]: alternative 2 (wide)",
+                "note[fitted]: a page was fitted to its box; written at 8x6",
+                "note[background]: transparent pixels were composited onto the background",
+                "note[color]: converted Display P3 to sRGB, gamut mapped with clip",
+                "note[metadata]: 2 metadata field(s) dropped (not plain text)",
+                "note[output]: default output format: png (webp is not offered in this build)",
+                "note[encoder]: png-inhouse 0.1.0",
+            ]
+        );
     }
 }
