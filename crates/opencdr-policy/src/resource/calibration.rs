@@ -5,10 +5,11 @@
 
 use opencdr_ir::Layout;
 
+use super::jpeg_measured;
 use super::png_measured;
 
 /// The number of scalar constants; the length of a [`Calibration`]'s scalars.
-const SCALAR_COUNT: usize = 22;
+const SCALAR_COUNT: usize = 24;
 
 /// The number of constants of the PNG model: the ones the ladder fits, [`Constant::PNG`].
 const PNG_COUNT: usize = 19;
@@ -96,6 +97,11 @@ pub enum Constant {
     /// `k_z`: the compressed fraction of a page's samples: at most one plus Deflate's stored-block overhead on
     /// incompressible pixels, and zero for uncompressed strips.
     KZ,
+    /// `c_je`: JPEG encoder state that does not depend on the picture's width (the writer, the tables, the stack), in
+    /// bytes.
+    CJpegEncode,
+    /// `k_je`: JPEG encoder bytes per output column: the component rows of one MCU row (sixteen rows at 4:2:0).
+    KJpegEncode,
 }
 
 impl Constant {
@@ -146,6 +152,8 @@ impl Constant {
         Self::CTiffEncode,
         Self::KTiffEncode,
         Self::KZ,
+        Self::CJpegEncode,
+        Self::KJpegEncode,
     ];
 
     /// The symbol of this constant in the model, such as `c_dec`.
@@ -174,6 +182,8 @@ impl Constant {
             Self::CTiffEncode => "c_te",
             Self::KTiffEncode => "k_te",
             Self::KZ => "k_z",
+            Self::CJpegEncode => "c_je",
+            Self::KJpegEncode => "k_je",
         }
     }
 
@@ -190,6 +200,8 @@ impl Constant {
             Self::CTiffEncode => "bytes",
             Self::KTiffEncode => "bytes per row byte",
             Self::KZ => "ratio",
+            Self::CJpegEncode => "bytes",
+            Self::KJpegEncode => "bytes per column",
             Self::VWindow => "fuel units per window byte",
             Self::FFit | Self::FAdam => "fuel units per input pixel",
         }
@@ -228,6 +240,10 @@ impl Constant {
             }
             Self::KZ => {
                 "the compressed fraction of a page's samples: at most one plus Deflate's stored-block overhead on incompressible pixels, and zero for uncompressed strips"
+            }
+            Self::CJpegEncode => "JPEG encoder state that does not depend on the width, in bytes",
+            Self::KJpegEncode => {
+                "JPEG encoder bytes per output column: the component rows of one MCU row, held while it is encoded"
             }
         }
     }
@@ -319,6 +335,19 @@ impl Calibration {
         };
         for (constant, value) in png_measured::SCALARS {
             calibration = calibration.with(constant, value);
+        }
+        calibration
+    }
+
+    /// The shipped JPEG calibration: the constants of the JPEG encoder's measurement (RES-3), or
+    /// [`Calibration::unmeasured`] while that measurement has not supplied them.
+    #[must_use]
+    pub fn jpeg() -> Self {
+        let mut calibration = Self::unmeasured();
+        if jpeg_measured::MEASURED {
+            for (constant, value) in jpeg_measured::SCALARS {
+                calibration = calibration.with(constant, value);
+            }
         }
         calibration
     }

@@ -4,7 +4,7 @@
 # ///
 """Shape check of a wasm module (ADR-0001 decisions 6, 7, 10; ADR-0004 decision 6; #166).
 
-    uv run --no-project scripts/wasm_check.py [--role verifier|identify|c-decoder] MODULE.wasm
+    uv run --no-project scripts/wasm_check.py [--role verifier|identify|c-decoder|encoder] MODULE.wasm
     uv run --no-project scripts/wasm_check.py --self-test
 
 Stdlib only. `parse` decodes the sections and walks every function body opcode by opcode, so a bulk
@@ -21,7 +21,11 @@ host's load-check rules for the chosen role:
     with their signature (other exports allowed, as the host allows them); one non-shared 32-bit memory; at
     most one table; no start function. Bulk memory and a datacount section are allowed: a C build emits them.
 
-verifier, identify and c-decoder: no SIMD, atomic or unknown instruction, sections in ascending order, none
+  encoder (the encoder ABI, ADR-0002 decision 7): exactly the imports `opencdr.read` and `opencdr.write` with the
+    ABI's signatures, each once; the exports `memory` and `opencdr_encode : (i32, i64) -> i32` (other exports allowed);
+    one non-shared 32-bit memory; at most one table; no start function. Bulk memory is allowed, as for c-decoder.
+
+verifier, identify, c-decoder and encoder: no SIMD, atomic or unknown instruction, sections in ascending order, none
 duplicated, none with trailing bytes, no unknown section id. verifier and identify also refuse bulk-memory
 and table-bulk instructions, passive data or element segments, and a datacount section.
 
@@ -45,7 +49,7 @@ PAGE = 65536
 MAX_MEMORY_BYTES = 1 << 20
 MAX_TABLES = 1  # ADR-0001 decision 10: "at most one table"
 MAX_MUTABLE_I32_GLOBALS = 2  # identify: the shadow-stack pointer and at most one more
-ROLES = ("verifier", "identify", "c-decoder")
+ROLES = ("verifier", "identify", "c-decoder", "encoder")
 I32, I64 = 0x7F, 0x7E
 BLOCKTYPE_BYTES = {0x40, 0x7F, 0x7E, 0x7D, 0x7C, 0x7B, 0x70, 0x6F}
 # 0xFC sub-opcodes that are bulk memory or table bulk (memory.init..table.fill), with their count of
@@ -73,7 +77,14 @@ C_DECODER_EXPORTS: dict[str, tuple[int, tuple[list[int], list[int]] | None]] = {
     "memory": (2, None),
     "opencdr_decode": (0, ([I64, I32, I32, I64, I64, I32], [I32])),
 }
+# The encoder ABI (ADR-0002 decision 7, the guest SDK): the same two imports as the decoder ABI, and the entry point
+# `opencdr_encode(quality: i32, options: i64) -> i32`.
+ENCODER_EXPORTS: dict[str, tuple[int, tuple[list[int], list[int]] | None]] = {
+    "memory": (2, None),
+    "opencdr_encode": (0, ([I32, I64], [I32])),
+}
 EXPORTS_BY_ROLE = {
+    "encoder": ENCODER_EXPORTS,
     "verifier": VERIFIER_EXPORTS,
     "identify": IDENTIFY_EXPORTS,
     "c-decoder": C_DECODER_EXPORTS,
@@ -490,10 +501,10 @@ def _c_decoder_import_violations(m: Module) -> list[str]:
 def policy_violations(m: Module, role: str = "verifier") -> list[str]:
     """The load-check rules of `role` (ADR-0001 decision 10) and the constraints the roles share."""
     v: list[str] = []
-    bulk_allowed = role == "c-decoder"
+    bulk_allowed = role in ("c-decoder", "encoder")
     if role == "identify":
         v.extend(_identify_import_violations(m))
-    elif role == "c-decoder":
+    elif role in ("c-decoder", "encoder"):
         v.extend(_c_decoder_import_violations(m))
     elif m.imports:
         v.append(f"module imports {m.imports} item(s)")
@@ -506,7 +517,9 @@ def policy_violations(m: Module, role: str = "verifier") -> list[str]:
     if m.datacount and not bulk_allowed:
         v.append("datacount section present (bulk-memory marker)")
     expected = EXPORTS_BY_ROLE[role]
-    v.extend(_export_violations(m, expected, exact=role != "c-decoder"))
+    v.extend(
+        _export_violations(m, expected, exact=role not in ("c-decoder", "encoder"))
+    )
     v.extend(_memory_violations(m, role))
     if m.tables > MAX_TABLES:
         v.append(f"{m.tables} tables, at most {MAX_TABLES} (ADR-0001 decision 10)")

@@ -48,6 +48,23 @@ impl Host {
         stream: &[u8],
         limits: &Limits,
     ) -> Result<Encoded, Box<Rejected>> {
+        self.encode_ir_at(output, 0, options, stream, limits)
+    }
+
+    /// As [`Host::encode_ir`], with the `quality` the encoder receives: `1` to `100` for the lossy encoders (the JPEG
+    /// encoder refuses any other value), ignored by the lossless ones.
+    ///
+    /// # Errors
+    ///
+    /// As [`Host::encode_ir`].
+    pub fn encode_ir_at(
+        &self,
+        output: Format,
+        quality: i32,
+        options: EncoderOptions,
+        stream: &[u8],
+        limits: &Limits,
+    ) -> Result<Encoded, Box<Rejected>> {
         let budgets = Budgets::resolve(limits)
             .ok_or_else(internal_rejection)?
             .for_output(output);
@@ -68,7 +85,7 @@ impl Host {
             started: &self.counters.encoders_started,
         };
         let call = EncodeCall {
-            quality: 0,
+            quality,
             options: options.to_u64().cast_signed(),
         };
         let driven = std::thread::scope(|scope| {

@@ -7,6 +7,8 @@
 pub mod artefacts;
 pub mod exif;
 pub mod ir_gen;
+pub mod jpeg;
+pub mod jpeg_oracle;
 pub mod oracle;
 pub mod pngs;
 pub mod tiff;
