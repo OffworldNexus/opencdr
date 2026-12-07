@@ -1,5 +1,5 @@
 ---
-status: Draft, reviewed (architect, 2026-12-06; review-sec and review-arch resolved in §5; for the lead of #87 to slice)
+status: Slices A–C built (architect, 2026-12-07: T1 and T2 proved, `Gate` green); slice D open (#275)
 owner: architect
 issue: "#87 (epic #83): make proofs, T1 and T2 for the shipped verifier"
 ---
@@ -58,7 +58,7 @@ flowchart BT
 2. **Decoder.** `decodeUtf8_eq` and `utf8Decode_lt`: every decoded code point is below the sentinel 0x110000.
 3. **The fold.** An induction carries `CarryInv` (`ls` is the last starter or the sentinel, `pk` the class of the head, and the reversed prefix is ordered). The equality holds for the whole list: once the order fails, both sides are false.
 
-**Host.** `Sound` takes any 32 bytes and any frames. `hostAdmits` stops `run` on a frame outside `8 ≤ len ≤ 8 + BAND_BYTES`. Outside `Rows`, `takeExact (take 4096 f) len` succeeds only if `len ≤ 4096`. For T2, `control_window` bounds the frames of `serialise d`: Begin 16, Header 36, Meta ≤ 1,036, FrameStart 12, End 8. `serialise_admitted` bounds `Rows` through `FitsBand`.
+**Host.** `Sound` takes any 32 bytes and any frames. `hostAdmits` stops `run` on a frame outside `8 ≤ len ≤ 8 + BAND_BYTES`. Outside `Rows`, `takeExact (take 4096 f) len` succeeds only if `len ≤ 4096`. For T2, `control_window` bounds the frames of `serialise d`: Begin 16, Header 36, Meta ≤ 1,036, FrameStart 12, End 8. A band is admitted through `AnimIn.bandFit` and `rows_admitted` (a row fits `BAND_BYTES`, `FitsBand`).
 
 **The gcd.** We prove the Lamé bound: `b < F(k+1) → gcdFuel (k+1) a b = gcd a b` by Fibonacci induction. Since F₄₈ > 2³², at most 47 calls are needed and `fuel64` leaves 17 spare. T1 needs only `gcdFuel_sound` (a non-zero result is the gcd). T2 uses the bound because a `docOk` rational has `n, d < 2³²` and a gcd of 1.
 
@@ -72,7 +72,7 @@ Built (slices A and B, `proofs/OpenCDR/IR/Proofs/Sim/`; line counts from `wc -l`
 | `Gcd` | `fib_mono`, `calls_bound` (≤ 47 Euclid calls below 2³²), `lame`, `gcdFuel_spec` [`gcdFuel_sound` and `gcdFuel_complete`, both at the bound], `gcdFuel_fuel64`, `ratOk_iff` [`gcdFuel_fib`: the Fibonacci induction is `lame`] | 215 |
 | `Bridge` | `some_bind_eq`, `need_bind_some_iff`, word literals `u64_*_toNat` (one home), `ofNat_eq_iff'`, `leW_ofNat_l/r`, `toNat_ofNat_lt'`, `ofNat_mul_word`, `lt64_of32`, `field4_lt'`; slice B: `decide_eq_toNat`, `leW_eq`, `ltW_eq`, `lenW`, `ofNat_field`, `need_some_iff` | 119 |
 | `Context` | `StepCtx` (`T`, `L`, `p`, bounds), `ParamBounds`, `HeaderIn`, `FrameWords`, `MetaIn`, `MetaCtx` (slice B: `StepCtx` and `LookupsAgree`); `paramBounds_of_decode`: a `decodeParams` value satisfies the header bounds | 76 |
-| `StepFrames` | `begin_step`, `start_step`, `end_step` (each the iff of its frame kind), `control_window_refuses` (a frame longer than the window, or than its window, returns `none`), `frame_split`, `takeExact_frame`, `length_frame`, the frame-read lemmas. [`control_window` is `control_window_refuses`; the `Rows` bands and `serialise_admitted` are slice C] | 391 |
+| `StepFrames` | `begin_step`, `start_step`, `end_step` (each the iff of its frame kind), `control_window_refuses` (a frame longer than the window, or than its window, returns `none`), `frame_split`, `takeExact_frame`, `length_frame`, the frame-read lemmas. [`control_window` is `control_window_refuses`; the `Rows` bands are slice C's `StepRows`] | 391 |
 | `HeaderSpec` | `specBpp`, `pageFieldsOk`, `headerFirstOk` (page count, metadata count ≤ 14, layout or twin, page checks), `headerLaterOk`; `pixelBytes_specBpp`, `specBpp_le` (kernel-checked) | 60 |
 | `StepHeader` | `headerState` (the `Header` row), `hdr_frame_of`, `hdr_fields`, `headerRec_eq`, `loop_guard_iff`, `header_first_core` (the first page's iff on `headerStep`). [`ascending_le_14` is inside `headerFirstOk`] | 378 |
 | `StepHeaderMachine` | `header_later_core` (the later page), `header_window` (tag, length and the step), `header_first_step` and `header_later_step` (the machine iffs: `stepMachine c.L c.p m (UInt64.ofNat f.length) f = some m' ↔ …`) | 279 |
@@ -86,12 +86,23 @@ Built (slices A and B, `proofs/OpenCDR/IR/Proofs/Sim/`; line counts from `wc -l`
 | `StepMeta` | `metaState`, `meta_shape`, `metaFrameOk_iff`, `mask_eq` (`fieldKept`), `metaStep_iff`, `metaEntry_bounds` (an accepted entry: field below 15, frame at most 1,036 bytes; for T2) | 241 |
 | `AuditCasesTextMeta` (`proofs/OpenCDR/IR/`) | the `#assert_standard_axioms` lines of slice B (split from `AuditCases`, which keeps the closure exclusions) | 72 |
 
-Planned, not built (slice C or D; the statements are unchanged):
+Built in slice C (#274). The planned `Simulation` (420 lines) is six modules, each under 500 lines; `run_pack` is `unpack_pack`, and `serialise_admitted` is not needed (a band's host bound is `AnimIn.bandFit` with `rows_admitted`):
 
-| File | Main lemmas (planned) | Lines |
+| File | Main lemmas (built) | Lines |
 |---|---|---|
-| `Simulation` | `run_pack`, `bands_iff`, `anims_iff`, `metas_iff`, `firstPage_iff`, `laterPages_iff` (reusing T4's `laterFrames` shapes), `doc_iff`; `serialise_admitted` (the `Rows` bands through `FitsBand`) | 420 |
-| `OpenCDR/Certified`, `OpenCDR/Exports` | `Verifier.certified`, `Verifier.tables_wellFormed`; `Verifier.exports_eq` for every `Window`, with the `else none` branch unreachable and `v1_lookups_literal` | 60, 60 |
+| `Sim/Run` | `accM` (the run over machines), `run_accM`, `accepts_iff`, `Fits`, `unpack_pack`, `admits_bounds`, `admitted_of_window` (the one owner of the admission fact), `ctrl_step`, `done_iff`, `end_iff` | 225 |
+| `Sim/StepRows` | `rows_step` (the `Rows` iff, `I_4`), `bandsFrom`, `bands_iff`, `bandLengths_eq` (the spec's `bandLengths` is `bandsFrom`) | 300 |
+| `Sim/Anims` | `pageEnd`, `nextFrame`, `AnimIn` (`I_3`), `anim_one`, `anims_iff` | 200 |
+| `Sim/Metas` | `ascFrom`, `lastField`, `metaEnd`, `MetaRun` (`I_2`), `meta_one`, `metas_iff`, `strictlyAscending_iff`, `ascFrom_length` (at most 14 fields), `entry_fields` | 215 |
+| `Sim/Pages` | `colorFits_admitted` (S5), `pageOk_iff`, `PageBounds`, `PageIn`, `page_anims`, `headerState_fits` (S6), `Between`, `laterPages_iff` | 310 |
+| `Sim/Simulation` | `metaOk_iff`, `firstAnims_iff`, `firstPage_iff`, `serialise_cons`, `docOk_ok`, `docOk_cons_iff`, **`doc_iff`** | 225 |
+| `OpenCDR/Certified` | `sound` (T1), `complete` (T2), `certified`, `tables_wellFormed`, `gray8_accepted` (kernel evaluation, independent of T2), `gray8_safe` | 90 |
+| `OpenCDR/Exports` | `exported`, `exports_eq` (`exported = build Tables.v1`), `exported_certified` | 45 |
+| `IR/AuditCasesSim` | slice C's axiom checks; `#assert_imports_exclude_prefix` of `OpenCDR.IR.Proofs`, the certificate, the cases and the spec from `OpenCDR.Verifier` and `OpenCDRWasm`, with the refusal cases of the two new audit commands | 80 |
+
+`doc_iff (c : MetaCtx) (hok : (paramsOfV c.p).ok (Profile.v1 c.T)) : accM c.L c.p (unpack State.zero) fs ↔ ∃ d, docOk (Profile.v1 c.T) (paramsOfV c.p) d ∧ serialise d = fs`. No statement was false for the shipped verifier: slice C found no bug.
+
+**Scope of T1 (review-sec).** T1 is about the whole streams the host accepts. The host hands each frame to the encoder as its step returns `0`, before `opencdr_verify_end`, and a prefix the verifier accepts need not extend to a `SafeIR` stream: a first header whose `meta_count` exceeds the fields the mask admits is accepted, and no stream completes it. Only a released output is covered; the encoder must stay robust on a refused prefix. A prefix lemma (every accepted prefix is a prefix of `serialise d` for some `d` satisfying `docOk` except the counts still to come), and whether the verifier should refuse such a header early, are follow-ups.
 
 **The three hardest lemmas.**
 
@@ -125,8 +136,8 @@ Planned, not built (slice C or D; the statements are unchanged):
 `make proofs` depends on the `$(VERIFIER_WASM)` stamp. A stale module is rebuilt with two clean builds plus the smoke, load, shape, link-map and static-constructor checks (`verifier-build.sh`), so nothing is built twice. Then `scripts/proofs.sh` runs these steps, prints `proofs: <step> ok (<s> s)`, and fails on the first failure:
 
 1. **The toolchain pin**, 8–18 s.
-2. **The statement pin.** `proofs/statements.sha256` covers `Wire`, `Abi`, `Spec`, `Text`, `Tables`, `Theorems`, `Audit` and `Gate`. An edit to any of them needs a reviewed manifest edit and the person sign-off, which is extended to `Abi`, `Theorems` and `Tables`.
-3. **`lake build --wfail`** (the default targets include `Gate`), then **`lake env lean Gate.lean`** (about 2 s; cached builds do not replay messages). The printed names must equal the expected list: `t1_t2`, `v1_wellFormed`, `exports_eq`, `canonical`, `safeIRb_iff`, `text_bidi_contained`.
+2. **The statement pin.** `proofs/statements.sha256` covers `Wire`, `Abi`, `Spec`, `Text`, `Tables`, `Theorems`, `Audit` and `Gate`, plus `Tables/V1.lean` (or `make tables-check` in the gate: a looser, well-formed table passes every theorem), `lakefile.toml` (the default targets), `lean-toolchain` and its digest, and the expected list of step 3. `Exports.lean` need not be pinned: `Gate` restates `exports_eq` over `OpenCDR.Wasm.stepExport` and `finishExport`, and `#assert_export_name` binds the C symbols to them. An edit to any of them needs a reviewed manifest edit and the person sign-off, which is extended to `Abi`, `Theorems` and `Tables`.
+3. **`lake build --wfail`** (the default targets include `Gate`), then **`lake env lean Gate.lean`** (about 2 s; cached builds do not replay messages). Each `#gate_check` runs the axiom check and prints one line, so the printed list is the list of checks that ran. The lines must equal, in order: `gate checked OpenCDR.Gate.t1_t2`, `… OpenCDR.Gate.v1_wellFormed`, `… OpenCDR.Gate.exports_eq`, `… OpenCDR.Gate.exports_t1_t2`, `… OpenCDR.Gate.gray8_accepted`, `… OpenCDR.IR.canonical`, `… OpenCDR.IR.safeIRb_iff`, `… OpenCDR.IR.text_bidi_contained`.
 4. **An independent kernel replay**, with a `lean4checker` pinned to v4.36.0, over `OpenCDR` and `Gate`.
 5. **`verifier-smoke.py --differential 20000 --seed <date>`.** The seed is printed. Then the red rows F1 `diff_unexplained`, F5 `hw_1m > hw_1k` (from the measurement build) and F6 `u32_traps`. F4 is measure-only, as ADR-0004 decision 7 says ("oracle rows escalate"); ir-proofs.md §6's F4 cell is corrected to match.
 6. **`proofs-mutants.sh`.** Spec mutants build `OpenCDR`, not `Gate`. Verifier mutants follow these rules:
@@ -173,3 +184,12 @@ Planned, not built (slice C or D; the statements are unchanged):
 | arch: dedup with WireFields, HelperBridge, TreeBridge, Canonical | the file table reuses them; `Words` 160, `TextLookups` 110 lines |
 | arch minor: `exported` naming, `bytes_length`, `StepMeta` size, CI and Makefile details | wrappers audited by name; `bytes_length` added; `MetaValues` split out; exact cache key, `.PHONY`, `wiring-report`, `ensure_lean` |
 | sec minor: `exports_eq` scope, the CI cache | every `Window` with `else` unreachable; the `[init]` closure stays covered by the link map and the static-constructor scan; nightly builds cold |
+| C, sec+arch BLOCKER/MAJOR: `exports_eq` checked by name only, `Exports.lean` unpinned | `Gate` states `exports_eq` and `exports_t1_t2` over the export declarations |
+| C, sec MAJOR: the C symbols are not tied to the proved declarations | `#assert_export_name` (`Audit.lean`): each symbol is exported by exactly the named declaration; a refusal case in `AuditCasesSim` |
+| C, arch BLOCKER, sec minor: the printed names are a constant | `#gate_check` runs the axiom check and prints the line; the `#eval` is gone |
+| C, arch BLOCKER: explicit exclusion lists | `#assert_imports_exclude_prefix` with `OpenCDR.IR.Proofs`, the certificate, the cases and the spec, on both roots |
+| C, sec MAJOR: the host streams frames before `verify_end` | the scope is stated (`Gate` docstring, the paragraph above); the prefix lemma is a follow-up |
+| C, sec minor: `Gate` names resolve through enclosing namespaces | an `example` restates `t1_t2` fully qualified (the statement itself is not edited); qualifying `t1_t2` is an owner-signed statement edit |
+| C, sec minor: non-vacuity only through T2 | `gray8_accepted` is kernel evaluation of `Abi.run`, stated in `Gate` |
+| C, arch MAJOR/minor: six copies of the admission fact, duplicated field extraction, word lemmas, `hd.1.1…` | `admitted_of_window`, `entry_fields`, `lastField_lt` in `Metas`, `shl/shr/low` in `Bridge`, `docOk_ok`; `PageIn` embeds `PageBounds` |
+| C, arch MAJOR: the lakefile comment, out-of-Paths carry-over | comment corrected (the default build elaborates `OpenCDRWasm`, the wasm build reads nothing of it); the carry-over was assigned to this slice |

@@ -71,10 +71,6 @@ theorem leW_ofNat_r (y : UInt64) (x : Nat) (hx : x < 2 ^ 64) : leW y (UInt64.ofN
 theorem leW_ofNat_l (x : Nat) (y : UInt64) (hx : x < 2 ^ 64) : leW (UInt64.ofNat x) y = true ↔ x ≤ y.toNat := by
   rw [leW_iff, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hx]
 
-/-- The `toNat` of a word of a natural below `2⁶⁴` is the natural. -/
-theorem toNat_ofNat_lt' (x : Nat) (hx : x < 2 ^ 64) : (UInt64.ofNat x).toNat = x := by
-  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hx]
-
 /-- A word product below `2⁶⁴` is the product of the words (the verifier's `rowBytes`). -/
 theorem ofNat_mul_word (a b : Nat) :
     UInt64.ofNat a * UInt64.ofNat b = UInt64.ofNat (a * b) := by
@@ -115,5 +111,20 @@ theorem ofNat_field (vb : List UInt8) (o w : Nat) (hw : w ≤ 4) :
 continuation). -/
 theorem need_some_iff (b : Bool) : need b = some () ↔ b = true := by
   cases b <;> simp [need]
+
+/-! ## Shifts and masks of words -/
+
+/-- A left shift by `k < 64` that does not overflow is a product by `2ᵏ`. -/
+theorem shl_toNat (b s : UInt64) (k : Nat) (hs : s.toNat = k) (hk : k < 64) (hb : b.toNat * 2 ^ k < 2 ^ 64) :
+    (b <<< s).toNat = b.toNat * 2 ^ k := by
+  rw [UInt64.toNat_shiftLeft, hs, Nat.mod_eq_of_lt hk, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hb]
+
+/-- A mask `2ᵏ − 1` keeps the low `k` bits, and a right shift by `k < 64` divides by `2ᵏ`. -/
+theorem low_eq (x : UInt64) (k : Nat) (c : UInt64) (hc : c.toNat = 2 ^ k - 1) :
+    (x &&& c).toNat = x.toNat % 2 ^ k := by
+  rw [UInt64.toNat_and, hc, Nat.and_two_pow_sub_one_eq_mod]
+
+theorem shr_toNat (x s : UInt64) (k : Nat) (hs : s.toNat = k) (hk : k < 64) : (x >>> s).toNat = x.toNat / 2 ^ k := by
+  rw [UInt64.toNat_shiftRight, hs, Nat.mod_eq_of_lt hk, Nat.shiftRight_eq_div_pow]
 
 end OpenCDR.IR.Proofs.Sim

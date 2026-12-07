@@ -91,7 +91,7 @@ theorem sortedT_composing (xs : List (Nat × Nat × Nat))
   obtain ⟨hp, hwf⟩ := sortedRanges_pairwise _ hs
   rw [List.pairwise_map] at hp
   have hword : ∀ n : Nat, n < 2097152 → (UInt64.ofNat n).toNat = n :=
-    fun n hn => ofNat_toNat n (by omega)
+    fun n hn => toNat_ofNat_lt' n (by omega)
   have wordOf : ∀ r ∈ xs, (packKey (UInt64.ofNat r.1) (UInt64.ofNat r.2.1)).toNat
       = pairKey r.1 r.2.1 ∧ (packKey (UInt64.ofNat r.1) (UInt64.ofNat r.2.2)).toNat
       = pairKey r.1 r.2.2 := by
@@ -137,7 +137,7 @@ theorem composing_bridge (xs : List (Nat × Nat × Nat)) (d : TreeDepth)
     obtain ⟨x, _, rfl⟩ := List.mem_map.mp hr
     rfl
   have hword : ∀ n : Nat, n < 2097152 → (UInt64.ofNat n).toNat = n :=
-    fun n hn => ofNat_toNat n (by omega)
+    fun n hn => toNat_ofNat_lt' n (by omega)
   have keyNat : ∀ x : Nat, x < 2097152 → ∀ y : Nat, y < 2097152 →
       (packKey (UInt64.ofNat x) (UInt64.ofNat y)).toNat = x * 2097152 + y := by
     intro x hx y hy

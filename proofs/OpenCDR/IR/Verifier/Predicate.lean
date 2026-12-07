@@ -13,9 +13,9 @@ implementation, not an independent derivation.
 Every table lookup is `RangeTree.find` on the balanced trees of `Lookups` (#245), not a linear scan, and
 the canonical-order check shares the one combining-class lookup of each code point (#178). The bridges in
 `OrderBridge.lean`, `TreeBridge.lean` and `TreeBridgeMaybe.lean` prove that each tree answers as the list
-function it replaces. That is all they prove. No theorem equates `textOk` over the trees with the list-based
-predicate of `Text.lean`: the predicate's agreement with the spec rests on the kernel cases of `VerifierCases`
-and `VerifierMaybeCases` (the verdicts of both readings), and T1 and T2 (#87) must close it.
+function it replaces. `textOk_eq` (`Proofs/Sim/TextBridge.lean`, #87) closes the predicate: `textOk` over the trees
+of `Lookups.ofTables T` equals `Text.textOk T` for every well-formed table and every byte list, and T1 and T2 rest on
+it. The kernel cases of `VerifierCases` and `VerifierMaybeCases` check the verdicts of both readings on fixtures.
 -/
 
 namespace OpenCDR.IR.Verifier

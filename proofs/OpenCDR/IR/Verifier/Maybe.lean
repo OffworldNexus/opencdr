@@ -15,9 +15,10 @@ justified inside the text predicate (`Predicate.lean`):
 * **The blocking test is `pk = k`.** The spec asks whether a mark between the last starter and `C` has the class of
   `C`. The predicate checks canonical order at every code point (`pk = 0 ∨ pk ≤ k`), so the marks between the
   starter and `C` are non-decreasing, and the last of them has class `pk`: some mark between has class `k` exactly
-  when `pk = k`. That argument is by hand, from the order check. No theorem in the proofs states it; the verdicts are
-  checked on the kernel (`VerifierMaybeCases`) and on the committed vectors (`scripts/verifier-smoke.py`, group viii).
-  A field that breaks the order is refused by the order check, whatever this test says.
+  when `pk = k`. `marks_any_iff_head` (`Proofs/Sim/TextRules.lean`, #87) proves it from the order check, and
+  `textOk_eq` carries it into T1 and T2; the verdicts are also checked on the kernel (`VerifierMaybeCases`) and on the
+  committed vectors (`scripts/verifier-smoke.py`, group viii). A field that breaks the order is refused by the order
+  check, whatever this test says.
 
 The `ccc(C) = 0` branch keeps the spec's test on the previous code point, `composes p C`; it is not replaced by "a
 mark before `C` is admitted", so the verdict does not depend on a table fact.

@@ -32,3 +32,12 @@ import OpenCDR.IR.Proofs.Sim.MetaValues
 import OpenCDR.IR.Proofs.Sim.MetaChecks
 import OpenCDR.IR.Proofs.Sim.MetaKinds
 import OpenCDR.IR.Proofs.Sim.StepMeta
+import OpenCDR.IR.Proofs.Sim.Run
+import OpenCDR.IR.Proofs.Sim.StepRows
+import OpenCDR.IR.Proofs.Sim.Anims
+import OpenCDR.IR.Proofs.Sim.Metas
+import OpenCDR.IR.Proofs.Sim.Pages
+import OpenCDR.IR.Proofs.Sim.Simulation
+import OpenCDR.Certified
+import OpenCDR.Exports
+import OpenCDR.IR.AuditCasesSim

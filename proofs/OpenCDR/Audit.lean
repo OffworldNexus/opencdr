@@ -15,7 +15,10 @@ Elaboration-time checks over the Lean environment (declarations, not source text
   `unsafe`, `partial` and `opaque` definitions, well-founded recursion, and any road from a 32- or
   64-bit value to a `Nat`. Every loop left is structural on data bounded by the window, a constant
   table or a byte value; nesting is bounded by the measured fuel, not by this audit (T3).
-* `#assert_imports_exclude m [a, …]`: module `m` does not import any of `a, …`, even transitively.
+* `#assert_imports_exclude m [a, …]`: module `m` does not import any of `a, …`, even transitively;
+  `#assert_imports_exclude_prefix m [p, …]`: nor any module under a prefix `p`.
+* `#assert_export_name n s`: `n` is the one declaration exported under the C symbol `s`.
+* `#gate_check n`: `#assert_standard_axioms n`, then the line `gate checked n` (the gate's record).
 -/
 
 namespace OpenCDR.Audit
@@ -27,11 +30,22 @@ def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 def nonStandard (axioms : Array Name) : List Name :=
   axioms.toList.filter fun a => !standardAxioms.contains a
 
-elab "#assert_standard_axioms " id:ident : command => do
+/-- Resolves `id` and fails unless it depends on the standard axioms alone; returns the resolved name. -/
+def checkStandard (id : Ident) : CommandElabM Name := do
   let n ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
   let bad := nonStandard (← Lean.collectAxioms n)
   unless bad.isEmpty do
     throwError m!"{n} depends on {bad}; only propext, Classical.choice and Quot.sound are allowed"
+  return n
+
+elab "#assert_standard_axioms " id:ident : command => do
+  discard <| checkStandard id
+
+/-- The gate's check of one theorem: the axiom check of `#assert_standard_axioms`, then one line
+`gate checked <name>`. The printed list is therefore the list of checks that ran. -/
+elab "#gate_check " id:ident : command => do
+  let n ← checkStandard id
+  logInfo m!"gate checked {n}"
 
 elab "#assert_package_axioms" : command => do
   let env ← getEnv
@@ -117,14 +131,12 @@ elab "#assert_verifier_subset " id:ident : command => assertSubset id #[]
 elab "#assert_verifier_subset " id:ident " allowing " "[" xs:ident,* "]" : command =>
   assertSubset id xs.getElems
 
-elab "#assert_imports_exclude " m:ident " [" xs:ident,* "]" : command => do
-  let env ← getEnv
+/-- The modules `root` imports, transitively, itself included. -/
+def importClosure (env : Environment) (root : Name) : NameSet := Id.run do
   let names := env.header.moduleNames
   let importsOf := fun (mod : Name) => match names.idxOf? mod with
     | some i => (env.header.moduleData[i]!.imports.map (·.module)).toList
     | none => []
-  let root := m.getId
-  unless names.contains root do throwError m!"module {root} is not imported here"
   let mut todo := [root]
   let mut seen : NameSet := {}
   while !todo.isEmpty do
@@ -133,8 +145,39 @@ elab "#assert_imports_exclude " m:ident " [" xs:ident,* "]" : command => do
     if seen.contains cur then continue
     seen := seen.insert cur
     todo := importsOf cur ++ todo
+  return seen
+
+elab "#assert_imports_exclude " m:ident " [" xs:ident,* "]" : command => do
+  let env ← getEnv
+  let root := m.getId
+  unless env.header.moduleNames.contains root do throwError m!"module {root} is not imported here"
+  let seen := importClosure env root
   for x in xs.getElems do
     if seen.contains x.getId then throwError m!"{root} imports {x.getId}"
+
+/-- `#assert_imports_exclude_prefix m [p, …]`: no module `m` imports, even transitively, has a name
+under any prefix `p` (`OpenCDR.IR.Proofs` covers every proof module, present and future). -/
+elab "#assert_imports_exclude_prefix " m:ident " [" xs:ident,* "]" : command => do
+  let env ← getEnv
+  let root := m.getId
+  unless env.header.moduleNames.contains root do throwError m!"module {root} is not imported here"
+  let seen := importClosure env root
+  for x in xs.getElems do
+    for mod in seen.toList do
+      if x.getId.isPrefixOf mod then throwError m!"{root} imports {mod}, under {x.getId}"
+
+/-- `#assert_export_name n s`: the compiled code of `n` is exported under the symbol `s`, and no
+other declaration of the environment is. Ties a symbol the C glue calls to the declaration the
+proofs are about. -/
+elab "#assert_export_name " id:ident sym:ident : command => do
+  let n ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  let env ← getEnv
+  let s := sym.getId
+  unless getExportNameFor? env n == some s do
+    throwError m!"{n} is not exported as {s} (it is exported as {(getExportNameFor? env n).getD `nothing})"
+  let others := env.constants.fold (init := #[]) fun acc c _ =>
+    if c != n && getExportNameFor? env c == some s then acc.push c else acc
+  unless others.isEmpty do throwError m!"{s} is also the export name of {others}"
 
 /-- `native_decide` trusts the compiler through `Lean.ofReduceBool`, and inside an `example` no audit
 would see it: every module importing this one refuses the tactic outright. -/

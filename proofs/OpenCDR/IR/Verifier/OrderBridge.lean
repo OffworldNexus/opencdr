@@ -20,6 +20,11 @@ theorem p63 : (2 : Nat) ^ 63 = 9223372036854775808 := by decide
 
 theorem p64 : (2 : Nat) ^ 64 = 18446744073709551616 := by decide
 
+/-- The `toNat` of a word of a natural below `2⁶⁴` is the natural. The one home of this bridge: the tree bridges and
+the `Sim` modules of T1 and T2 use it. -/
+theorem toNat_ofNat_lt' (x : Nat) (hx : x < 2 ^ 64) : (UInt64.ofNat x).toNat = x := by
+  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hx]
+
 theorem testBit63_iff (n : Nat) (h : n < 18446744073709551616) :
     n.testBit 63 = true ↔ 9223372036854775808 ≤ n := by
   rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_eq]

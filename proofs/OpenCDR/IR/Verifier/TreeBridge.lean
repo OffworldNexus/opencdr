@@ -215,9 +215,6 @@ theorem joiningOf_eq_scan : ∀ (xs : List (Nat × Nat × JoiningType)) (c : UIn
     by_cases h1 : ltW c (UInt64.ofNat r.1) = true <;>
       by_cases h2 : leW c (UInt64.ofNat r.2.1) = true <;> simp [h1, h2, ih]
 
-theorem ofNat_toNat (n : Nat) (h : n < 18446744073709551616) : (UInt64.ofNat n).toNat = n := by
-  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by rw [p64]; exact h)]
-
 /-- No range of `xs` holds `c` when every range starts above it. -/
 theorem inAny_of_below : ∀ (xs : List (Nat × Nat)) (c : UInt64),
     (∀ r ∈ xs, c.toNat < (UInt64.ofNat r.1).toNat) → inAny xs c = false
@@ -242,8 +239,8 @@ theorem inAny_eq_scan : ∀ (xs : List (Nat × Nat)), xs.Pairwise (fun a b => a.
       hb b (List.mem_cons_of_mem _ hbm)
     have hr2 : r.2 < 18446744073709551616 := hb r (List.mem_cons_self ..)
     have ih := inAny_eq_scan rs hprs hwrs hbrs c
-    have hlo : (UInt64.ofNat r.1).toNat = r.1 := ofNat_toNat _ (Nat.lt_of_le_of_lt hwr hr2)
-    have hhi : (UInt64.ofNat r.2).toNat = r.2 := ofNat_toNat _ hr2
+    have hlo : (UInt64.ofNat r.1).toNat = r.1 := toNat_ofNat_lt' _ (Nat.lt_of_le_of_lt hwr hr2)
+    have hhi : (UInt64.ofNat r.2).toNat = r.2 := toNat_ofNat_lt' _ hr2
     have hm : entriesPairs (r :: rs) = (UInt64.ofNat r.1, UInt64.ofNat r.2, 1) :: entriesPairs rs :=
       rfl
     simp only [hm, scanU]
@@ -253,7 +250,7 @@ theorem inAny_eq_scan : ∀ (xs : List (Nat × Nat)), xs.Pairwise (fun a b => a.
       have hall : inAny rs c = false := inAny_of_below rs c (fun b hb => by
         have := hpr b hb
         have hbb := hbrs b hb
-        rw [ofNat_toNat _ (Nat.lt_of_le_of_lt (hwrs b hb) hbb)]
+        rw [toNat_ofNat_lt' _ (Nat.lt_of_le_of_lt (hwrs b hb) hbb)]
         omega)
       simp [inAny, hltW, hleW0, hall]
     · by_cases h2 : c.toNat ≤ r.2
@@ -301,12 +298,12 @@ theorem sortedT_map_pairs {α : Type} (xs : List α) (p : α → Nat × Nat) (w 
   · rw [List.pairwise_map]
     refine hp.imp_of_mem fun {a b} ha hb' hab => ?_
     simp only
-    rw [ofNat_toNat _ (hbd a ha), ofNat_toNat _ (hlo b hb')]
+    rw [toNat_ofNat_lt' _ (hbd a ha), toNat_ofNat_lt' _ (hlo b hb')]
     exact hab
   · intro x hx
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hx
     simp only
-    rw [ofNat_toNat _ (hlo r hr), ofNat_toNat _ (hbd r hr)]
+    rw [toNat_ofNat_lt' _ (hlo r hr), toNat_ofNat_lt' _ (hbd r hr)]
     exact hwf (p r) (List.mem_map_of_mem hr)
 
 
