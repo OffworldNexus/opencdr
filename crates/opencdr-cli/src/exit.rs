@@ -51,7 +51,7 @@ impl Failure {
         }
     }
 
-    /// An I/O error (exit 1): an input or an output could not be read or written.
+    /// An I/O error (exit 1): an input, a policy file or an output could not be read or written.
     pub(crate) fn io(message: Message) -> Self {
         Self {
             status: IO,

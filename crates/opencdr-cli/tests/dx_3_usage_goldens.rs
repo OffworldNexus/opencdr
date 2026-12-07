@@ -1,4 +1,4 @@
-//! DX-3 (output reads well, in colour or not) and HOST-3 (a pipe is never coloured, and an image never reaches a terminal)
+//! DX-3 (output reads well, in colour or not) and HOST-3 (a pipe is coloured only when forced, and an image never reaches a terminal)
 //! through the real `run`: the usage errors that the golden files pin, in the three ways of design §8, and a forced colour
 //! on a terminal that still refuses the image with exit 2.
 

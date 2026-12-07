@@ -126,7 +126,7 @@ fn dx_2_no_alternative_accepted_lists_every_reason_as_the_library_renders_it() -
     Ok(())
 }
 
-/// The rejection in the three ways: pipes and an 80-column terminal match their golden files, and no colour reaches a pipe.
+/// The rejection in the three ways: pipes and an 80-column terminal match their golden files, and no colour reaches a pipe under `auto`.
 #[test]
 fn dx_2_a_rejection_matches_its_golden_text_in_three_ways() -> TestResult {
     three_ways("dx_2_rejection", &REFUSAL, &grey_png(16, 16))
