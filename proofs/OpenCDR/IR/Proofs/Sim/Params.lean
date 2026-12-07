@@ -171,6 +171,12 @@ theorem le_field (bs : List UInt8) (i k : Nat) (h : i + k ≤ bs.length) :
   rw [hl] at this
   exact this
 
+/-- The bytes from `o` on are the little-endian field of the next `a` bytes, then the rest: a frame cut into its
+fields. Rules out a value whose bytes the fields the verifier reads do not determine (`value_spec`). -/
+theorem drop_split (vb : List UInt8) (o a : Nat) (h : o + a ≤ vb.length) :
+    vb.drop o = le (field vb o a) a ++ vb.drop (o + a) := by
+  rw [le_field vb o a h, ← List.drop_drop, List.take_append_drop]
+
 /-- The 32 bytes are the ten little-endian fields of the parameter block (the segments of `bytes_split`). -/
 theorem bytes_split (b : List UInt8) (hb : b.length = 32) :
     b = b.take 2 ++ (b.drop 2).take 2 ++ (b.drop 4).take 4 ++ (b.drop 8).take 4 ++ (b.drop 12).take 2

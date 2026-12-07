@@ -82,4 +82,38 @@ theorem ofNat_mul_word (a b : Nat) :
   simp only [UInt64.toNat_mul, UInt64.toNat_ofNat']
   exact (Nat.mul_mod a b _).symm
 
+
+/-! ## Word tests as tests on the values -/
+
+/-- Word equality is equality of values. Rules out an equality test (`decide (x = y)`, the verifier's only form) read
+as anything but the values' equality. -/
+theorem decide_eq_toNat (c w : UInt64) : decide (c = w) = (c.toNat == w.toNat) := by
+  by_cases h : c = w
+  · subst h; simp
+  · have : c.toNat ≠ w.toNat := fun e => h (UInt64.toNat_inj.mp e)
+    simp [h, this]
+
+/-- `leW` is `≤` on the values, as a `Bool` (the `Bool` form of `leW_iff`). -/
+theorem leW_eq (a b : UInt64) : leW a b = decide (a.toNat ≤ b.toNat) := by
+  rw [Bool.eq_iff_iff, leW_iff, decide_eq_true_eq]
+
+/-- `ltW` is `<` on the values, as a `Bool` (the `Bool` form of `ltW_iff`). -/
+theorem ltW_eq (a b : UInt64) : ltW a b = decide (a.toNat < b.toNat) := by
+  rw [Bool.eq_iff_iff, ltW_iff, decide_eq_true_eq]
+
+/-- A length test on the word of a frame length (at most `4096`) is the test on the length. -/
+theorem lenW (n : Nat) (w : UInt64) (hn : n ≤ 4096) : decide (UInt64.ofNat n = w) = (n == w.toNat) := by
+  rw [decide_eq_toNat, toNat_ofNat_lt' n (by omega)]
+
+/-- A field of at most four bytes, as a word, reads back as itself. -/
+theorem ofNat_field (vb : List UInt8) (o w : Nat) (hw : w ≤ 4) :
+    (UInt64.ofNat (OpenCDR.IR.field vb o w)).toNat = OpenCDR.IR.field vb o w :=
+  toNat_ofNat_lt' _ (Nat.lt_of_lt_of_le (field_lt vb o w) (Nat.le_trans (Nat.pow_le_pow_right (by decide) hw)
+    (by decide)))
+
+/-- `need b` succeeds exactly when `b` holds (the guard alone; `need_bind_some_iff` is the guard and its
+continuation). -/
+theorem need_some_iff (b : Bool) : need b = some () ↔ b = true := by
+  cases b <;> simp [need]
+
 end OpenCDR.IR.Proofs.Sim

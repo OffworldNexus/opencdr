@@ -103,6 +103,21 @@ theorem toInt32 (z : Int) (h1 : -2147483648 ≤ z) (h2 : z < 2147483648) :
     toInt 32 (field (i32 z) 0 4) = z := by
   unfold i32 toInt; rw [field_le]; simp only [Nat.reducePow, Nat.reduceSub]; split <;> omega
 
+/-- `i16` of the two's complement reading of a `u16` is the `u16` (the other half of `toInt16`). Rules out a UTC
+offset whose bytes the verifier reads differently from the spec's encoding. -/
+theorem i16_toInt (n : Nat) (h : n < 65536) : i16 (toInt 16 n) = u16 n := by
+  unfold i16 toInt u16
+  congr 1
+  simp only [Nat.reducePow, Nat.reduceSub]
+  split <;> omega
+
+/-- `i32` of the two's complement reading of a `u32` is the `u32` (the other half of `toInt32`). -/
+theorem i32_toInt (n : Nat) (h : n < 4294967296) : i32 (toInt 32 n) = u32 n := by
+  unfold i32 toInt u32
+  congr 1
+  simp only [Nat.reducePow, Nat.reduceSub]
+  split <;> omega
+
 theorem daysIn_le {y m d : Nat} (h : d ≤ daysIn y m) : d ≤ 31 := by
   unfold daysIn at h; split at h <;> (try split at h) <;> omega
 

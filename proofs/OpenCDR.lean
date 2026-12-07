@@ -9,6 +9,7 @@ import OpenCDR.IR.Theorems
 import OpenCDR.IR.Cases
 import OpenCDR.Audit
 import OpenCDR.IR.AuditCases
+import OpenCDR.IR.AuditCasesTextMeta
 import OpenCDR.Verifier
 import OpenCDR.IR.VerifierCases
 import OpenCDR.IR.VerifierMaskCases
@@ -24,3 +25,10 @@ import OpenCDR.IR.Proofs.Sim.HeaderSpec
 import OpenCDR.IR.Proofs.Sim.StepHeader
 import OpenCDR.IR.Proofs.Sim.StepHeaderMachine
 import OpenCDR.IR.Proofs.Sim.TextUtf8
+import OpenCDR.IR.Proofs.Sim.TextLookups
+import OpenCDR.IR.Proofs.Sim.TextRules
+import OpenCDR.IR.Proofs.Sim.TextBridge
+import OpenCDR.IR.Proofs.Sim.MetaValues
+import OpenCDR.IR.Proofs.Sim.MetaChecks
+import OpenCDR.IR.Proofs.Sim.MetaKinds
+import OpenCDR.IR.Proofs.Sim.StepMeta

@@ -19,8 +19,10 @@ flowchart BT
   SF --> SH
   PA["Sim/Params: decCond_iff_words, raw_words, bytes_split"] --> PB["Sim/ParamsBytes: decodeParams_iff, paramsOf_bytes"] --> CX
   PB --> SIM
-  G["Sim/Gcd: Lamé bound"] --> MV["Sim/MetaValues"] --> SM["Sim/StepMeta: metaStep_iff"]
-  TL["Sim/TextLookups"] --> TB["Sim/TextBridge: textOk_eq"] --> SM
+  MV["Sim/MetaValues: value_spec"] --> MC["Sim/MetaChecks"]
+  G["Sim/Gcd: Lamé bound"] --> MC --> MK["Sim/MetaKinds: value_check"] --> SM["Sim/StepMeta: metaStep_iff"]
+  TL["Sim/TextLookups"] --> TR["Sim/TextRules: CarryInv"] --> TB["Sim/TextBridge: textOk_eq"] --> MK
+  TL --> CX
   SF & SM --> SIM["Sim/Simulation: segment iffs → doc_iff"] --> C["Certified: certified, tables_wellFormed"] --> GATE["Gate.lean (statements unchanged)"]
   X["Exports: exports_eq (imports OpenCDRWasm, one-way)"] --> GATE
 ```
@@ -64,23 +66,30 @@ Built (slices A and B, `proofs/OpenCDR/IR/Proofs/Sim/`; line counts from `wc -l`
 
 | File | Main lemmas (built) | Lines |
 |---|---|---|
-| `Words` | `u16At_eq`, `u32At_eq` (the reads are the spec's `field`), `takeExact_eq`, `field_split`, `leNat_append`, `le_leNat`, `leNat_lt_pow`, `field_lt`, `window_bytes`, `toNat_succ_small`. [`ltW_iff`, `leW_iff`, `byteAt_drop`, `need_iff`, `testBit_63_eq` moved out: the one home is `OrderBridge`/`HelperBridge`, and `u16At_eq` now rewrites with `byteAt_eq`] | 240 |
+| `Words` | `u16At_eq`, `u32At_eq` (the reads are the spec's `field`), `takeExact_eq`, `field_split`, `leNat_append`, `le_leNat`, `leNat_lt_pow`, `field_lt`, `window_bytes`, `toNat_succ_small`, `byteAt_field`, `or_top`, `xor_top` (slice B). [`ltW_iff`, `leW_iff`, `byteAt_drop`, `need_iff`, `testBit_63_eq` moved out: the one home is `OrderBridge`/`HelperBridge`, and `u16At_eq` now rewrites with `byteAt_eq`] | 286 |
 | `Params` | `decCond_iff_words` (over the `ParamWords` structure), `raw_words`, `bytes_split`, `bytes_encode`, `le_field`, `colourFits_iff`, `spec_colorFits`, `spec_alphaTwin`, `and*_iff`, `flag_bits`. [`seg` removed: `List.take_append_drop` at each use] | 372 |
 | `ParamsBytes` | `decCond_iff_bytes`, `ok_paramsOf`, `bytes_paramsOf`, `NCf_of_params`, `decodeParams_iff` [`decodeParams_complete` + `T2`], `decodeParams_sound` [`T1`], `params_bytes_length` [`Params.bytes_length`], `fields_bytes`, `ok_bounds`, `flags_anim_pages`, `paramsOf_bytes` (the round trip `paramsOf p.bytes = p`) | 336 |
 | `Gcd` | `fib_mono`, `calls_bound` (≤ 47 Euclid calls below 2³²), `lame`, `gcdFuel_spec` [`gcdFuel_sound` and `gcdFuel_complete`, both at the bound], `gcdFuel_fuel64`, `ratOk_iff` [`gcdFuel_fib`: the Fibonacci induction is `lame`] | 215 |
-| `Bridge` | `some_bind_eq`, `need_bind_some_iff`, word literals `u64_*_toNat` (one home), `ofNat_eq_iff'`, `leW_ofNat_l/r`, `toNat_ofNat_lt'`, `ofNat_mul_word`, `lt64_of32`, `field4_lt'` | 85 |
-| `Context` | `StepCtx` (`T`, `L`, `p`, bounds), `ParamBounds`, `HeaderIn`, `FrameWords`; `paramBounds_of_decode`: a `decodeParams` value satisfies the header bounds | 62 |
+| `Bridge` | `some_bind_eq`, `need_bind_some_iff`, word literals `u64_*_toNat` (one home), `ofNat_eq_iff'`, `leW_ofNat_l/r`, `toNat_ofNat_lt'`, `ofNat_mul_word`, `lt64_of32`, `field4_lt'`; slice B: `decide_eq_toNat`, `leW_eq`, `ltW_eq`, `lenW`, `ofNat_field`, `need_some_iff` | 119 |
+| `Context` | `StepCtx` (`T`, `L`, `p`, bounds), `ParamBounds`, `HeaderIn`, `FrameWords`, `MetaIn`, `MetaCtx` (slice B: `StepCtx` and `LookupsAgree`); `paramBounds_of_decode`: a `decodeParams` value satisfies the header bounds | 76 |
 | `StepFrames` | `begin_step`, `start_step`, `end_step` (each the iff of its frame kind), `control_window_refuses` (a frame longer than the window, or than its window, returns `none`), `frame_split`, `takeExact_frame`, `length_frame`, the frame-read lemmas. [`control_window` is `control_window_refuses`; the `Rows` bands and `serialise_admitted` are slice C] | 391 |
 | `HeaderSpec` | `specBpp`, `pageFieldsOk`, `headerFirstOk` (page count, metadata count ≤ 14, layout or twin, page checks), `headerLaterOk`; `pixelBytes_specBpp`, `specBpp_le` (kernel-checked) | 60 |
 | `StepHeader` | `headerState` (the `Header` row), `hdr_frame_of`, `hdr_fields`, `headerRec_eq`, `loop_guard_iff`, `header_first_core` (the first page's iff on `headerStep`). [`ascending_le_14` is inside `headerFirstOk`] | 378 |
 | `StepHeaderMachine` | `header_later_core` (the later page), `header_window` (tag, length and the step), `header_first_step` and `header_later_step` (the machine iffs: `stepMachine c.L c.p m (UInt64.ofNat f.length) f = some m' ↔ …`) | 279 |
+| `TextUtf8` | `decodeUtf8_eq` (the verifier's decoder, read as naturals, is `utf8Decode` on every byte list) | 392 |
+| `TextLookups` | `scan_find` (on sorted rows the stopping scan is `find?`), `inSorted_eq`, `cccOf_eq`, `joiningOf_eq` (the trees' reference functions as the spec's, composed with `TreeBridge`'s `lookups_*`), `LookupsAgree` (the eight lookups against `Text.lean`'s functions), `lookupsAgree_ofTables` (every `WellFormed` table) | 212 |
+| `TextRules` | `hardDeny_eq`, the context rules, `composesW_eq`; `CarryInv`, `carry_step`, `marks_any_iff_head` (S2), `maybeOk_eq`, `okAt_small`. [`utf8Decode_lt` dropped: a value from `0x110000` up is hard-denied on both sides, so the fold needs no decoder bound] | 273 |
+| `TextBridge` | `okAt_eq`, `cpsOkFrom_eq`, `isolatesBalanced_eq`, `cpsOk_eq` (every word list), `textOk_agree`, `textOk_eq` | 153 |
+| `MetaValues` | `metaBody`, `pv`, `kindLen`, `value_spec` (an accepted value's bytes are its canonical encoding, read back by `pv`) | 156 |
+| `MetaChecks` | reads at the value offsets, `biased_range`, `utcOk_eq` (S3), `gpsOk_eq`, `altitudeOk_eq`, `ratOk_eq`, `dateOk_eq` | 143 |
+| `MetaKinds` | one `*_check` per kind, `metaKind_eq` (the field table), `metaFields_cap`, `value_check` | 260 |
+| `StepMeta` | `metaState`, `meta_shape`, `metaFrameOk_iff`, `mask_eq` (`fieldKept`), `metaStep_iff`, `metaEntry_bounds` (an accepted entry: field below 15, frame at most 1,036 bytes; for T2) | 241 |
+| `AuditCasesTextMeta` (`proofs/OpenCDR/IR/`) | the `#assert_standard_axioms` lines of slice B (split from `AuditCases`, which keeps the closure exclusions) | 72 |
 
 Planned, not built (slice C or D; the statements are unchanged):
 
 | File | Main lemmas (planned) | Lines |
 |---|---|---|
-| `TextLookups`, `TextBridge` | as above; `isolatesBalanced_eq`, `marks_any_iff_head`, `cpsOkFrom_eq` | 110, 320 |
-| `MetaValues`, `StepMeta` | `metaKind_eq`, the date/UTC/rational/GPS/altitude iffs (reusing `Canonical`'s `daysIn_le`, `toInt16/32`, `parseMeta_metaFrame`, `metaOk_entries`); `metaFrameOk_iff`, `metaStep_iff` | 260, 200 |
 | `Simulation` | `run_pack`, `bands_iff`, `anims_iff`, `metas_iff`, `firstPage_iff`, `laterPages_iff` (reusing T4's `laterFrames` shapes), `doc_iff`; `serialise_admitted` (the `Rows` bands through `FitsBand`) | 420 |
 | `OpenCDR/Certified`, `OpenCDR/Exports` | `Verifier.certified`, `Verifier.tables_wellFormed`; `Verifier.exports_eq` for every `Window`, with the `else none` branch unreachable and `v1_lookups_literal` | 60, 60 |
 
@@ -96,8 +105,8 @@ Planned, not built (slice C or D; the statements are unchanged):
   - **What fails.** `WellFormed` bounds neither range ends nor classes, and the projections wrap through `UInt64.ofNat` (`Lookups.lean`). With `allowed = [(0x41, 2⁶⁴)]` the verifier refuses `B` and the spec accepts it, so T2 is false. A class of `2⁶⁴+9` reads as a virama, so T1 is false. `Gate.t1_t2` is therefore false as stated.
   - **The fix (Q1).** `Bounded` covers all eight lists: every end below 0x110000, every class below 256, and the composing `b`, `aLo` and `aHi`.
 - **S2–S6 hold on reading** (review-sec walked every step):
-  - S2: the `pk = k` blocking test under order;
-  - S3: the `utcOk` bias and residue;
+  - S2: the `pk = k` blocking test under order (proved in slice B: `marks_any_iff_head`, `cpsOkFrom_eq`);
+  - S3: the `utcOk` bias and residue (proved in slice B: `utcOk_eq`);
   - S4: `mc ≤ 14`;
   - S5: per-page `colourFits`;
   - S6: the packed widths.

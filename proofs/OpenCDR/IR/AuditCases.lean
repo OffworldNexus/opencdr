@@ -15,6 +15,7 @@ import OpenCDR.IR.Proofs.Sim.StepFrames
 import OpenCDR.IR.Proofs.Sim.ParamsBytes
 import OpenCDR.IR.Proofs.Sim.StepHeaderMachine
 import OpenCDR.IR.Proofs.Sim.TextUtf8
+import OpenCDR.IR.Proofs.Sim.StepMeta
 import OpenCDRWasm
 
 /-!
@@ -393,13 +394,19 @@ the standard axioms. -/
 #assert_imports_exclude OpenCDR.Verifier [OpenCDR.IR.Proofs.Sim.Words, OpenCDR.IR.Proofs.Sim.Gcd,
   OpenCDR.IR.Proofs.Sim.Params, OpenCDR.IR.Proofs.Sim.ParamsBytes, OpenCDR.IR.Proofs.Sim.Bridge,
   OpenCDR.IR.Proofs.Sim.Context, OpenCDR.IR.Proofs.Sim.HeaderSpec, OpenCDR.IR.Proofs.Sim.StepFrames,
-  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine, OpenCDR.IR.Proofs.Sim.TextUtf8]
+  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine, OpenCDR.IR.Proofs.Sim.TextUtf8,
+  OpenCDR.IR.Proofs.Sim.TextLookups, OpenCDR.IR.Proofs.Sim.TextRules, OpenCDR.IR.Proofs.Sim.TextBridge,
+  OpenCDR.IR.Proofs.Sim.MetaValues, OpenCDR.IR.Proofs.Sim.MetaChecks, OpenCDR.IR.Proofs.Sim.MetaKinds,
+  OpenCDR.IR.Proofs.Sim.StepMeta]
 -- The shipped module root (`proofs/runtime/OpenCDRWasm.lean`, the closure the wasm module is built from) imports no
 -- proof-only module either: the same list, checked at the root the build compiles.
 #assert_imports_exclude OpenCDRWasm [OpenCDR.IR.Proofs.Sim.Words, OpenCDR.IR.Proofs.Sim.Gcd,
   OpenCDR.IR.Proofs.Sim.Params, OpenCDR.IR.Proofs.Sim.ParamsBytes, OpenCDR.IR.Proofs.Sim.Bridge,
   OpenCDR.IR.Proofs.Sim.Context, OpenCDR.IR.Proofs.Sim.HeaderSpec, OpenCDR.IR.Proofs.Sim.StepFrames,
-  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine, OpenCDR.IR.Proofs.Sim.TextUtf8]
+  OpenCDR.IR.Proofs.Sim.StepHeader, OpenCDR.IR.Proofs.Sim.StepHeaderMachine, OpenCDR.IR.Proofs.Sim.TextUtf8,
+  OpenCDR.IR.Proofs.Sim.TextLookups, OpenCDR.IR.Proofs.Sim.TextRules, OpenCDR.IR.Proofs.Sim.TextBridge,
+  OpenCDR.IR.Proofs.Sim.MetaValues, OpenCDR.IR.Proofs.Sim.MetaChecks, OpenCDR.IR.Proofs.Sim.MetaKinds,
+  OpenCDR.IR.Proofs.Sim.StepMeta]
 /-- error: OpenCDR.IR.Proofs.Sim.StepFrames imports OpenCDR.IR.Proofs.Sim.Words -/
 #guard_msgs in
 #assert_imports_exclude OpenCDR.IR.Proofs.Sim.StepFrames [OpenCDR.IR.Proofs.Sim.Words]

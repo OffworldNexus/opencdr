@@ -45,7 +45,6 @@ theorem pack8 (x y : UInt8) :
   rw [show (8 : Nat) % 64 = 8 from rfl, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hy',
     Nat.mod_eq_of_lt hs, or_mul_pow_eq _ _ 8 hx]
 
-
 /-- The two-byte field of a list whose drop at `n` begins with two bytes. -/
 theorem field_pair (bs : List UInt8) (n : Nat) (x y : UInt8) (r : List UInt8)
     (h : bs.drop n = x :: y :: r) : OpenCDR.IR.field bs n 2 = x.toNat + 256 * y.toNat := by
@@ -83,7 +82,6 @@ theorem u16At_eq (bs : List UInt8) (i : UInt64) (hi : i.toNat + 2 ≤ 4096) :
       have := congrArg List.length hL; simp at this; omega
     simp only [hlen, ↓reduceIte, field_pair bs i.toNat x y r hL]
     simp [pack8]
-
 
 /-- `i + 2` as a word, when `i + 2 ≤ 4096`: no wrap. -/
 theorem toNat_add_two_small (i : UInt64) (h : i.toNat + 2 ≤ 4096) : (i + 2).toNat = i.toNat + 2 := by
@@ -236,5 +234,53 @@ theorem window_bytes (f : Frame) (h : f.length ≤ CONTROL_WINDOW) :
     (window f).bytes.data.toList = f := by
   unfold window
   simp [List.take_of_length_le (show f.length ≤ CONTROL_WINDOW from h)]
+
+/-- `byteAt` is the one-byte `field`, or `none` past the end. Rules out a date byte read from another offset (the
+`dateTime` check reads five single bytes). -/
+theorem byteAt_field (bs : List UInt8) (i : UInt64) :
+    byteAt bs i = if i.toNat + 1 ≤ bs.length then some (UInt64.ofNat (OpenCDR.IR.field bs i.toNat 1)) else none := by
+  rw [byteAt_eq, ← List.head?_drop]
+  rcases hL : bs.drop i.toNat with _ | ⟨x, r⟩
+  · have : bs.length ≤ i.toNat := by have := congrArg List.length hL; simp at this; omega
+    simp [show ¬ (i.toNat + 1 ≤ bs.length) by omega]
+  · have : i.toNat + 1 ≤ bs.length := by have := congrArg List.length hL; simp at this; omega
+    simp only [List.head?_cons, Option.map_some, this, ↓reduceIte, field, hL, List.take_succ_cons,
+      List.take_zero, leNat, Option.some.injEq]
+    apply UInt64.toNat_inj.mp
+    rw [UInt8.toNat_toUInt64, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by have := x.toNat_lt; omega)]
+    omega
+
+/-- Setting the top bit of a value below `2ᵏ` is flipping it (the bits are disjoint). -/
+theorem or_top (a k : Nat) (h : a < 2 ^ k) : a ||| 2 ^ k = a ^^^ 2 ^ k := by
+  apply Nat.eq_of_testBit_eq
+  intro j
+  rw [Nat.testBit_or, Nat.testBit_xor, Nat.testBit_two_pow]
+  by_cases hj : k = j
+  · subst hj
+    rw [Nat.testBit_lt_two_pow h]
+    simp
+  · simp [hj]
+
+/-- Flipping the top bit of a `(k+1)`-bit value: the two's complement bias, as naturals. Rules out a signed range
+checked at the wrong offset: the verifier compares `x ^^^ 2ᵏ` where the spec compares `toInt`. -/
+theorem xor_top (u k : Nat) (h : u < 2 ^ (k + 1)) :
+    u ^^^ 2 ^ k = if u < 2 ^ k then u + 2 ^ k else u - 2 ^ k := by
+  have hp : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [Nat.pow_succ]; omega
+  split
+  · rename_i hu
+    rw [← or_top u k hu]
+    have := or_mul_pow_eq u 1 k hu
+    rw [Nat.one_mul, Nat.mul_one] at this
+    exact this
+  · rename_i hu
+    have hlo : u - 2 ^ k < 2 ^ k := by omega
+    have hu' : u = (u - 2 ^ k) ^^^ 2 ^ k := by
+      rw [← or_top _ k hlo]
+      have := or_mul_pow_eq (u - 2 ^ k) 1 k hlo
+      rw [Nat.one_mul, Nat.mul_one] at this
+      rw [this]
+      omega
+    conv => lhs; rw [hu']
+    rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
 
 end OpenCDR.IR.Proofs.Sim

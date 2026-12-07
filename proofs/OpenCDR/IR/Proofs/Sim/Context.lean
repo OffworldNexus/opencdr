@@ -1,5 +1,6 @@
 import OpenCDR.IR.Proofs.Sim.ParamsBytes
 import OpenCDR.IR.Verifier.Machine
+import OpenCDR.IR.Proofs.Sim.TextLookups
 
 /-!
 # The step contexts the machine-level iffs take (#87, T1/T2 layer 2)
@@ -10,7 +11,9 @@ The public iffs of the step take at most six binders, so their inputs are groupe
   `2³²`). `paramBounds_of_decode` discharges them from `decodeParams`: an accepted block is a valid block
   (`decodeParams_sound`, `ok_bounds`).
 * `StepCtx`: the spec's tables `T`, the lookups `L`, the decoded parameters `p` and their bounds.
-* `HeaderIn m f`: the machine is in phase `Header` and the window `f` is within the control window.
+* `HeaderIn m f` and `MetaIn m f`: the machine is in phase `Header` (`Meta`) and the window `f` is within the control
+  window.
+* `MetaCtx`: a `StepCtx` whose lookups agree with its tables (`LookupsAgree`, `TextLookups.lean`).
 * `FrameWords f`: a 36-byte header frame has tag `0x0101` and body length `28`, the bytes `stepMachine` reads.
 
 Proof-only: the verifier's closure does not import this module.
@@ -58,5 +61,16 @@ theorem paramBounds_of_decode (T : Text.Tables) (b : List UInt8) (hb : b.length 
   have hW' : v.maxWidth.toNat ≤ 65535 := hW
   have hH' : v.maxHeight.toNat ≤ 65535 := hH
   exact ⟨hL, by omega, by omega⟩
+
+/-- A machine in phase `Meta` and a window within the control window. Rules out a `Meta` step on another phase or on a
+window longer than `CONTROL_WINDOW`. -/
+structure MetaIn (m : Machine) (f : List UInt8) : Prop where
+  phase : m.phase = phaseMeta
+  window : f.length ≤ CONTROL_WINDOW
+
+/-- The context of a `Meta` step: the step's context, and lookups that agree with its tables (`Lookups.ofTables T`
+does, `lookupsAgree_ofTables`; the shipped `Lookups.v1` is `Lookups.ofTables Tables.v1`, `v1_lookups_literal`). -/
+structure MetaCtx extends StepCtx where
+  agree : LookupsAgree T L
 
 end OpenCDR.IR.Proofs.Sim
