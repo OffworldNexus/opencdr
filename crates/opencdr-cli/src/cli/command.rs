@@ -9,6 +9,8 @@
 use clap::{Arg, ArgAction, Command};
 use opencdr::key;
 
+use crate::render::{ColorChoice, legend};
+
 /// The heading the policy flags are listed under in every help text.
 pub(crate) const POLICY_HEADING: &str = "policy flags";
 
@@ -59,6 +61,7 @@ pub(crate) fn root() -> Command {
         .disable_help_subcommand(true)
         .arg(flag("help", Some('h'), "print the overview"))
         .arg(flag("version", Some('V'), "print the version"))
+        .arg(color_arg())
         .subcommand(disarm())
         .subcommand(budget())
         .subcommand(help())
@@ -188,6 +191,18 @@ fn subcommand_help() -> Arg {
         .long("help")
         .action(ArgAction::Help)
         .help("print this command's help")
+}
+
+/// The global `--color`: one option every command takes. Its help names the palette in one line (design §2).
+pub(crate) fn color_arg() -> Arg {
+    Arg::new("color")
+        .long("color")
+        .value_name("WHEN")
+        .num_args(1)
+        .global(true)
+        .value_parser(ColorChoice::NAMES)
+        .action(ArgAction::Set)
+        .help(format!("colour: {}; a pipe is never coloured", legend()))
 }
 
 /// A flag that takes no value. A repeat is not a conflict (the command sets `args_override_self`).

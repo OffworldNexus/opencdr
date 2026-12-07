@@ -12,18 +12,22 @@ use clap::error::ErrorKind;
 use clap::{Arg, Command as ClapCommand};
 
 use crate::args::{Command, usage};
+use crate::exit::Failure;
 use crate::help;
+use crate::render::{ColorChoice, Label, Message, Text};
 
-pub(crate) use command::{BUDGET_EXAMPLES, DISARM_EXAMPLES, examples, policy_help, root};
+pub(crate) use command::{
+    BUDGET_EXAMPLES, DISARM_EXAMPLES, color_arg, examples, policy_help, root,
+};
 pub(crate) use complete::script;
 
 /// Parses the arguments after the program name.
 ///
 /// # Errors
 ///
-/// The usage text for an unknown command, option, value or topic, or a missing one. With no arguments at all, the
-/// `no command given` line and the overview (the caller prints it as a usage error).
-pub(crate) fn parse(args: &[String]) -> Result<Command, String> {
+/// The usage error for an unknown command, option, value or topic, or a missing one. With no arguments at all, the
+/// `no command given` line and the overview (the caller prints both as a usage error).
+pub(crate) fn parse(args: &[String]) -> Result<Command, Failure> {
     if args.is_empty() {
         return Err(help::no_command());
     }
@@ -35,15 +39,70 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, String> {
         Err(error) if error.kind() == ErrorKind::DisplayHelp => {
             Ok(Command::Print(error.to_string()))
         }
-        Err(error) => Err(usage::describe(&error, &root, args)),
+        Err(error) => Err(Failure::usage(usage::describe(&error, &root, args))),
     }
+}
+
+/// The colour choice the words ask for. A usage error prints before the command is parsed, so this reads `--color` with
+/// a parser of its own (never by hand). Clap stops at the first word it refuses, so a refused word (`disarm --bogus
+/// --color never`) would hide the `--color` after it: the refused word is removed and the parse is run again, until the
+/// line parses or the refused word cannot be found. Each round removes one word, so the loop ends. A missing or invalid
+/// value is `auto`.
+#[must_use]
+pub(crate) fn color_choice(words: &[String]) -> ColorChoice {
+    let mut words: Vec<String> = words.to_vec();
+    for _ in 0..=words.len() {
+        let argv = std::iter::once("opencdr".to_owned()).chain(words.iter().cloned());
+        match colour_probe().try_get_matches_from_mut(argv) {
+            Ok(matches) => {
+                return matches
+                    .get_one::<String>("color")
+                    .and_then(|name| ColorChoice::from_name(name))
+                    .unwrap_or_default();
+            }
+            Err(error) => {
+                let Some(at) = refused_word(&error).and_then(|word| position_of(&words, &word))
+                else {
+                    return ColorChoice::Auto;
+                };
+                words.remove(at);
+            }
+        }
+    }
+    ColorChoice::Auto
+}
+
+/// The word clap refused, by its flag part (`--bogus=x` is `--bogus`), when the error names one.
+fn refused_word(error: &clap::Error) -> Option<String> {
+    match error.get(clap::error::ContextKind::InvalidArg) {
+        Some(clap::error::ContextValue::String(text)) => {
+            Some(text.split(['=', ' ']).next().unwrap_or_default().to_owned())
+        }
+        _ => None,
+    }
+}
+
+/// The first word whose flag part is `word`.
+fn position_of(words: &[String], word: &str) -> Option<usize> {
+    words
+        .iter()
+        .position(|typed| typed.split(['=', ' ']).next() == Some(word))
+}
+
+/// The parser that reads only `--color`: the root's own global option, with help and version left out, so `-h` and `-V`
+/// are refused words like any other (`color_choice` removes them).
+fn colour_probe() -> ClapCommand {
+    ClapCommand::new("opencdr")
+        .disable_help_flag(true)
+        .disable_version_flag(true)
+        .arg(color_arg())
 }
 
 /// `--lossless` takes an optional value that only `=` attaches, but the value may be written as the next word. So
 /// `--lossless true` and `--lossless false` are read as `--lossless=true` and `--lossless=false`. A next word that is
 /// neither (and is not a flag) is refused by name: it would otherwise be taken as the input file. A word that a value
 /// flag takes (`-o`, `--policy`, any key) is that flag's value, and is passed through untouched.
-fn spell_lossless(words: &[String], root: &ClapCommand) -> Result<Vec<String>, String> {
+fn spell_lossless(words: &[String], root: &ClapCommand) -> Result<Vec<String>, Message> {
     let mut spelled = Vec::with_capacity(words.len());
     let mut rest = words.iter();
     while let Some(word) = rest.next() {
@@ -64,8 +123,9 @@ fn spell_lossless(words: &[String], root: &ClapCommand) -> Result<Vec<String>, S
                 rest.next();
             }
             Some(other) if !other.starts_with('-') => {
-                return Err(usage(
-                    "--lossless takes true or false\n  change: write --lossless=true, or omit it",
+                return Err(usage("--lossless takes true or false").row(
+                    Label::CHANGE,
+                    Text::plain("write --lossless=true, or omit it"),
                 ));
             }
             _ => spelled.push(word.clone()),

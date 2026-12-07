@@ -1,7 +1,11 @@
-//! The exit statuses of the command, and the one table that documents them. A rejection takes its status from its code
-//! (`Code::exit_status`), so the table cannot drift from the rejections the policy names.
+//! The exit statuses of the command, the one table that documents them, and the failures a run ends with. A rejection
+//! takes its status from its code (`Code::exit_status`), so the table cannot drift from the rejections the policy names.
 
-use opencdr::Code;
+use opencdr::{Code, Rejected};
+
+use crate::args::Verbosity;
+use crate::explain;
+use crate::render::{Block, Doc, Level, Message, Text};
 
 /// The exit status of a disarmed document, of help and of the version.
 pub const DISARMED: u8 = 0;
@@ -29,30 +33,73 @@ pub const TABLE: &[(u8, &str)] = &[
     (INTERNAL, "internal error: a fault inside OpenCDR"),
 ];
 
-/// A failure the command reports and ends with, and its status.
+/// A failure the command reports and ends with: its status, its message, and any lines printed after the message.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Failure {
-    /// A usage error, stopped before the input was read (exit 2). The text starts `error[usage]:`.
-    Usage(String),
-    /// An I/O error (exit 1). The text starts `error[io]:`.
-    Io(String),
+pub struct Failure {
+    status: u8,
+    message: Message,
+    detail: Vec<Text>,
 }
 
 impl Failure {
-    /// The exit status of the failure.
-    #[must_use]
-    pub const fn status(&self) -> u8 {
-        match self {
-            Self::Usage(_) => USAGE,
-            Self::Io(_) => IO,
+    /// A usage error (exit 2): the command line or a policy asked for something it cannot do.
+    pub(crate) fn usage(message: Message) -> Self {
+        Self {
+            status: USAGE,
+            message,
+            detail: Vec::new(),
         }
     }
 
-    /// The text to print on standard error.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        match self {
-            Self::Usage(text) | Self::Io(text) => text,
+    /// An I/O error (exit 1): an input or an output could not be read or written.
+    pub(crate) fn io(message: Message) -> Self {
+        Self {
+            status: IO,
+            message,
+            detail: Vec::new(),
         }
     }
+
+    /// A rejection (exit 3), or an internal error (exit 4), with the status its code names.
+    pub(crate) fn rejected(rejected: &Rejected) -> Self {
+        Self {
+            status: rejected.code().exit_status(),
+            message: explain::rejected(rejected),
+            detail: Vec::new(),
+        }
+    }
+
+    /// The same failure with `lines` printed after its message, as they are.
+    pub(crate) fn with_detail(mut self, lines: Vec<Text>) -> Self {
+        self.detail = lines;
+        self
+    }
+
+    /// The exit status of the failure.
+    pub(crate) const fn status(&self) -> u8 {
+        self.status
+    }
+
+    /// The failure as a document: its message, then its detail, both printed at every verbosity.
+    pub(crate) fn into_doc(self) -> Doc {
+        let doc = Doc::default().with(Verbosity::Quiet, Block::Message(self.message));
+        if self.detail.is_empty() {
+            doc
+        } else {
+            doc.with(Verbosity::Quiet, Block::Code(self.detail))
+        }
+    }
+}
+
+impl From<Message> for Failure {
+    /// A message is a usage error unless a caller builds the failure itself.
+    fn from(message: Message) -> Self {
+        Self::usage(message)
+    }
+}
+
+/// The message of an I/O error: the stable `io` code, then what could not be done.
+#[must_use]
+pub(crate) fn io_message(what: impl Into<Text>) -> Message {
+    Message::new(Level::Error, "io", what.into())
 }

@@ -8,11 +8,16 @@
 use clap::ArgMatches;
 use opencdr::key;
 
-use crate::args::{Budget, Command, Disarm, Group, Shell, Verbosity, shown, usage};
+use crate::args::{
+    BUDGET_SHAPE, Budget, Command, Disarm, Group, ONE_INPUT, ONE_INPUT_CHANGE, Shell, Verbosity,
+    shown, usage,
+};
+use crate::exit::Failure;
 use crate::help;
+use crate::render::{Label, Message, Text};
 
 /// The command the matches of the root parser name.
-pub(crate) fn command(matches: &ArgMatches) -> Result<Command, String> {
+pub(crate) fn command(matches: &ArgMatches) -> Result<Command, Failure> {
     if flag(matches, "help") {
         return Ok(Command::Print(help::overview()));
     }
@@ -20,24 +25,23 @@ pub(crate) fn command(matches: &ArgMatches) -> Result<Command, String> {
         return Ok(Command::Version);
     }
     match matches.subcommand() {
-        Some(("disarm", sub)) => disarm(sub).map(Command::Disarm),
-        Some(("budget", sub)) => budget(sub).map(Command::Budget),
-        Some(("help", sub)) => help_topic(sub),
-        Some(("completions", sub)) => completions(sub),
+        Some(("disarm", sub)) => Ok(Command::Disarm(disarm(sub)?)),
+        Some(("budget", sub)) => Ok(Command::Budget(budget(sub)?)),
+        Some(("help", sub)) => Ok(help_topic(sub)?),
+        Some(("completions", sub)) => Ok(completions(sub)?),
         _ => Err(help::no_command()),
     }
 }
 
-fn disarm(matches: &ArgMatches) -> Result<Disarm, String> {
+fn disarm(matches: &ArgMatches) -> Result<Disarm, Message> {
     let mut input = values(matches, "input");
     if input.len() > 1 {
-        return Err(usage(
-            "one input at most\n  name one file, or pipe the input to standard input",
-        ));
+        return Err(usage(ONE_INPUT).say(Text::plain(ONE_INPUT_CHANGE)));
     }
     if values(matches, "or").iter().any(|value| !value.is_empty()) {
-        return Err(usage(
-            "--or takes no value\n  change: write --or on its own, then the next alternative's flags",
+        return Err(usage("--or takes no value").row(
+            Label::CHANGE,
+            Text::plain("write --or on its own, then the next alternative's flags"),
         ));
     }
     Ok(Disarm {
@@ -50,15 +54,15 @@ fn disarm(matches: &ArgMatches) -> Result<Disarm, String> {
     })
 }
 
-fn budget(matches: &ArgMatches) -> Result<Budget, String> {
+fn budget(matches: &ArgMatches) -> Result<Budget, Message> {
     let (Some(kind), Some(size)) = (text(matches, "budget_kind"), text(matches, "budget_size"))
     else {
-        return Err(usage(
-            "budget takes a kind and a size: opencdr budget image 4000x3000",
-        ));
+        return Err(usage(BUDGET_SHAPE));
     };
     if kind != "image" {
-        return Err(usage("budget takes a kind\n  valid kinds: image"));
+        return Err(
+            usage("budget takes a kind").row(Label::valid_of("kinds"), Text::plain("image"))
+        );
     }
     Ok(Budget {
         size,
@@ -72,40 +76,34 @@ fn budget(matches: &ArgMatches) -> Result<Budget, String> {
     })
 }
 
-fn help_topic(matches: &ArgMatches) -> Result<Command, String> {
+fn help_topic(matches: &ArgMatches) -> Result<Command, Message> {
     let Some(topic) = text(matches, "topic") else {
         return Ok(Command::Print(help::overview()));
     };
     help::topic(&topic).map(Command::Print).ok_or_else(|| {
-        usage(format!(
-            "no help topic {}\n  valid topics: {}",
-            shown(&topic),
-            help::topics().join(", ")
-        ))
+        usage(Text::plain("no help topic ").and(shown(&topic))).row(
+            Label::valid_of("topics"),
+            Text::plain(help::topics().join(", ")),
+        )
     })
 }
 
-fn completions(matches: &ArgMatches) -> Result<Command, String> {
+fn completions(matches: &ArgMatches) -> Result<Command, Message> {
     let Some(name) = text(matches, "shell") else {
-        return Err(usage(format!(
-            "completions takes a shell\n  valid shells: {}",
-            Shell::names()
-        )));
+        return Err(usage("completions takes a shell")
+            .row(Label::valid_of("shells"), Text::plain(Shell::names())));
     };
     Shell::from_name(&name)
         .map(Command::Completions)
         .ok_or_else(|| {
-            usage(format!(
-                "no shell {}\n  valid shells: {}",
-                shown(&name),
-                Shell::names()
-            ))
+            usage(Text::plain("no shell ").and(shown(&name)))
+                .row(Label::valid_of("shells"), Text::plain(Shell::names()))
         })
 }
 
 /// The alternatives of a `disarm`: one group before the first `--or`, one per `--or` after it. Every policy flag goes
 /// to the group of the last `--or` before its position.
-fn groups(matches: &ArgMatches, or: &[usize]) -> Result<Vec<Group>, String> {
+fn groups(matches: &ArgMatches, or: &[usize]) -> Result<Vec<Group>, Message> {
     let mut groups = vec![Group::default(); or.len().saturating_add(1)];
     for (at, name, value) in key_pairs(matches)? {
         let alternative = or.iter().filter(|&&marker| marker < at).count();
@@ -118,7 +116,7 @@ fn groups(matches: &ArgMatches, or: &[usize]) -> Result<Vec<Group>, String> {
 
 /// Every policy flag's occurrence as `(position, key, text value)`, in the order the developer typed them. A key whose
 /// positions and values do not pair up is a usage error, never a dropped flag.
-fn key_pairs(matches: &ArgMatches) -> Result<Vec<(usize, String, String)>, String> {
+fn key_pairs(matches: &ArgMatches) -> Result<Vec<(usize, String, String)>, Message> {
     let mut pairs = Vec::new();
     for known in key::ALL.iter().copied() {
         let positions = occurrences(matches, known);

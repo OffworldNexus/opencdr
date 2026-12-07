@@ -1,0 +1,3 @@
+error[dimensions-exceeded]: a page is larger than max_dimensions
+  why: max_dimensions is 8x8
+  change: --oversize fit, or a larger --max-dimensions

@@ -194,9 +194,11 @@ impl UsageError {
     }
 }
 
-impl fmt::Display for UsageError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "error[usage]: {}", self.what())?;
+impl UsageError {
+    /// The parts in parentheses after [`UsageError::what`]: the developer's echoed value (`got "…"`) and the detail,
+    /// joined by `; `. `None` when neither is present. Without the parentheses, this is the text of the notes.
+    #[must_use]
+    pub fn notes_clause(&self) -> Option<String> {
         let mut notes = Vec::new();
         if let Some(echo) = self.echoed() {
             notes.push(format!("got \"{echo}\""));
@@ -204,16 +206,52 @@ impl fmt::Display for UsageError {
         if let Some(detail) = self.detail() {
             notes.push(detail.to_owned());
         }
-        if !notes.is_empty() {
-            write!(f, " ({})", notes.join("; "))?;
+        if notes.is_empty() {
+            None
+        } else {
+            Some(notes.join("; "))
         }
-        if let Some(hint) = self.hint() {
-            write!(f, "; did you mean {hint}?")?;
+    }
+
+    /// The hint sentence, `did you mean <key>?`, when the developer's key was close to a valid one.
+    #[must_use]
+    pub fn hint_clause(&self) -> Option<String> {
+        self.hint().map(|hint| format!("did you mean {hint}?"))
+    }
+
+    /// The valid choices joined by `, `, when there are some. The `valid: ` label is the surface's own.
+    #[must_use]
+    pub fn valid_list(&self) -> Option<String> {
+        if self.valid().is_empty() {
+            None
+        } else {
+            Some(self.valid().join(", "))
         }
-        if !self.valid().is_empty() {
-            write!(f, "; valid: {}", self.valid().join(", "))?;
+    }
+}
+
+impl UsageError {
+    /// The one-line body of the error: what is wrong, the notes in parentheses, the hint and the valid choices, as
+    /// `Display` prints them after `error[usage]: `. A surface that prints this text on one line matches every binding.
+    #[must_use]
+    pub fn body(&self) -> String {
+        let mut text = self.what();
+        if let Some(notes) = self.notes_clause() {
+            text.push_str(&format!(" ({notes})"));
         }
-        Ok(())
+        if let Some(hint) = self.hint_clause() {
+            text.push_str(&format!("; {hint}"));
+        }
+        if let Some(valid) = self.valid_list() {
+            text.push_str(&format!("; valid: {valid}"));
+        }
+        text
+    }
+}
+
+impl fmt::Display for UsageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "error[usage]: {}", self.body())
     }
 }
 

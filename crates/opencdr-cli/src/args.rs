@@ -1,5 +1,7 @@
-//! What the command line asks for, once clap has read it (`cli` builds these), and the text of a usage error. Nothing here
-//! parses an argument: the flags are clap's, generated from the policy's key table.
+//! What the command line asks for, once clap has read it (`cli` builds these), and the usage error a command line gets.
+//! Nothing here parses an argument: the flags are clap's, generated from the policy's key table.
+
+use crate::render::{Level, Message, Text};
 
 /// What the command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +19,7 @@ pub(crate) enum Command {
 }
 
 /// How much a run says on standard error.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Verbosity {
     /// `-q`: no notes; errors are still printed.
     Quiet,
@@ -101,19 +103,29 @@ impl Shell {
     }
 }
 
-/// The text of a usage error: the stable `error[usage]:` prefix, then what is wrong.
+/// The shape of `budget`, as its usage errors say it: one kind and one size.
+pub(crate) const BUDGET_SHAPE: &str =
+    "budget takes a kind and a size: opencdr budget image 4000x3000";
+
+/// The one-input rule of `disarm`: its head, and the change that follows it.
+pub(crate) const ONE_INPUT: &str = "one input at most";
+/// The change that follows [`ONE_INPUT`].
+pub(crate) const ONE_INPUT_CHANGE: &str = "name one file, or pipe the input to standard input";
+
+/// A usage error: the command line or a policy asked for something it cannot do. Stops before any input is read (exit 2).
+/// The head is the stable `error[usage]:` tag, then `what`.
 #[must_use]
-pub(crate) fn usage(text: impl AsRef<str>) -> String {
-    format!("error[usage]: {}", text.as_ref())
+pub(crate) fn usage(what: impl Into<Text>) -> Message {
+    Message::new(Level::Error, "usage", what.into())
 }
 
 /// The text of a word the developer typed, when it is short printable ASCII; anything else is named without its text.
 #[must_use]
-pub(crate) fn shown(text: &str) -> String {
+pub(crate) fn shown(text: &str) -> Text {
     let printable = text.len() <= 40 && text.bytes().all(|byte| (0x20..=0x7E).contains(&byte));
     if printable {
-        format!("\"{text}\"")
+        Text::plain(format!("\"{text}\""))
     } else {
-        "(not printable)".to_owned()
+        Text::plain("(not printable)")
     }
 }

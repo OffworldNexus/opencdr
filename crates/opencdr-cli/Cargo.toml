@@ -36,6 +36,28 @@ opencdr-policy-file = { path = "../opencdr-policy-file" }
 clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "string"] }
 clap_complete = "4.6"
 
+# The output layer (`src/render`): anstyle (MIT OR Apache-2.0, already locked through clap) names the styles, and
+# textwrap (MIT) wraps the lines. Its defaults pull in icu_segmenter, so only `unicode-width` is enabled, and its width is
+# ANSI-aware (escape sequences take no columns), so a styled line and its plain text wrap alike. anstyle's one `unsafe`
+# is `from_utf8_unchecked` over its own ASCII digit buffer, the code of an SGR sequence it wrote itself; it is upstream
+# code, not written here.
+anstyle = "1"
+textwrap = { version = "0.16", default-features = false, features = ["unicode-width"] }
+# The shared text table (`tables::text::class`): the one pinned table every span is checked against (design §1).
+opencdr-ir = { path = "../opencdr-ir" }
+
+# `main` alone reads the terminals. On Unix the columns come from `rustix` (MIT OR Apache-2.0, already locked), which reads
+# `TIOCGWINSZ` through its termios FFI; `terminal_size` is not used there because it reports no width when the rows are
+# zero. On Windows the columns come from `terminal_size` (MIT OR Apache-2.0) and virtual-terminal processing from
+# `anstyle-query` (MIT OR Apache-2.0), which calls `windows-sys` FFI. That `unsafe` is upstream code, not written here, and
+# `make deny` gates the licences of all of them.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "termios"] }
+
+[target.'cfg(windows)'.dependencies]
+terminal_size = "0.4"
+anstyle-query = "1"
+
 [dev-dependencies]
 # Dev only: the PNG writer and the independent PNG reader the disarm tests check the output with.
 opencdr-testkit = { path = "../opencdr-testkit" }

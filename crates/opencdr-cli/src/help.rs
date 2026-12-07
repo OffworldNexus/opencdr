@@ -8,12 +8,13 @@ use clap::Command;
 use crate::args::{Shell, usage};
 use crate::cli;
 use crate::cli::{BUDGET_EXAMPLES, DISARM_EXAMPLES, examples};
-use crate::exit::TABLE as EXITS;
+use crate::exit::{Failure, TABLE as EXITS};
+use crate::render::Text;
 
-/// The help of `opencdr` with no command: the error line, then the overview (the caller prints both on standard error).
+/// The failure of `opencdr` with no command: the error line, then the overview, both on standard error.
 #[must_use]
-pub(crate) fn no_command() -> String {
-    format!("{}\n{}", usage("no command given"), overview())
+pub(crate) fn no_command() -> Failure {
+    Failure::usage(usage("no command given")).with_detail(Text::lines(&overview()))
 }
 
 /// The text of `opencdr help` with no topic, and of `opencdr --help`.

@@ -6,7 +6,8 @@ use std::io::Read;
 use std::path::Path;
 
 use crate::args::usage;
-use crate::exit::Failure;
+use crate::exit::{Failure, io_message};
+use crate::render::{Label, Text};
 
 /// Reads at most `cap + 1` bytes from `source`. `hint` is the expected length (a regular file's size), used only to
 /// size the buffer, and never more than the cap.
@@ -32,26 +33,21 @@ pub fn read_input(path: Option<&str>, stdin: &mut dyn Read, cap: u64) -> Result<
     match path {
         Some(path) if path != "-" => {
             let mut file = File::open(path).map_err(|_| {
-                Failure::Usage(usage(
-                    "cannot read the input file\n  change: check the path",
-                ))
+                Failure::usage(
+                    usage("cannot read the input file")
+                        .row(Label::CHANGE, Text::plain("check the path")),
+                )
             })?;
             let hint = match file.metadata() {
                 Ok(metadata) if metadata.is_file() => metadata.len(),
                 _ => 0,
             };
             read_capped(&mut file, cap, hint)
-                .map_err(|_| Failure::Io(io("the input file could not be read")))
+                .map_err(|_| Failure::io(io_message("the input file could not be read")))
         }
         _ => read_capped(stdin, cap, 0)
-            .map_err(|_| Failure::Io(io("standard input could not be read"))),
+            .map_err(|_| Failure::io(io_message("standard input could not be read"))),
     }
-}
-
-/// The text of an I/O error.
-#[must_use]
-pub fn io(text: &str) -> String {
-    format!("error[io]: {text}")
 }
 
 /// The file a path names, for the input check of the output: `true` when both paths name the same file.

@@ -67,23 +67,20 @@ fn dx_2_a_usage_error_text_is_rebuilt_from_its_what_echo_hint_and_valid_list() -
         .err()
         .ok_or("cmyk must be a usage error")?;
     let mut rebuilt = format!("error[usage]: {}", error.what());
-    let mut notes = Vec::new();
-    if let Some(echo) = error.echoed() {
-        notes.push(format!("got \"{echo}\""));
+    if let Some(notes) = error.notes_clause() {
+        rebuilt.push_str(&format!(" ({notes})"));
     }
-    if let Some(detail) = error.detail() {
-        notes.push(detail.to_owned());
+    if let Some(hint) = error.hint_clause() {
+        rebuilt.push_str(&format!("; {hint}"));
     }
-    if !notes.is_empty() {
-        rebuilt.push_str(&format!(" ({})", notes.join("; ")));
-    }
-    if let Some(hint) = error.hint() {
-        rebuilt.push_str(&format!("; did you mean {hint}?"));
-    }
-    if !error.valid().is_empty() {
-        rebuilt.push_str(&format!("; valid: {}", error.valid().join(", ")));
+    if let Some(valid) = error.valid_list() {
+        rebuilt.push_str(&format!("; valid: {valid}"));
     }
     assert_eq!(error.to_string(), rebuilt);
+    assert_eq!(format!("error[usage]: {}", error.body()), error.to_string());
+    assert_eq!(error.notes_clause().as_deref(), Some("got \"cmyk\""));
+    assert_eq!(error.hint_clause(), None);
+    assert!(error.valid_list().is_some_and(|list| list.contains("rgba")));
     assert_eq!(error.what(), "channels: not one of the valid choices");
     assert!(
         error

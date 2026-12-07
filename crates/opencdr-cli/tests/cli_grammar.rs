@@ -3,6 +3,12 @@
 //! place or given a value it does not take says, the help and version, and the completion scripts. Each test names the
 //! story it proves. The unknown-option and typo cases are in `host_3_injected.rs`.
 
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "a test drives the command over injected streams and may write to a child process"
+)]
+
 mod common;
 
 use common::{Outcome, PIPES, PLAIN, Probe, drive, drive_with, grey_png};

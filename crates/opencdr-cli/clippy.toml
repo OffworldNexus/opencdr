@@ -1,0 +1,56 @@
+# The CLI's clippy configuration (design §6). Clippy reads this file instead of the root's, so it repeats the root's
+# allowances: tests may assert with unwrap, expect, panic and indexing.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# A function takes at most six arguments (AGENTS.md: functions <=6 args); clippy's default is seven.
+too-many-arguments-threshold = 6
+
+# Task B bans. Every line of the command's text goes through `render::Sink`; the environment, the terminals and the
+# terminal widths are read in `main` only. Four production sites are exempt (`Sink::text`, `Sink::image`, `Sink::file`
+# and `main`), each with an `#[expect]` that fails the build when its lint stops firing.
+disallowed-macros = [
+    { path = "std::print", reason = "print through render::Sink" },
+    { path = "std::println", reason = "print through render::Sink" },
+    { path = "std::eprint", reason = "print through render::Sink" },
+    { path = "std::eprintln", reason = "print through render::Sink" },
+    { path = "std::write", reason = "write through render::Sink" },
+    { path = "std::writeln", reason = "write through render::Sink" },
+    { path = "std::dbg", reason = "no debug output in the CLI" },
+]
+disallowed-methods = [
+    { path = "std::io::Write::write", reason = "write through render::Sink" },
+    { path = "std::io::Write::write_all", reason = "write through render::Sink" },
+    { path = "std::io::Write::write_fmt", reason = "write through render::Sink" },
+    { path = "std::io::Write::flush", reason = "write through render::Sink" },
+    { path = "std::io::copy", reason = "copy through render::Sink" },
+    { path = "std::io::stdin", reason = "read the standard streams in main only" },
+    { path = "std::io::stdout", reason = "write through render::Sink; the streams come from main" },
+    { path = "std::io::stderr", reason = "write through render::Sink; the streams come from main" },
+    { path = "std::fs::write", reason = "an output file is written through output::write_file" },
+    { path = "std::process::exit", reason = "return the exit status from run" },
+    { path = "std::process::Command::spawn", reason = "the CLI runs no other program" },
+    { path = "std::process::Command::output", reason = "the CLI runs no other program" },
+    { path = "std::process::Command::status", reason = "the CLI runs no other program" },
+    { path = "std::env::var", reason = "read the environment in main only" },
+    { path = "std::env::var_os", reason = "read the environment in main only" },
+    { path = "std::env::vars", reason = "read the environment in main only" },
+    { path = "std::env::vars_os", reason = "read the environment in main only" },
+    { path = "std::env::args", reason = "take the arguments from main only" },
+    { path = "std::env::args_os", reason = "take the arguments from main only" },
+    { path = "std::io::IsTerminal::is_terminal", reason = "ask for terminals in main only" },
+    { path = "terminal_size::terminal_size_of", reason = "ask for terminal widths in main only" },
+    { path = "std::io::Write::write_vectored", reason = "write through render::Sink" },
+    { path = "std::os::unix::fs::FileExt::write_at", reason = "an output file is written through render::Sink::file", allow-invalid = true },
+    { path = "std::os::unix::fs::FileExt::write_all_at", reason = "an output file is written through render::Sink::file", allow-invalid = true },
+    { path = "std::os::unix::process::CommandExt::exec", reason = "the CLI replaces no process", allow-invalid = true },
+    { path = "std::process::abort", reason = "return the exit status from run" },
+    { path = "clap::error::Error::print", reason = "print through render::Sink, never clap's own text" },
+    { path = "clap::error::Error::exit", reason = "return the exit status from run; clap never exits" },
+    { path = "clap::Command::print_help", reason = "print through render::Sink; clap's help is rendered as text" },
+    { path = "clap::Command::print_long_help", reason = "print through render::Sink; clap's help is rendered as text" },
+    { path = "clap::Command::get_matches", reason = "use try_get_matches_from_mut: clap never prints or exits" },
+    { path = "clap::Command::get_matches_from", reason = "use try_get_matches_from_mut: clap never prints or exits" },
+]

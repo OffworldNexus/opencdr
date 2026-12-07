@@ -2,6 +2,12 @@
 //! input is read; a terminal is never written and a pipe is never coloured; a rejection exits `3` with its documented
 //! lines and no byte of the input; the help lists every key with its default; notes follow the verbosity.
 
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "a test drives the command over injected streams and may write to a child process"
+)]
+
 mod common;
 
 use common::{MARKER, PIPES, PLAIN, Probe, drive, drive_with, grey_png, marked_png};
@@ -100,9 +106,8 @@ fn host_3_every_usage_class_exits_2_naming_what_is_valid_and_reads_no_input() ->
 fn host_3_a_terminal_stdout_is_refused_before_any_input_is_read() -> TestResult {
     let mut probe = Probe::default();
     let terminal = Terminal {
-        stdin: false,
         stdout: true,
-        stderr: false,
+        ..Terminal::default()
     };
     let outcome = drive_with(
         &["disarm", "--kind", "image", "--output-format", "png"],
@@ -128,8 +133,7 @@ fn host_3_a_terminal_stdin_with_no_file_is_a_usage_error_before_any_read() -> Te
     let mut probe = Probe::default();
     let terminal = Terminal {
         stdin: true,
-        stdout: false,
-        stderr: false,
+        ..Terminal::default()
     };
     let outcome = drive_with(
         &[
@@ -279,9 +283,8 @@ fn host_3_an_error_on_a_terminal_is_coloured_until_no_color_or_term_dumb_turn_it
     truncated.truncate(48);
     let args = [PNG_OUT[0], PNG_OUT[1], PNG_OUT[2], PNG_OUT[3], "png"];
     let terminal = Terminal {
-        stdin: false,
-        stdout: false,
         stderr: true,
+        ..Terminal::default()
     };
     let coloured = drive(&args, &truncated, PLAIN, terminal);
     if !coloured.stderr.contains("\u{1b}[") {
@@ -292,7 +295,7 @@ fn host_3_an_error_on_a_terminal_is_coloured_until_no_color_or_term_dumb_turn_it
         &truncated,
         Env {
             no_color: true,
-            term_dumb: false,
+            ..Env::default()
         },
         terminal,
     );
@@ -300,8 +303,8 @@ fn host_3_an_error_on_a_terminal_is_coloured_until_no_color_or_term_dumb_turn_it
         &args,
         &truncated,
         Env {
-            no_color: false,
             term_dumb: true,
+            ..Env::default()
         },
         terminal,
     );
@@ -321,6 +324,7 @@ fn host_3_help_and_version_go_to_standard_output_without_colour() -> TestResult 
         stdin: true,
         stdout: true,
         stderr: true,
+        ..Terminal::default()
     };
     let version = drive(&["--version"], b"", PLAIN, terminal);
     if version.status != 0

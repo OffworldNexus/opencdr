@@ -2,6 +2,12 @@
 //! runs under. The rows the documentation page states (`docs/reference/resources.md`) print their documented figure; the
 //! rest print as unmeasured or as depending on the input, never as an invented number.
 
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "a test drives the command over injected streams and may write to a child process"
+)]
+
 mod common;
 
 use common::{PIPES, PLAIN, drive};
