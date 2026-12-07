@@ -18,12 +18,9 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROOFS="$REPO/proofs"
 OUT="$REPO/dist/verifier"
 
-# Pins. The SDK digest is the GitHub release asset digest of wasi-sdk-34 (x86_64 Linux tarball),
-# also recorded in docs/research/2026-12-05-c-codecs-wasm.md. Changing a pin is a review item.
-SDK_NAME="wasi-sdk-34.0-x86_64-linux"
-SDK_URL="https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/${SDK_NAME}.tar.gz"
-SDK_SHA256="b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4"
-SDK_CLANG_ID="23.1.0-wasi-sdk"
+# The wasi-sdk pin, its fetch and its unpacking are one library, shared with scripts/c-guest.sh.
+# shellcheck source=wasi-sdk.sh
+. "$REPO/scripts/wasi-sdk.sh"
 
 # The cache lives outside the repository (never under /tmp: tmpfs is RAM).
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/opencdr/verifier"
@@ -35,44 +32,12 @@ if [ -d "$HOME/.elan/bin" ]; then
 fi
 export SOURCE_DATE_EPOCH=0
 
-ARCHIVE=""
-SDK_ROOT=""
 TABLES=""
 NAME=""
 
 die() {
     echo "verifier-build: $*" >&2
     exit 1
-}
-
-fetch_archive() {
-    ARCHIVE="$CACHE/dl/$SDK_NAME.tar.gz"
-    if [ ! -f "$ARCHIVE" ]; then
-        mkdir -p "$CACHE/dl"
-        local partial
-        partial="$(mktemp -d "$CACHE/dl/fetch.XXXXXX")"
-        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
-            -o "$partial/archive.tar.gz" "$SDK_URL" || die "could not fetch $SDK_URL"
-        mv "$partial/archive.tar.gz" "$ARCHIVE"
-        rmdir "$partial"
-    fi
-    echo "$SDK_SHA256  $ARCHIVE" | sha256sum -c --status - ||
-        die "wasi-sdk archive $ARCHIVE does not match the pinned SHA-256 (delete it and retry)"
-}
-
-# Unpack the verified archive into a fresh directory: a build never reuses an earlier unpacking.
-unpack_sdk() {
-    local dest="$1"
-    mkdir -p "$dest"
-    tar -xzf "$ARCHIVE" -C "$dest" --no-same-owner || die "could not unpack $ARCHIVE"
-    SDK_ROOT="$dest/$SDK_NAME"
-    [ -x "$SDK_ROOT/bin/clang" ] || die "the unpacked SDK has no clang"
-    local version
-    version="$("$SDK_ROOT/bin/clang" --version)"
-    case "$version" in
-    *"$SDK_CLANG_ID"*) ;;
-    *) die "$SDK_ROOT/bin/clang is not $SDK_CLANG_ID" ;;
-    esac
 }
 
 # The table source is declared by the Lean wrapper. Only the generated Tables.v1 is built: the module is
@@ -114,7 +79,7 @@ build_once() {
     local work="$1"
     local sdk_dir="$work/sdk"
     mkdir -p "$work"
-    unpack_sdk "$sdk_dir"
+    sdk_unpack "$sdk_dir"
     # A copy of the sources only, without any `.lake`: no Lean output of an earlier run (a restored
     # cache, an incremental build) can reach this build, so the same inputs always give the same module.
     (cd "$PROOFS" && tar --exclude=.lake -cf - .) | (cd "$work" && tar -xf -)
@@ -207,20 +172,10 @@ ELAN_SHA256="797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4"
 ensure_lean() {
     command -v lake >/dev/null && return 0
     [ "$(uname -s)-$(uname -m)" = "Linux-x86_64" ] || return 0
-    local archive="$CACHE/elan/$ELAN_ARCHIVE" partial unpack
+    local archive="$CACHE/elan/$ELAN_ARCHIVE" unpack
     echo "verifier-build: lake not found; installing elan $ELAN_VERSION into \$HOME/.elan" >&2
-    if [ ! -f "$archive" ]; then
-        mkdir -p "$CACHE/elan"
-        partial="$(mktemp -d "$CACHE/elan/fetch.XXXXXX")"
-        curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 \
-            -o "$partial/archive.tar.gz" \
-            "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/$ELAN_ARCHIVE" ||
-            die "could not fetch elan $ELAN_VERSION"
-        mv "$partial/archive.tar.gz" "$archive"
-        rmdir "$partial"
-    fi
-    echo "$ELAN_SHA256  $archive" | sha256sum -c --status - ||
-        die "elan archive $archive does not match the pinned SHA-256 (delete it and retry)"
+    fetch_pinned "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/$ELAN_ARCHIVE" \
+        "$ELAN_SHA256" "$archive"
     unpack="$(mktemp -d "$CACHE/elan/unpack.XXXXXX")"
     tar -xzf "$archive" -C "$unpack" --no-same-owner || die "could not unpack $archive"
     "$unpack/elan-init" -y --no-modify-path --default-toolchain none || die "elan-init failed"
@@ -243,7 +198,7 @@ on_exit() {
 inputs_sha256() {
     (cd "$REPO" && {
         find proofs -type f -not -path '*/.lake/*' -not -name '*.md'
-        printf '%s\n' scripts/verifier-build.sh scripts/wasm_check.py scripts/verifier-smoke.py
+        printf '%s\n' scripts/verifier-build.sh scripts/wasi-sdk.sh scripts/pinned-fetch.sh scripts/wasm_check.py scripts/wasm_check_cdecoder.py scripts/verifier-smoke.py
     } | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
 }
 
@@ -258,7 +213,7 @@ main() {
     command -v lake >/dev/null || die "lake not found: install elan (https://github.com/leanprover/elan)"
     command -v uv >/dev/null || die "uv not found"
     read_tables_kind
-    fetch_archive
+    sdk_fetch
     uv run --no-project "$REPO/scripts/wasm_check.py" --self-test >"$CACHE/self-test.txt" 2>&1 ||
         { cat "$CACHE/self-test.txt" >&2; die "the shape checker's self-test failed"; }
     local base

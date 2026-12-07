@@ -824,17 +824,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "opencdr-guest-tiff"
+version = "0.0.0"
+dependencies = [
+ "opencdr-core",
+ "opencdr-guest",
+ "opencdr-ir",
+ "opencdr-tiff-writer",
+]
+
+[[package]]
 name = "opencdr-host"
 version = "0.0.0"
 dependencies = [
  "opencdr-core",
  "opencdr-guest-png",
+ "opencdr-guest-tiff",
  "opencdr-host",
  "opencdr-hostile",
  "opencdr-ir",
  "opencdr-metadata",
  "opencdr-policy",
  "opencdr-testkit",
+ "opencdr-tiff-writer",
  "sha2",
  "wasmparser 0.263.0",
  "wasmtime",
@@ -853,6 +865,9 @@ dependencies = [
 [[package]]
 name = "opencdr-ir"
 version = "0.0.0"
+dependencies = [
+ "opencdr-ir",
+]
 
 [[package]]
 name = "opencdr-metadata"
@@ -905,8 +920,19 @@ dependencies = [
 name = "opencdr-testkit"
 version = "0.0.0"
 dependencies = [
+ "miniz_oxide 0.9.1",
  "opencdr-ir",
  "png",
+]
+
+[[package]]
+name = "opencdr-tiff-writer"
+version = "0.0.0"
+dependencies = [
+ "opencdr-core",
+ "opencdr-ir",
+ "opencdr-testkit",
+ "opencdr-zlib",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 [package]
 name = "opencdr-testkit"
-description = "OpenCDR test support (dev and build only, never shipped): the guest test modules built into dist/guests, the verifier module path, the valid-IR generator, the PNG oracle and the PNG and EXIF writers"
+description = "OpenCDR test support (dev only, never shipped): the locator of the guest test modules in dist/guests (built by scripts/wasm.sh), the verifier module path, the valid-IR generator, the PNG oracle and the PNG and EXIF writers"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,10 +11,12 @@ publish = false
 [lints]
 workspace = true
 
-# No dependency on the host, the policy or any guest crate: the testkit builds the guests from their sources (its
-# `build-guests` binary, run by `make rs-test`), so a crate may link it as a dev-dependency without a cycle.
+# No dependency on the host, the policy or any guest crate: the testkit only locates and reads the guest modules that
+# scripts/wasm.sh builds, so a crate may link it as a dev-dependency without a cycle.
 [dependencies]
 opencdr-ir = { path = "../opencdr-ir" }
 # The one pin of the independent PNG reader (ADR-0002 decision 7). The image tests and fuzz targets decode every
 # output with it through `oracle`; it is never part of a shipped artefact.
 png = "=0.18.1"
+# The TIFF reader's inflate (`tiff`): the same pinned crate `opencdr-zlib` compresses through, called on its own.
+miniz_oxide = "=0.9.1"

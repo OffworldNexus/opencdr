@@ -1,0 +1,25 @@
+[package]
+name = "opencdr-guest-tiff"
+description = "OpenCDR TIFF guest: the in-house baseline TIFF encoder (opencdr-tiff-writer, ADR-0002 decision 7) behind the encoder's wasm entry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+# The guest SDK supplies the `read` and `write` imports to the wasm entry: wasm32 only, as in opencdr-guest-png.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+opencdr-guest = { path = "../opencdr-guest" }
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+# The writer carries no `unsafe` and no guest dependency: `make forbid-gate` checks its tree, which this crate is not in.
+opencdr-tiff-writer = { path = "../opencdr-tiff-writer" }

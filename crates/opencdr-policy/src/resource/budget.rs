@@ -8,7 +8,8 @@ use core::fmt;
 use opencdr_core::Orientation;
 
 use super::{
-    Calibration, DocFeatures, Env, ModelError, PageFeatures, Quantity, evaluate, png_model,
+    Calibration, Constant, DocFeatures, Env, ModelError, PageFeatures, Quantity, evaluate,
+    png_model,
 };
 use crate::limit::LimitValue;
 use crate::limits::Limits;
@@ -101,6 +102,57 @@ pub fn png_budget(limits: &Limits, (width, height): (u32, u32)) -> Result<Vec<Ro
         rows.push(Row { label, figure });
     }
     Ok(rows)
+}
+
+/// The most pixels a TIFF page of `width` may hold under the policy's `max_memory` (ADR-0003 decision 4, the pixel budget of a
+/// whole-frame encoder): `(max_memory − c_te − k_te × C × W) / (k_z × C + 8 / W)`, with `C` the output's bytes per pixel.
+/// It is computed as `(max_memory − c_te − k_te × C × W) × W / (k_z × C × W + 8)`, so every step stays an integer. The fixed
+/// term is the encoder's own, the `8 / W` the strip records; a fixed term above `max_memory` leaves no pixels, a budget of
+/// zero. `None` when the policy sets no `max_memory`. The constants come from `calibration`, as [`png_budget`]'s do.
+///
+/// # Errors
+///
+/// [`ModelError::Unmeasured`] for the first of `c_te`, `k_te` and `k_z` with no measured value, and
+/// [`ModelError::Overflow`] when a product does not fit in 128 bits.
+pub fn tiff_pixel_budget(
+    limits: &Limits,
+    bytes_per_pixel: u64,
+    width: u32,
+    calibration: &Calibration,
+) -> Result<Option<u64>, ModelError> {
+    let Some(max_memory) = limits.max_memory else {
+        return Ok(None);
+    };
+    let constant = |constant: Constant| {
+        calibration
+            .value(constant)
+            .ok_or(ModelError::Unmeasured(constant))
+    };
+    let w = u128::from(width);
+    let band = u128::from(bytes_per_pixel)
+        .checked_mul(w)
+        .ok_or(ModelError::Overflow)?;
+    let fixed = u128::from(constant(Constant::CTiffEncode)?)
+        .checked_add(
+            u128::from(constant(Constant::KTiffEncode)?)
+                .checked_mul(band)
+                .ok_or(ModelError::Overflow)?,
+        )
+        .ok_or(ModelError::Overflow)?;
+    let per_pixel = u128::from(constant(Constant::KZ)?)
+        .checked_mul(band)
+        .ok_or(ModelError::Overflow)?
+        .checked_add(8)
+        .ok_or(ModelError::Overflow)?;
+    let room = u128::from(max_memory).saturating_sub(fixed);
+    let pixels = room
+        .checked_mul(w)
+        .ok_or(ModelError::Overflow)?
+        .checked_div(per_pixel)
+        .ok_or(ModelError::Overflow)?;
+    u64::try_from(pixels)
+        .map(Some)
+        .map_err(|_| ModelError::Overflow)
 }
 
 /// A computed figure in its unit: fuel counts units, the rest bytes.

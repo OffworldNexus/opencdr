@@ -35,12 +35,20 @@ pub mod decoder {
     pub const UNSUPPORTED_COLOR: i32 = 12;
 }
 
+/// The largest output a classic (32-bit offset) TIFF can hold: 4 GiB minus 1 MiB. Its offsets and counts are 32-bit,
+/// and the writer checks every page against this ceiling before the page's IFD is written (ADR-0002 decision 7,
+/// ADR-0003 decision 5). Owned here, once, next to the encoder statuses that report a breach of it.
+pub const CLASSIC_TIFF_CEILING: u64 = 4_293_918_720;
+
 /// Encoder statuses, returned by `opencdr_encode`.
 pub mod encoder {
     /// Done: the output was written whole.
     pub const DONE: i32 = 0;
     /// The output cannot hold what the verified IR asks for (`output-not-available`).
     pub const OUTPUT_NOT_AVAILABLE: i32 = 1;
+    /// The output would pass its byte ceiling: the classic TIFF ceiling, or the policy's `max_output_bytes`. Mapped to
+    /// `output-bytes-exceeded` for TIFF; any other format returning it is an internal error (`opencdr-policy`).
+    pub const OUTPUT_BYTES_EXCEEDED: i32 = 2;
     /// A fault inside the encoder (`internal-error`).
     pub const INTERNAL_ERROR: i32 = 6;
 }

@@ -6,6 +6,7 @@
 )]
 
 pub mod params;
+pub mod reference;
 
 use std::error::Error;
 

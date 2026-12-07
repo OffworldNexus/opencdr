@@ -35,10 +35,10 @@ define gate
 @if [ -f scripts/$(1).sh ]; then bash scripts/$(1).sh $(2); else echo "NOT WIRED: $(1) (scripts/$(1).sh does not exist yet)" >&2; fi
 endef
 
-.PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
-        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants \
+.PHONY: help setup fast-check check clean guard inputs-check forbid-gate wiring wiring-report \
+        rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants mutants-verifier \
         py-format py-lint host-test node-addon fixtures cve-test tools-test \
-        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
+        wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier c-guest \
         docs-check docs-serve tables-check
 
 help: ## Show available Make targets
@@ -47,9 +47,9 @@ help: ## Show available Make targets
 setup: ## One-time toolchain setup: the WASM target the guests build for
 	rustup target add wasm32-unknown-unknown
 
-fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
+fast-check: guard forbid-gate rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
-check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz docs-check tables-check ## Epic/release gate (run once per epic)
+check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz c-guest docs-check tables-check ## Epic/release gate (run once per epic)
 
 clean: rs-format py-format ## Format Rust and Python
 
@@ -58,6 +58,9 @@ guard: ## Refuse .env secrets, committed WASM and archives, files over 5 MiB, pl
 
 inputs-check: ## Refuse Git LFS pointer files in tests/inputs and corpus (fails on a tree with no LFS inputs: exit 4)
 	$(UV) run --no-project tools/lfs_check.py tests/inputs corpus
+
+forbid-gate: ## TIFF writer forbid gate: every crate of its wasm32 tree forbids unsafe code; no build script or proc-macro; miniz_oxide and adler2 as pinned (tools/forbid_gate.py)
+	$(UV) run --no-project tools/forbid_gate.py
 
 rs-format: ## Format the Rust workspace
 	$(call rs,$(CARGO) fmt --all)
@@ -91,20 +94,35 @@ $(VERIFIER_WASM): $(VERIFIER_STAMP)
 	bash scripts/verifier-build.sh
 
 # The guest test modules (dist/guests: the PNG encoder and decoder, identify, the hostile decoder). They are built
-# once per run, never by a test: the flags have one home (opencdr-testkit's artefacts), and the stamp hashes every
-# Rust source and manifest outside the host crate plus Cargo.lock (scripts/guests-build.sh --inputs-sha256), so a
-# change to any input rebuilds them and an unchanged tree skips the build. `make guests` forces the build.
+# once per run, never by a test: scripts/wasm.sh owns every build flag (its one table), and the stamp hashes every
+# Rust source and manifest outside the host crate, Cargo.lock and the script (scripts/wasm.sh --inputs-sha256), so a
+# change to any input rebuilds them and an unchanged tree skips the build. `make guests` forces the build; `make wasm`
+# forces it too and also checks identify.wasm.
 GUESTS_STAMP := dist/guests/.inputs.sha256
 GUESTS_BUILT := dist/guests/.built
 
 $(GUESTS_STAMP): FORCE
-	+@mkdir -p $(dir $@) && bash scripts/guests-build.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+	+@mkdir -p $(dir $@) && bash scripts/wasm.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
 
 $(GUESTS_BUILT): $(GUESTS_STAMP)
-	bash scripts/guests-build.sh && touch $@
+	bash scripts/wasm.sh && touch $@
 
 guests: $(GUESTS_STAMP) ## Build the guest test modules into dist/guests (every module, when the inputs changed; `make rs-test` does this too)
-	bash scripts/guests-build.sh && touch $(GUESTS_BUILT)
+	bash scripts/wasm.sh && touch $(GUESTS_BUILT)
+
+# The C recipe's probe (scripts/c-guest.sh; docs/design/c-guest-build.md): a zero-import C decoder built twice with the pinned
+# wasi-sdk and compared. `make rs-test` builds it when its inputs changed (the host test loads it); `make c-guest` forces it.
+C_GUEST_WASM := dist/c-guest/probe.wasm
+C_GUEST_STAMP := dist/c-guest/.inputs.sha256
+
+$(C_GUEST_STAMP): FORCE
+	+@mkdir -p $(dir $@) && bash scripts/c-guest.sh --inputs-sha256 > $@.new && { if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi; }
+
+$(C_GUEST_WASM): $(C_GUEST_STAMP)
+	bash scripts/c-guest.sh
+
+c-guest: $(C_GUEST_STAMP) ## Build the C recipe's probe module twice, compare and check it -> dist/c-guest (forced; `make rs-test` builds it when stale)
+	bash scripts/c-guest.sh
 
 # The modules the `opencdr` crate embeds (dist/modules: identify, verifier, png-decode, png-encode, and pins.rs). The
 # crate's `include_bytes!` needs them, so every Rust target that compiles it depends on MODULES_BUILT. The stamp hashes
@@ -118,7 +136,7 @@ $(MODULES_BUILT): $(MODULES_STAMP) $(VERIFIER_WASM) $(GUESTS_BUILT)
 
 modules: $(MODULES_BUILT) ## Embed the modules the opencdr crate links into dist/modules (every Rust gate does this first)
 
-rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT) $(MODULES_BUILT)) ## Run every Rust test (building the verifier, the guest modules and the embedded modules first when missing or stale), and fail if any test is #[ignore]d
+rs-test: $(if $(CRATES),$(VERIFIER_WASM) $(GUESTS_BUILT) $(C_GUEST_WASM) $(MODULES_BUILT)) ## Run every Rust test (building the verifier, the guest modules, the C probe and the embedded modules first when missing or stale), and fail if any test is #[ignore]d
 	$(call rs,$(CARGO) test --workspace --locked)
 	$(call rs,! $(CARGO) test --workspace --locked -- --list --ignored 2>/dev/null | grep -q ': test')
 
@@ -145,6 +163,15 @@ mutants: ## Mutation testing on disk scratch: make mutants CRATE=opencdr-ir
 	mkdir -p $(HOME)/.cache/opencdr-mutants
 	TMPDIR=$(HOME)/.cache/opencdr-mutants $(CARGO) mutants -p $(CRATE)
 
+# The mutation gate of the Rust reference verifier (docs/design/ir-reference-verifier.md). It runs for minutes, so it is
+# not part of fast-check or check. The previous outcomes are removed first, so the gate reads this run only, and the
+# locked dependency graph is used. cargo-mutants' exit status is passed on: scripts/mutants-gate.sh judges the outcomes
+# file itself (killed = (caught + timeout) / (caught + timeout + missed) must reach 85 %).
+mutants-verifier: ## Mutation gate of the Rust reference verifier: cargo-mutants on opencdr-ir's src/reference, at least 85 % killed (long; not in fast-check or check)
+	mkdir -p $(HOME)/.cache/opencdr-mutants
+	rm -rf mutants.out
+	TMPDIR=$(HOME)/.cache/opencdr-mutants $(CARGO) mutants -p opencdr-ir --file 'crates/opencdr-ir/src/reference/**' --cargo-arg=--locked; bash scripts/mutants-gate.sh $$?
+
 py-format: ## Format Python tools, scripts, corpus generators and the Python host
 	$(UVX) ruff format $(PY_PATHS)
 
@@ -164,8 +191,9 @@ host-test: $(if $(CRATES),$(MODULES_BUILT)) $(if $(NODE_HOST),node-addon) $(if $
 	$(if $(PY_HOST),MATURIN_PEP517_ARGS="--profile dev" $(UV) run --project hosts/python --reinstall-package opencdr pytest hosts/python/tests,@echo "[no python host yet] $@")
 	$(if $(NODE_HOST),cd hosts/node && node --test test/*.test.js,@echo "[no node host yet] $@")
 
-wasm: ## Build the guest WASM modules (scripts/wasm.sh)
+wasm: $(GUESTS_STAMP) ## Build every guest WASM module into dist/guests, then check identify.wasm (scripts/wasm.sh; forced)
 	$(call gate,wasm)
+	@if [ -f scripts/wasm.sh ]; then touch $(GUESTS_BUILT); fi
 
 # cve runs inputs-check first: a corpus run over zero entries or over pointer files must never pass.
 cve: inputs-check ## Validate the CVE corpus, print the ledger, regenerate docs/testing/CVE-COVERAGE.md (ARGS=--release|--check)
