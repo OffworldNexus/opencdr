@@ -675,7 +675,7 @@ USAGE = """usage: verifier-smoke.py MODULE [--survival | --differential [N] | --
   (no option)           the smoke groups (i)-(viii) on MODULE; (viii) replays scripts/verifier-vectors.json
                         (3,000 streams, seed 1) and needs no UCD
   --survival            measurement only: the distinct frame lengths before the first trap
-  --differential [N]    opt-in: N random streams (default 200,000; N >= 1; seed 1) judged by the UCD reference;
+  --differential [N]    opt-in: N random streams (default 200,000; N >= 1; seed 1, or --seed) judged by the UCD reference;
                         the pinned UCD files are fetched into the cache on first use (exit 3 if they cannot be)
   --write-vectors PATH  regenerate the vectors into PATH (3,000 streams, seed 1), after checking the verifier
                         agrees with the reference on every one (exit 1 if it does not)
@@ -753,7 +753,7 @@ def vectors(v: Verifier) -> None:
     )
 
 
-def differential(v: Verifier, count: int, out: Path | None) -> int:
+def differential(v: Verifier, count: int, out: Path | None, seed: int = SEED) -> int:
     """Judges `count` streams (seed 1) by the reference and the verifier. With `out`, writes them as the vectors, but
     only when the verifier agrees with the reference on every one."""
     try:
@@ -766,7 +766,7 @@ def differential(v: Verifier, count: int, out: Path | None) -> int:
     rows: list[tuple[tuple[int, ...], bool]] = []
     disagree: list[tuple[tuple[int, ...], bool]] = []
     documented = 0
-    for cps in streams(count):
+    for cps in streams(count, seed):
         accept = expected_accept(cps, ref)
         if not accept and ref.normaliser.nfc(list(cps)) == list(cps):
             documented += 1
@@ -781,7 +781,7 @@ def differential(v: Verifier, count: int, out: Path | None) -> int:
         )
     accepted = sum(1 for _, accept in rows if accept)
     print(
-        f"differential: {count} streams, seed {SEED}: {accepted} accepted, {count - accepted} refused "
+        f"differential: {count} streams, seed {seed}: {accepted} accepted, {count - accepted} refused "
         f"({documented} of them the documented refusal), {len(disagree)} disagree"
     )
     if disagree:
@@ -796,7 +796,7 @@ def main(argv: list[str]) -> int:
     if any(arg in ("-h", "--help") for arg in argv[1:]):
         print(USAGE)
         return 0
-    mode, number, out = "smoke", None, None
+    mode, number, out, seed = "smoke", None, None, SEED
     positional: list[str] = []
     args = argv[1:]
     try:
@@ -821,6 +821,14 @@ def main(argv: list[str]) -> int:
                     raise UsageError("--write-vectors needs a path")
                 mode, out = "write", Path(args[index + 1])
                 index += 1
+            elif arg == "--seed":
+                value = args[index + 1] if index + 1 < len(args) else ""
+                if not value.isdigit():
+                    raise UsageError(
+                        "--seed needs a non-negative number (the differential's seed)"
+                    )
+                seed = int(value)
+                index += 1
             elif arg.startswith("-"):
                 raise UsageError(f"unknown option: {arg}")
             else:
@@ -838,7 +846,7 @@ def main(argv: list[str]) -> int:
     if mode == "write":
         return differential(v, DEFAULT_STREAMS, out)
     if mode == "differential":
-        return differential(v, number, None)
+        return differential(v, number, None, seed)
     if mode == "survival":
         count, trapped = survival(v)
         total = len(DISTINCT_LENGTHS)

@@ -1,0 +1,16 @@
+Mutant: Frame dispatch: a frame whose tag has bit 15 set is skipped (accepted and ignored) instead of refused
+Killed-by: case=OpenCDR/IR/VerifierKillCases.lean proof=OpenCDR/IR/Proofs/Sim/StepFrames.lean
+Why: the closed frame set (ir-contract): an unknown tag must be refused, or a frame the spec does not have reaches the encoder
+
+--- a/OpenCDR/IR/Verifier/Machine.lean
++++ b/OpenCDR/IR/Verifier/Machine.lean
+@@ -178,7 +178,8 @@
+   let tag ← u32At win 0
+   let blen ← u32At win 4
+   need (decide (blen + 8 = len))
+-  if decide (m.phase = phaseRows) then
++  if decide ((tag &&& 0x8000) ≠ 0) then pure m
++  else if decide (m.phase = phaseRows) then
+     rowsStep m tag blen
+   else do
+     let fr ← takeExact win len

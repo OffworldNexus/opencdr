@@ -101,6 +101,7 @@ statement_files() {
         proofs/OpenCDR/IR/Theorems.lean \
         proofs/OpenCDR/Audit.lean \
         proofs/OpenCDR/IR/AuditCases.lean \
+        proofs/OpenCDR/IR/VerifierKillCases.lean \
         proofs/Gate.lean \
         proofs/Checker.lean \
         proofs/gate-expected.txt \
@@ -117,6 +118,7 @@ statement_files() {
         [ -f "$patch" ] || continue
         printf 'proofs/mutants/%s\n' "$(basename "$patch")"
     done
+    echo proofs/mutants/MANIFEST
 }
 
 # The source file of a module of the package (the lakefile's srcDir for OpenCDRWasm is runtime/).

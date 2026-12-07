@@ -1,0 +1,14 @@
+Mutant: Header: width x height <= max_pixels is not checked
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/StepHeader.lean
+Why: a page of more pixels than the policy allows is accepted: the resource bound of the policy is not enforced
+
+--- a/OpenCDR/IR/Verifier/Machine.lean
++++ b/OpenCDR/IR/Verifier/Machine.lean
+@@ -119,7 +119,6 @@
+     need (decide (pc = 0) && decide (mc = 0) && decide (layout = m.layout))
+   need (decide (cs = p.colour) && colourFits cs layout)
+   need (leW 1 width && leW width p.maxWidth && leW 1 height && leW height p.maxHeight)
+-  need (leW (width * height) p.maxPixels)
+   need (decide (fc ≠ 0) && (decide (fc = 1) || p.animation))
+   need (if decide (fc = 1) then decide (loop = 0) else leW loop maxLoop)
+   let rb := width * pixelBytes layout

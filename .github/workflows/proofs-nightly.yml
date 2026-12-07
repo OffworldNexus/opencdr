@@ -1,0 +1,60 @@
+name: proofs nightly
+
+# The nightly Lean run (ADR-0004 decision 7; docs/design/ir-proofs.md section 7; #275 D2): a cold build with no cache, the
+# forced verifier build, the kernel replay, a differential run with a date seed, and the measured keys of F1-F6 as the job
+# summary. The fuzz corpus is not in the tree yet: the step says so. It is never a required check: the pull-request gate is
+# the `proofs` job of ci.yml. Runners are pinned, never `*-latest`.
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The Makefile defaults to `uvx --offline` (cached tools on a developer machine); CI has the network.
+  UVX: uvx
+
+jobs:
+  nightly:
+    name: 'proofs nightly: cold build, verifier, kernel replay, differential, measurements'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.2
+      - name: Lean toolchain (elan installed by scripts/lean-toolchain-pin.sh when absent; no cache)
+        run: bash scripts/proofs.sh --only toolchain
+      - name: Cold build of the package (no cache)
+        run: bash scripts/proofs.sh --only build
+      - name: Verifier module (forced, with two clean builds, smoke and shape)
+        run: make verifier
+      - name: Kernel replay
+        run: bash scripts/proofs.sh --only kernel
+      - name: Differential run (200,000 streams, seeded with today's date)
+        run: |
+          seed="$(date -u +%Y%m%d)"
+          echo "differential seed: $seed"
+          uv run --no-project scripts/verifier-smoke.py dist/verifier/verifier.wasm --differential 200000 --seed "$seed"
+      - name: Fuzz corpus
+        run: echo 'no fuzz corpus under proofs/ yet, so none is run'
+      - name: Summary (open)
+        if: always()
+        run: |
+          {
+            echo '## proofs-measure (F1-F6, ir-proofs.md section 6)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Measured keys F1-F6 (written to the job summary, even when a measurement fails)
+        if: always()
+        run: |
+          set -o pipefail
+          make proofs-measure 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Summary (close)
+        if: always()
+        run: echo '```' >> "$GITHUB_STEP_SUMMARY"

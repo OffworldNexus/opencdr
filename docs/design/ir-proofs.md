@@ -257,7 +257,7 @@ Research go/no-go items 1–8 map as follows:
 
 ## 5. Non-vacuity: the mutant set
 
-`make proofs` applies each patch under `proofs/mutants/` to a scratch copy. Each one must fail the proof build, the audit, or a kernel or differential case. The spec column runs now (`scripts/proofs-mutants.sh`, #131; kill table below); the verifier column runs from #87.
+`make proofs` applies each patch under `proofs/mutants/` to a scratch copy. Each one must fail the proof build, the audit, or a kernel or differential case. The spec column runs now (`scripts/proofs-mutants.sh`, #131; kill table below); the verifier column runs now (#275 D2: the fifteen patches `v01`–`v15`, killed by two groups each; the table below).
 
 | Verifier mutant (#87) | Killed by | Spec or audit mutant | Killed by |
 |---|---|---|---|
@@ -306,6 +306,28 @@ Research go/no-go items 1–8 map as follows:
 The first run killed s06 and s10 outside their listed files. In each, a proof broke on the order of `okAt`'s branches or of `metaOk`'s conjuncts, although T5 and T4 still hold under those mutants, and the case files that import `Theorems` never built. `okAt_bad` (`Proofs/Bidi.lean`) now evaluates the twelve refused code points one by one. `metaOk_entries` and `pageFits_of_ok` (`Proofs/Canonical.lean`) take conjuncts by name, not position. A proof now fails only where its theorem stops holding. When the killer is T4 or T5, the case files downstream of `Theorems` do not build, so those mutants have one killer, not two.
 
 
+**Kill table of the verifier column (#275 D2).** The fifteen patches `proofs/mutants/v01`–`v15` break one rule each of the shipped verifier (`proofs/OpenCDR/IR/Verifier/*.lean`, `proofs/OpenCDR/Verifier.lean`). A verifier mutant is killed only when both groups fail in a file they name (ADR-0004, #87 amendment): the **case** group is a kernel-evaluated case file that does not import a proof (`decide +kernel` through `Abi.run`), and the **proof** group is the `Sim` module whose proof the rule feeds. A mutant that one group alone kills is `SURVIVED-ONE-GROUP` and fails the run. All fifteen are killed (the first error of each group, from the run of `scripts/proofs-mutants.sh`):
+
+| Mutant | Rule broken | Case group (first error) | Proof group (first error) |
+|---|---|---|---|
+| v01 rows-length-unchecked | Rows body length not checked | `VerifierCases.lean:289` | `Sim/StepRows.lean:131` |
+| v02 unknown-tag-skipped | a frame with tag bit 15 is skipped | `VerifierKillCases.lean:37` | `Sim/StepFrames.lean:165` |
+| v03 width-strict-bound | `width < max_width` | `VerifierCases.lean:380` | `Sim/StepHeader.lean:314` |
+| v04 pixels-bound-removed | `width × height ≤ max_pixels` dropped | `VerifierCases.lean:280` | `Sim/StepHeader.lean:307` |
+| v05 stray-pdi-accepted | a PDI with no open isolate | `VerifierCases.lean:309` | `Sim/TextBridge.lean:113` |
+| v06 zwj-checks-next | ZWJ reads the next code point | `VerifierCases.lean:180` | `Sim/TextBridge.lean:51` |
+| v07 zwnj-no-transparent-skip | ZWNJ right context does not skip T | `VerifierKillCases.lean:44` | `Sim/TextBridge.lean:57` |
+| v08 frame-after-end-accepted | a frame after End is accepted | `VerifierCases.lean:219` | `Sim/Run.lean:182` |
+| v09 finish-without-end | `finish` ignores the phase | `VerifierCases.lean:218` | `Sim/Run.lean:52` |
+| v10 meta-order-nonstrict | Meta ids may repeat | `VerifierCases.lean:297` | `Sim/StepMeta.lean:68` |
+| v11 gcd-check-removed | rational fields not reduced | `VerifierCases.lean:298` | `Sim/Gcd.lean:199` |
+| v12 meta-mask-check-removed | a field's bit in `meta_fields` not checked | `VerifierMaskCases.lean:52` | `Sim/StepMeta.lean:191` |
+| v13 meta-mask-bit-id | the mask tested at bit `id` | `VerifierCases.lean:191` | `Sim/StepMeta.lean:191` |
+| v14 mask-bits-14-15-unchecked | the reserved bits of `meta_fields` | `VerifierMaskCases.lean:103` | `Sim/Params.lean:59` |
+| v15 mode-mask-one-way | the mode/mask equivalence one-way | `VerifierMaskCases.lean:94` | `Sim/Params.lean:59` |
+
+No mutant is killed by its proof alone or its case alone: the table is the evidence that each rule is both tested and proved. The two cases of `VerifierKillCases.lean` exist because no existing case refuses an unknown tag (v02) or accepts a ZWNJ across a transparent mark (v07); the others reuse the existing case files. The run is about seven minutes with three workers.
+
 ## 6. Fallback conditions (ADR-0004 decision 7)
 
 `make proofs-measure` (`scripts/proofs.sh measure`, #87) prints one `key=value` line per key.
@@ -322,10 +344,11 @@ The first run killed s06 and s10 outside their listed files. In each, a proof br
 | F3 | module over **1 MiB**, one step over **4,000,000 fuel**, or over **10×** the Rust reference compiled to wasm on the same case | `wasm_bytes`; `max_step_fuel` and `ratio_vs_rust` are the maximum over the worst-case family and the fuzz corpus, under the pinned wasmtime and the engine of `images-ir.md` §6.1. The family: 1,024-byte text of 4-byte scalars; depth-4 isolates; the longest `T` run; the longest run of `Maybe` marks; a refused 4,096-byte frame; a `Rows` frame of `8 + BAND_BYTES` | escalate | Measured by `scripts/verifier-smoke.py` group vi at #178 (attempt 2): `wasm_bytes` 233,842, 0 imports, 1 MiB memory (#245: 132,998; the trees are code now, not data). The first call of an instance, which runs the module's initialisers and builds the literal range trees, is **589,588** fuel: 15 % of the gate (of which 36,018 is the module's own initialisation and 537,254 the 2,786 tree nodes; #245: 3,255,649 with the trees built from the lists, and the list build measured 3,878,247 at #178 before task C). The worst warm step is **2,700,861** fuel (1,024 one-byte ASCII scalars, 68 % of the gate; #245: 2,539,271; the rise of about 130,000 is the `Carry` that the verifier now allocates per code point). The worst step of a fresh document, the first Meta step on a fresh instance for the worst family, is **2,715,012** fuel, and it is gated on its own. Other families: 4-byte emoji 983,101; CJK B 1,001,277; CJK G 959,037; combining U+0316 1,552,632; longest U+0301 run (accepted) 2,328,330; ZWNJ 1,670,140; VS16 1,174,481; 1,024 U+0020 2,700,861; Hangul run (341 syllables) 1,275,983; depth-4 isolates 981,441; longest `T` run 1,801,162; refused 4,096-byte frame 1,118,639. The gate is enforced on the worst warm step, on the first call, on the first document's step and on the largest call of the whole run. Before #245 the worst step was 30,359,361 fuel (1,024 4-byte scalars, U+30000) and the first call 34,132. The `Rows` family and `ratio_vs_rust` are #87's |
 | F4 | no independent oracle within **10 working days** of the first commit of `proofs/OpenCDR/Verifier.lean` | `oracle_present` (1 when the Rust reference differential runs and passes); `oracle_age_days`; `oracle_cases` (named theorems under `OpenCDR.Verifier.Cases`; slice 3 adds the counting command) | escalates, never red (ADR-0004 decision 7; measure-only in `make proofs-measure`) | #87 and slice 4 |
 | F5 | the arena high-water mark grows at all with frame count (`hw_1m > hw_1k`), or exceeds **50 %** of the arena | `arena_bytes`, `hw_1k`, `hw_1m` (after 2¹⁰ and 2²⁰ frames), `hw_max` (worst-case family and fuzz corpus) | red | Measured by `scripts/verifier-smoke.py` group vii at #178 (attempt 2). `arena_bytes` 655,360 (640 KiB, `runtime/runtime.c`): the persistent region is 160 KiB, its top 137,512 bytes after initialisation (**83.9 %** of the region; the 2,786 tree nodes take 133,728 of them, in 48-byte blocks); the transient region is 480 KiB (491,520 bytes), its peak 123,736 bytes (**25.2 %** of it: the per-frame bound of group vii is 75 % of the transient region, `TRANSIENT_GATE`, and this is well inside it; one 1,024-byte ASCII frame; a refused 4,096-byte frame, 123,368). **The 50 % bound applies to the whole high-water**, persistent top plus transient peak: 261,248 bytes, **39.9 %** of the arena. #245: 524,288 bytes (512 KiB), persistent top 106,104, transient peak 123,680, whole 229,784 (43.8 %). Before #245: 262,144 bytes, persistent top 1,544, transient peak 123,680, whole 125,224 (47.8 %). `hw_1k`, `hw_1m` (the growth probe) and `hw_max` over the fuzz corpus are #87's |
-| F6 | any hostile field value traps instead of returning a non-zero code, unfixed within **10 working days** | `u32_traps`: 2³¹ and 2³²−1 in every `u32` field, 2⁶³ and 2⁶⁴−1 in `max_pixels` and in the `meta_fields` word (#181); must be `0` | red on `u32_traps > 0` | #87; oversize allocations trapped as designed |
+| F6 | any hostile field value traps instead of returning a non-zero code, unfixed within **10 working days** | `hostile_traps` and `hostile_accepted` over the probes listed by `hostile_fields` (#275 D2): 2³¹ and 2³²−1 in each header `u32` field (width, height, frame_count, loop_count, meta_count, page_count) and in the params' `max_width` and `max_height`; 2⁶³ and 2⁶⁴−1 in `max_pixels` and in the `meta_fields` word (#181); 2³¹, 2³²−1, 2⁶³ and 2⁶⁴−1 as the `len` of `opencdr_verify_step` (must refuse); one Meta frame whose `byte_len` is 2³²−1 (must refuse). Both keys must be `0`. The `u16` header fields (layout, colour space) are not probed: their range is the whole `u16`, which the verifier reads by its width | red on `hostile_traps > 0` or `hostile_accepted > 0` | #87; oversize allocations trapped as designed |
 
 Notes on the rows:
 
+- **Measured (#275 D2, `make proofs-measure`, one run on this machine).** F1: `diff_unexplained=0` over 20,000 fresh streams and the 3,000 committed vectors. F2: `trusted_c_lines=408`, `leanh_functions=9` (the lean-symbol rows of the link map's In column; the count of 11 in the table above is from the task-C method, and the two are not reconciled), `object_kinds=3`. F3: `wasm_bytes=233,842`, `max_step_fuel=2,715,012` (the first document), `first_call_fuel=589,588`; `ratio_vs_rust` needs #133. F4: `oracle_present=0`, `oracle_age_days=1` (working days since 2026-12-05), `oracle_cases=242`. F5: `arena_bytes=655,360`, `hw_max=261,248`, `hw_1k=hw_1m=163,680` (`hw_growth=0`: no growth with frame count). F6: `hostile_traps=0` and `hostile_accepted=0` over 25 probes (the fields are listed in the F6 row and in the `hostile_fields` line). Escalations: none.
 - **F4.** A missing oracle is first a staffing problem. F4 is an oracle row: it escalates and never turns `make proofs` red (ADR-0004 decision 7; the earlier "red" cell is corrected here). Rust + Aeneas would need an independent check too, so the strategist re-plans slice 4 before considering a switch.
 - **Proof effort is not a trigger.** Aeneas would need the same T1–T5 over translated Rust, with a larger trusted base.
 - **What Aeneas measured on the toy, for comparison.** `return` inside a loop was refused, `from_le_bytes` is an unmodelled external, Mathlib takes 7.0 GB, and no T2 proof exists.
@@ -334,7 +357,7 @@ Notes on the rows:
 
 ```console
 $ make proofs           # scripts/proofs.sh: the nine steps below, cheapest first, stopping at the first failure
-$ make proofs-measure   # the keys of §6: not a target yet (#275 slice D2)
+$ make proofs-measure   # the keys of §6, one key=value line each (the nightly job's summary)
 ```
 
 `make proofs` (#275) runs, in order:
@@ -347,13 +370,15 @@ $ make proofs-measure   # the keys of §6: not a target yet (#275 slice D2)
 6. **gate**: `lake env lean Gate.lean` prints exactly the eight `gate checked` lines, in order, then `package axioms: 2000 theorems use only the standard axioms` (the belt: a package module can override `#gate_check` with its own syntax, so the report of step 5 is the check).
 7. **kernel**: `leanchecker` replays every module Lake built (every `.olean`, the checker included), except the umbrella `OpenCDR`, which must hold imports only. Every import of every source file must be Lean, Init, Std, Lake or a module Lake built, and a built module without a source file fails the step.
 8. **tables**: `tools/gen_ucd_tables.py --check` (the Lean tables are the pinned UCD 18.0.0 generation).
-9. **mutants**: `scripts/proofs-mutants.sh`, every spec mutant of `proofs/mutants/` killed (D2 adds the verifier column). Each patch is applied to its own scratch copy of `proofs/` (the build products copied too), and only the modules its `Killed-by:` line names are built: three workers, `lake build <modules>`. The kill rule is unchanged: a build failure whose first error is in a named file is a kill; a failure elsewhere is OUTSIDE; a pass is SURVIVED. The 27 spec mutants: the full default build took 1147 s on one run; the targeted build took 135 s, with all 27 killers (location and statement) identical.
+9. **mutants**: `scripts/proofs-mutants.sh`, every spec mutant of `proofs/mutants/` killed (the verifier column, `v01`–`v15`, is in section 5 since #275 D2). Each patch is applied to its own scratch copy of `proofs/` (the build products copied too), and only the modules its `Killed-by:` line names are built: three workers, `lake build <modules>`. The kill rule is unchanged: a build failure whose first error is in a named file is a kill; a failure elsewhere is OUTSIDE; a pass is SURVIVED. The 27 spec mutants: the full default build took 1147 s on one run; the targeted build took 135 s, with all 27 killers (location and statement) identical.
 10. **verifier**: `dist/verifier/verifier.wasm` is current; the step reports `rebuilt` when the stamp or the module changed across its `make` call, and `current` otherwise.
 11. **pins**: the pinned files still hash to what step 2 recorded; a rewrite during the run fails here.
 
 **What the gate does not settle.** Building the package elaborates every unpinned file under `proofs/`, and elaboration runs arbitrary code. Steps 3 to 5 are built to keep that code from deciding the verdict (an out-of-tree checker over the oleans, and the build's process group killed when the build ends); a child that calls `setsid()` escapes the group, and a kernel-valid olean that changes nothing the checker reads passes. Unpinned sources need a human review before merge (owner decision #312 on who signs the pinned files).
 
 `--only STEP` runs one step as a development aid; its summary says it is not a gate result. `make proofs` runs no flag.
+
+`make proofs-measure` (#275 D2) is the measurement of section 6: it reads the build's smoke output (checked against the module's sha256) and probes the shipped module, and prints one `key=value` line per key. It is not part of `make proofs`; the nightly job puts its output in the job summary.
 
 - **#87 writes** `proofs/OpenCDR/Verifier.lean`, importing `Wire`, `Tables` and `Abi` only (`Tables/V1.lean` imports `Tables` only; Gate excludes `Spec` and `Text` from both). It defines `build : Tables → VerifierAbi`, `certified`, `tables_wellFormed`, the `@[export]` wrappers and `exports_eq`.
 - **The C runtime and glue** go in `crates/opencdr-verifier/runtime/`.

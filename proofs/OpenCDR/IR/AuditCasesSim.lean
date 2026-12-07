@@ -1,4 +1,5 @@
 import OpenCDR.Audit
+import OpenCDR.IR.VerifierKillCases
 import OpenCDR.IR.Proofs.Sim.Run
 import OpenCDR.IR.Proofs.Sim.StepRows
 import OpenCDR.IR.Proofs.Sim.Anims
@@ -75,5 +76,9 @@ namespace OpenCDR.IR.AuditCases
 #assert_standard_axioms OpenCDR.Verifier.gray8_safe
 #assert_standard_axioms OpenCDR.Verifier.exports_eq
 #assert_standard_axioms OpenCDR.Verifier.exported_certified
+
+/-! The kill cases of the verifier mutants v02 and v07 (#275 D2) import neither the verifier's proofs (the `Sim` modules) nor the
+certificate. The spec's own proofs (`Canonical`, `Bidi`) come in through `Cases` and are not the verifier's. -/
+#assert_imports_exclude_prefix OpenCDR.IR.VerifierKillCases [OpenCDR.IR.Proofs.Sim, OpenCDR.Certified, OpenCDR.Exports]
 
 end OpenCDR.IR.AuditCases

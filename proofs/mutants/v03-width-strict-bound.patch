@@ -1,0 +1,15 @@
+Mutant: Header: the width bound is strict (width < max_width), so a width equal to the limit is refused
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/StepHeader.lean
+Why: a document the policy allows is refused: T2 (completeness) fails at the boundary
+
+--- a/OpenCDR/IR/Verifier/Machine.lean
++++ b/OpenCDR/IR/Verifier/Machine.lean
+@@ -118,7 +118,7 @@
+   else
+     need (decide (pc = 0) && decide (mc = 0) && decide (layout = m.layout))
+   need (decide (cs = p.colour) && colourFits cs layout)
+-  need (leW 1 width && leW width p.maxWidth && leW 1 height && leW height p.maxHeight)
++  need (leW 1 width && ltW width p.maxWidth && leW 1 height && leW height p.maxHeight)
+   need (leW (width * height) p.maxPixels)
+   need (decide (fc ≠ 0) && (decide (fc = 1) || p.animation))
+   need (if decide (fc = 1) then decide (loop = 0) else leW loop maxLoop)

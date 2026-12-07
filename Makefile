@@ -36,7 +36,7 @@ endef
         rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests deny notices coverage mutants \
         py-format py-lint host-test cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier proofs \
-        docs-check docs-serve tables-check tables-exhaustive
+        docs-check docs-serve tables-check tables-exhaustive proofs-measure
 
 help: ## Show available Make targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -192,6 +192,9 @@ verifier: $(VERIFIER_STAMP) ## Verifier wasm, forced: two clean builds, smoke te
 # it when stale, after the cheap steps have run.
 proofs: ## The Lean gate: toolchain and statement pins, lake build --wfail, checker, Gate replay, kernel replay, tables, spec mutants, verifier (scripts/proofs.sh)
 	bash scripts/proofs.sh
+
+proofs-measure: $(VERIFIER_WASM) ## The measured keys of the fallback conditions F1-F6 (ir-proofs.md section 6), one key=value line each (scripts/proofs-measure.py; the nightly job's summary)
+	$(UV) run --no-project scripts/proofs-measure.py
 
 wiring-report: # Non-failing status of the stub gates (part of fast-check)
 	@for g in $(GATES); do if [ -f scripts/$$g.sh ]; then s=wired; else s="NOT WIRED"; fi; printf '  gate %-10s %s\n' $$g "$$s"; done

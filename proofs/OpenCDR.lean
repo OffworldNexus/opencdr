@@ -14,6 +14,7 @@ import OpenCDR.Verifier
 import OpenCDR.IR.VerifierCases
 import OpenCDR.IR.VerifierMaskCases
 import OpenCDR.IR.VerifierMaybeCases
+import OpenCDR.IR.VerifierKillCases
 import OpenCDR.IR.Proofs.Sim.Words
 import OpenCDR.IR.Proofs.Sim.Gcd
 import OpenCDR.IR.Proofs.Sim.Params

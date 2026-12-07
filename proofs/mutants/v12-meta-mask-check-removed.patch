@@ -1,0 +1,15 @@
+Mutant: Meta frame: the field's bit in meta_fields is not checked
+Killed-by: case=OpenCDR/IR/VerifierMaskCases.lean proof=OpenCDR/IR/Proofs/Sim/StepMeta.lean
+Why: a field the params' mask does not admit reaches the encoder (ADR-0004 decision 1, #181)
+
+--- a/OpenCDR/IR/Verifier/Machine.lean
++++ b/OpenCDR/IR/Verifier/Machine.lean
+@@ -144,7 +144,7 @@
+   need (decide (tag = tagMeta) && ltW m.metaDone m.metaCount)
+   let id ← metaFrameOk L fr len m.lastMeta
+   -- the field's bit must be in the mask (#181): bit `id − 1`; the `1 ≤ id` test is local
+-  need (leW 1 id && decide (((p.metaMask >>> (id - 1)) &&& 1) = 1))
++  need (leW 1 id)
+   let done := m.metaDone + 1
+   pure { m with metaDone := done, lastMeta := id,
+                 phase := if decide (done = m.metaCount) then phaseStart else phaseMeta }

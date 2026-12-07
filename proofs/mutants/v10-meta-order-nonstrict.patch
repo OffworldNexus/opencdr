@@ -1,0 +1,15 @@
+Mutant: Meta order: the ids may repeat (id >= the last id is accepted)
+Killed-by: case=OpenCDR/IR/VerifierCases.lean proof=OpenCDR/IR/Proofs/Sim/StepMeta.lean
+Why: a repeated metadata field is accepted: the canonical order of the fields, which the encoder relies on, is not enforced
+
+--- a/OpenCDR/IR/Verifier/Meta.lean
++++ b/OpenCDR/IR/Verifier/Meta.lean
+@@ -143,7 +143,7 @@
+ field whose value is valid. Returns the field id. -/
+ def metaFrameOk (L : Lookups) (fr : List UInt8) (len last : UInt64) : Option UInt64 := do
+   let id ← u16At fr 8
+-  need (ltW last id)
++  need (leW last id)
+   let kind ← metaKind id
+   metaValueOk L fr len kind
+   pure id
