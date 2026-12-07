@@ -34,5 +34,8 @@ __pycache__/
 *.profraw
 *.profdata
 
+# A golden test that does not match writes the actual text beside its golden file (tests/common/golden.rs).
+*.actual
+
 # Local agent state (autopilot flag and log), never committed.
 /.opencode/state/

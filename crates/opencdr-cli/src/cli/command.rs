@@ -14,7 +14,8 @@ use crate::render::{ColorChoice, legend};
 /// The heading the policy flags are listed under in every help text.
 pub(crate) const POLICY_HEADING: &str = "policy flags";
 
-const ABOUT: &str = "disarm a file into a fresh one that fits a policy";
+/// What the command is, in one line: the root's about, and the overview's first line after `opencdr: `.
+pub(crate) const ABOUT: &str = "disarm a file into a fresh one that fits a policy";
 
 const DISARM_HELP: &str = "Flags before the first --or form alternative 1; each --or starts the next, and the first \
 alternative that disarms wins. --policy FILE reads the alternatives from a file; flags override it (--name cannot, \
@@ -24,28 +25,21 @@ the output.";
 const BUDGET_HELP: &str = "Prints the memory and fuel a WxH PNG needs under the policy, and the budgets the policy runs \
 under. A figure that is not measured yet prints as unmeasured.";
 
-/// The example commands of `disarm`, shown by its help and by the overview.
+/// The example commands of `disarm`, shown by its help (`help::topic`) and by the overview.
 pub(crate) const DISARM_EXAMPLES: [&str; 3] = [
     "opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048",
     "cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png",
     "opencdr disarm upload.png -o clean.png --policy policy.toml --oversize reject",
 ];
 
-/// The example commands of `budget`, shown by its help and by the overview.
+/// The one budget command line that the usage error and the budget's own examples both print.
+pub(crate) const BUDGET_EXAMPLE: &str = "opencdr budget image 4000x3000";
+
+/// The example commands of `budget`, shown by its help (`help::topic`) and by the overview.
 pub(crate) const BUDGET_EXAMPLES: [&str; 2] = [
-    "opencdr budget image 4000x3000",
+    BUDGET_EXAMPLE,
     "opencdr budget image 4000x3000 --max-memory 128MiB",
 ];
-
-/// An `examples:` block of the given command lines, one per line.
-#[must_use]
-pub(crate) fn examples(lines: &[&str]) -> String {
-    let mut text = String::from("examples:");
-    for line in lines {
-        text.push_str(&format!("\n  {line}"));
-    }
-    text
-}
 
 /// The whole command: `opencdr` with its `disarm`, `budget`, `help` and `completions` subcommands.
 ///
@@ -68,20 +62,6 @@ pub(crate) fn root() -> Command {
         .subcommand(completions())
 }
 
-/// The policy flags alone, rendered as the overview's policy section.
-#[must_use]
-pub(crate) fn policy_help() -> String {
-    Command::new("opencdr")
-        .disable_help_flag(true)
-        .disable_version_flag(true)
-        .help_template(
-            "policy flags (the same keys in policy.toml and in every binding):\n{options}",
-        )
-        .args(policy_args())
-        .render_help()
-        .to_string()
-}
-
 /// Every policy flag, in the order of the key table: one `--key` per key, `--lossless` with an optional value.
 #[must_use]
 pub(crate) fn policy_args() -> Vec<Arg> {
@@ -92,7 +72,6 @@ fn disarm() -> Command {
     Command::new("disarm")
         .about(ABOUT)
         .long_about(DISARM_HELP)
-        .after_help(examples(&DISARM_EXAMPLES))
         .args_override_self(true)
         .arg(subcommand_help())
         .arg(
@@ -137,7 +116,6 @@ fn budget() -> Command {
     Command::new("budget")
         .about("print the memory and fuel an image of a size needs under a policy")
         .long_about(BUDGET_HELP)
-        .after_help(examples(&BUDGET_EXAMPLES))
         .args_override_self(true)
         .arg(subcommand_help())
         .arg(
@@ -202,7 +180,7 @@ pub(crate) fn color_arg() -> Arg {
         .global(true)
         .value_parser(ColorChoice::NAMES)
         .action(ArgAction::Set)
-        .help(format!("colour: {}; a pipe is never coloured", legend()))
+        .help(["colour: ", legend().as_str(), "; a pipe is never coloured"].concat())
 }
 
 /// A flag that takes no value. A repeat is not a conflict (the command sets `args_override_self`).
@@ -247,7 +225,7 @@ fn policy_arg(known: &'static str) -> Arg {
         .action(ArgAction::Append)
         .allow_hyphen_values(true)
         .help_heading(POLICY_HEADING)
-        .help(format!("{values}; default: {default}"));
+        .help([values, "; default: ", default].concat());
     if known == key::LOSSLESS {
         // Bare `--lossless` is `true`; `--lossless=false` is the other value. Only `=` attaches a value (the CLI reads
         // `--lossless true` as `--lossless=true` before clap runs, see `cli::spell_lossless`).

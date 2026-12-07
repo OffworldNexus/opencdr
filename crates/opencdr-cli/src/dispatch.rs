@@ -5,7 +5,7 @@ use std::ffi::OsString;
 
 use crate::args::{Command, Verbosity, usage};
 use crate::exit::{DISARMED, Failure, io_message};
-use crate::render::{Block, Doc, Sink, Stream};
+use crate::render::{Block, Doc, Role, Sink, Stream, Text};
 use crate::streams::{Env, Streams};
 use crate::{budget, cli, disarm};
 
@@ -27,8 +27,14 @@ pub fn run(env: &Env, args: &[OsString], streams: &mut Streams<'_>) -> u8 {
         Err(failure) => return sink.fail(failure),
     };
     match command {
-        Command::Print(text) => print_text(&mut sink, text.trim_end()),
-        Command::Version => print_text(&mut sink, &format!("opencdr {VERSION}")),
+        Command::Print(doc) => print_doc(&mut sink, &doc),
+        Command::Version => print_doc(
+            &mut sink,
+            &Doc::default().with(
+                Verbosity::Quiet,
+                Block::Line(Text::plain("opencdr ").then(Role::Text, VERSION)),
+            ),
+        ),
         Command::Completions(shell) => {
             let script = String::from_utf8_lossy(&cli::script(shell)).into_owned();
             match sink.script(&script) {
@@ -43,11 +49,8 @@ pub fn run(env: &Env, args: &[OsString], streams: &mut Streams<'_>) -> u8 {
     }
 }
 
-/// Prints text the command produces on standard output. Such text is printed at every verbosity.
-fn print_text(sink: &mut Sink<'_, '_>, text: &str) -> u8 {
-    sink.doc(
-        Stream::Stdout,
-        &Doc::default().with(Verbosity::Quiet, Block::code(text)),
-    );
+/// Prints a document the command produces on standard output. Such a document is printed at every verbosity.
+fn print_doc(sink: &mut Sink<'_, '_>, doc: &Doc) -> u8 {
+    sink.doc(Stream::Stdout, doc);
     DISARMED
 }

@@ -10,6 +10,7 @@
 
 mod common;
 
+use common::golden::strip_sgr;
 use common::{MARKER, PIPES, PLAIN, Probe, drive, drive_with, grey_png, marked_png};
 use opencdr::key;
 use opencdr_cli::{Env, Terminal};
@@ -318,8 +319,10 @@ fn host_3_an_error_on_a_terminal_is_coloured_until_no_color_or_term_dumb_turn_it
     Ok(())
 }
 
+/// HOST-3: help and version go to standard output. The version is plain text on a terminal. The help's headings carry
+/// the palette's styles on a terminal (design §7), and `NO_COLOR` takes them away while the words stay the same.
 #[test]
-fn host_3_help_and_version_go_to_standard_output_without_colour() -> TestResult {
+fn host_3_help_and_version_go_to_standard_output_and_colour_follows_the_palette() -> TestResult {
     let terminal = Terminal {
         stdin: true,
         stdout: true,
@@ -335,10 +338,22 @@ fn host_3_help_and_version_go_to_standard_output_without_colour() -> TestResult 
             String::from_utf8_lossy(&version.stdout)
         ));
     }
-    let help = drive(&["help", "disarm"], b"", PLAIN, terminal);
-    let text = String::from_utf8_lossy(&help.stdout).into_owned();
-    if help.status != 0 || !text.contains("--or") || text.contains('\u{1b}') {
-        return Err(format!("help said {text}"));
+    let styled = drive(&["help", "disarm"], b"", PLAIN, terminal);
+    let plain = drive(
+        &["help", "disarm"],
+        b"",
+        Env {
+            no_color: true,
+            ..Env::default()
+        },
+        terminal,
+    );
+    let text = String::from_utf8_lossy(&styled.stdout).into_owned();
+    if styled.status != 0 || !text.contains("--or") || !text.contains('\u{1b}') {
+        return Err(format!("help on a terminal is not styled: {text}"));
+    }
+    if plain.stdout.contains(&0x1b) || strip_sgr(&text) != String::from_utf8_lossy(&plain.stdout) {
+        return Err("NO_COLOR does not give the styled help's words without colour".to_owned());
     }
     Ok(())
 }

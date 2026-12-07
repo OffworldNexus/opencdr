@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use opencdr_cli::{Env, Terminal};
 
-use super::{PIPES, PLAIN, drive};
+use super::{Outcome, PIPES, PLAIN, drive};
 
 /// A standard error that is a terminal, 80 columns wide.
 const TERMINAL: Terminal = Terminal {
@@ -18,6 +18,15 @@ const TERMINAL: Terminal = Terminal {
     stderr_width: Some(80),
 };
 
+/// A standard output that is a terminal, 80 columns wide.
+const STDOUT_TERMINAL: Terminal = Terminal {
+    stdin: false,
+    stdout: true,
+    stderr: false,
+    stdout_width: Some(80),
+    stderr_width: None,
+};
+
 /// The same terminal under `NO_COLOR`.
 const NO_COLOUR: Env = Env {
     no_color: true,
@@ -26,42 +35,96 @@ const NO_COLOUR: Env = Env {
     clicolor_off: false,
 };
 
+/// The stream a golden case prints its text on.
+#[derive(Clone, Copy)]
+enum Printed {
+    /// Standard output: `budget`, the help.
+    Stdout,
+    /// Standard error: the messages.
+    Stderr,
+}
+
 /// One case in the three ways of design §8: pipes, the terminal, and the terminal under `NO_COLOR`. Pipes and the terminal
 /// match their golden files; no escape byte reaches a pipe or `NO_COLOR`; and the terminal without its colour is the
-/// plain text, line for line. Every way gives the same status and standard output.
+/// plain text, line for line. Every way gives the same status and the same text on both streams. The text is standard
+/// error's.
 ///
 /// # Errors
 ///
 /// The first assertion that fails, named.
 pub fn three_ways(id: &str, args: &[&str], input: &[u8]) -> Result<(), String> {
+    ways(id, args, input, Printed::Stderr)
+}
+
+/// The same three ways for a command whose text is standard output (`budget`, the help): the terminal is a standard
+/// output that is a terminal, 80 columns wide.
+///
+/// # Errors
+///
+/// The first assertion that fails, named.
+pub fn three_ways_stdout(id: &str, args: &[&str]) -> Result<(), String> {
+    ways(id, args, b"", Printed::Stdout)
+}
+
+fn ways(id: &str, args: &[&str], input: &[u8], printed: Printed) -> Result<(), String> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("golden");
+    let (terminal, ext) = match printed {
+        Printed::Stdout => (STDOUT_TERMINAL, "stdout"),
+        Printed::Stderr => (TERMINAL, "stderr"),
+    };
     let pipes = drive(args, input, PLAIN, PIPES);
-    let styled = drive(args, input, PLAIN, TERMINAL);
-    let plain = drive(args, input, NO_COLOUR, TERMINAL);
+    let styled = drive(args, input, PLAIN, terminal);
+    let plain = drive(args, input, NO_COLOUR, terminal);
     if pipes.status != styled.status || styled.status != plain.status {
         return Err(format!("{id}: the three ways exit differently"));
     }
-    if pipes.stdout != styled.stdout || styled.stdout != plain.stdout {
+    // The stream a case does not print on stays empty in every way. The text on the other stream is compared below.
+    let silent = |outcome: &Outcome| match printed {
+        Printed::Stdout => outcome.stderr.is_empty(),
+        Printed::Stderr => outcome.stdout.is_empty(),
+    };
+    if ![&pipes, &styled, &plain]
+        .iter()
+        .all(|outcome| silent(outcome))
+    {
         return Err(format!(
-            "{id}: the three ways write different standard output"
+            "{id}: a case wrote on the stream it does not print on"
         ));
     }
-    matches(&dir.join(format!("{id}.stderr.txt")), &pipes.stderr)?;
-    matches(&dir.join(format!("{id}.stderr.ansi")), &styled.stderr)?;
-    if !styled.stderr.contains('\u{1b}') {
-        return Err(format!("{id}: the terminal's error carries no colour"));
+    let (pipe_text, styled_text, plain_text) = (
+        text(&pipes, printed),
+        text(&styled, printed),
+        text(&plain, printed),
+    );
+    matches(&dir.join(format!("{id}.{ext}.txt")), &pipe_text)?;
+    matches(&dir.join(format!("{id}.{ext}.ansi")), &styled_text)?;
+    if !styled_text.contains('\u{1b}') {
+        return Err(format!("{id}: the terminal's text carries no colour"));
     }
-    if pipes.stderr.contains('\u{1b}') || plain.stderr.contains('\u{1b}') {
+    if has_escape(&pipes) || has_escape(&plain) {
         return Err(format!("{id}: an escape byte reached a pipe or NO_COLOR"));
     }
-    if strip_sgr(&styled.stderr) != plain.stderr {
+    if strip_sgr(&styled_text) != plain_text {
         return Err(format!(
             "{id}: the terminal's text without its colour is not the plain text"
         ));
     }
     Ok(())
+}
+
+/// The text a case printed on `printed`.
+fn text(outcome: &Outcome, printed: Printed) -> String {
+    match printed {
+        Printed::Stdout => String::from_utf8_lossy(&outcome.stdout).into_owned(),
+        Printed::Stderr => outcome.stderr.clone(),
+    }
+}
+
+/// Whether either stream of a run carries an escape byte.
+fn has_escape(outcome: &Outcome) -> bool {
+    outcome.stdout.contains(&0x1b) || outcome.stderr.contains('\u{1b}')
 }
 
 /// Compares `actual` with the golden file at `path`.

@@ -9,7 +9,7 @@ use clap::ArgMatches;
 use opencdr::key;
 
 use crate::args::{
-    BUDGET_SHAPE, Budget, Command, Disarm, Group, ONE_INPUT, ONE_INPUT_CHANGE, Shell, Verbosity,
+    Budget, Command, Disarm, Group, ONE_INPUT, ONE_INPUT_CHANGE, Shell, Verbosity, budget_shape,
     shown, usage,
 };
 use crate::exit::Failure;
@@ -57,7 +57,7 @@ fn disarm(matches: &ArgMatches) -> Result<Disarm, Message> {
 fn budget(matches: &ArgMatches) -> Result<Budget, Message> {
     let (Some(kind), Some(size)) = (text(matches, "budget_kind"), text(matches, "budget_size"))
     else {
-        return Err(usage(BUDGET_SHAPE));
+        return Err(usage(budget_shape()));
     };
     if kind != "image" {
         return Err(

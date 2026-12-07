@@ -33,10 +33,12 @@ pub fn read_input(path: Option<&str>, stdin: &mut dyn Read, cap: u64) -> Result<
     match path {
         Some(path) if path != "-" => {
             let mut file = File::open(path).map_err(|_| {
-                Failure::usage(
-                    usage("cannot read the input file")
-                        .row(Label::CHANGE, Text::plain("check the path")),
-                )
+                Failure::usage(usage("cannot read the input file").row(
+                    Label::CHANGE,
+                    Text::plain(
+                        "pass an existing, readable file as INPUT, or pipe it to standard input",
+                    ),
+                ))
             })?;
             let hint = match file.metadata() {
                 Ok(metadata) if metadata.is_file() => metadata.len(),
@@ -69,7 +71,12 @@ mod tests {
         let mut endless = std::io::repeat(7);
         let bytes = read_capped(&mut endless, 1024, 0).map_err(|error| error.to_string())?;
         if bytes.len() != 1025 {
-            return Err(format!("read {} bytes for a 1024-byte cap", bytes.len()));
+            return Err([
+                "read ",
+                bytes.len().to_string().as_str(),
+                " bytes for a 1024-byte cap",
+            ]
+            .concat());
         }
         Ok(())
     }

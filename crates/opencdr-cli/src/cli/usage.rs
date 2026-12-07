@@ -8,7 +8,7 @@ use clap::{Arg, Command};
 use opencdr::key;
 
 use super::{named, takes_value_arg};
-use crate::args::{BUDGET_SHAPE, ONE_INPUT, ONE_INPUT_CHANGE, shown, usage};
+use crate::args::{ONE_INPUT, ONE_INPUT_CHANGE, budget_shape, shown, usage};
 use crate::render::{ColorChoice, Label, Message, Role, Row, Text};
 
 /// The usage message of a clap error. `root` is the whole command; `words` are the arguments the developer typed.
@@ -23,7 +23,7 @@ pub(crate) fn describe(error: &Error, root: &Command, words: &[String]) -> Messa
             unknown_argument(root, scope, words, verb, token)
         }
         ErrorKind::InvalidSubcommand => unknown_command(error, root, words),
-        ErrorKind::MissingRequiredArgument if verb == Some("budget") => usage(BUDGET_SHAPE),
+        ErrorKind::MissingRequiredArgument if verb == Some("budget") => usage(budget_shape()),
         ErrorKind::InvalidValue if flag_token(error, words).as_deref() == Some("--color") => {
             colour_value()
         }
@@ -77,7 +77,7 @@ fn unknown_argument(
 fn unexpected(verb: Option<&str>, scope: &Command, token: &str) -> Message {
     match verb {
         Some("budget") => usage(Text::plain("unexpected argument ").and(shown(token)))
-            .say(Text::plain(BUDGET_SHAPE)),
+            .say(Text::plain(budget_shape())),
         Some("help") => usage("help takes one topic: opencdr help disarm"),
         Some("completions") => usage(Text::plain("unexpected argument ").and(shown(token))).say(
             Text::plain("completions takes one shell: opencdr completions bash"),
@@ -92,13 +92,13 @@ fn unexpected(verb: Option<&str>, scope: &Command, token: &str) -> Message {
 fn flag_named(token: &str, scope: &Command) -> Option<Message> {
     let arg = scope.get_arguments().find(|arg| named(arg, token))?;
     Some(if takes_value_arg(arg) {
-        let message = usage(format!("{token} needs a value"));
+        let message = usage([token, " needs a value"].concat());
         match valid_values(arg) {
             Some(values) => message.row(Label::VALID, Text::plain(values)),
             None => message,
         }
     } else {
-        usage(format!("{token} takes no value"))
+        usage([token, " takes no value"].concat())
     })
 }
 
@@ -125,11 +125,17 @@ fn typed_before_command(root: &Command, words: &[String], token: &str) -> Option
     if owners.is_empty() {
         return None;
     }
+    let owned = listed(&owners);
     Some(
-        usage(format!("unknown option {token}")).say(Text::plain(format!(
-            "{token} is an option of {}: write it after the command name",
-            listed(&owners)
-        ))),
+        usage(["unknown option ", token].concat()).say(Text::plain(
+            [
+                token,
+                " is an option of ",
+                owned.as_str(),
+                ": write it after the command name",
+            ]
+            .concat(),
+        )),
     )
 }
 
@@ -140,7 +146,8 @@ fn unknown_option(token: &str, scope: &Command) -> Message {
     if let Some(known) = key::nearest_long(token.trim_start_matches('-'))
         && key::flag(known) != token
     {
-        message = message.hint(Text::plain(format!("did you mean {}?", key::flag(known))));
+        let flag = key::flag(known);
+        message = message.hint(Text::plain(["did you mean ", flag.as_str(), "?"].concat()));
     }
     message = message.row(Label::CHANGE, Text::plain(change_of(scope)));
     valid_options(message, scope)
@@ -151,7 +158,7 @@ fn change_of(scope: &Command) -> String {
     if scope.get_name() == "opencdr" {
         "run opencdr help for the commands".to_owned()
     } else {
-        format!("run opencdr help {} for its options", scope.get_name())
+        ["run opencdr help ", scope.get_name(), " for its options"].concat()
     }
 }
 
@@ -164,7 +171,7 @@ fn unknown_command(error: &Error, root: &Command, words: &[String]) -> Message {
     if let Some(ContextValue::Strings(names)) = error.get(ContextKind::SuggestedSubcommand)
         && let Some(first) = names.first()
     {
-        message = message.hint(Text::plain(format!("did you mean {first}?")));
+        message = message.hint(Text::plain(["did you mean ", first.as_str(), "?"].concat()));
     }
     let items = root
         .get_subcommands()
@@ -198,7 +205,7 @@ fn valid_values(arg: &Arg) -> Option<String> {
 }
 
 /// The first word a command takes: the first word of the line that names a subcommand, if any.
-fn verb_of<'a>(root: &Command, words: &'a [String]) -> Option<&'a str> {
+pub(super) fn verb_of<'a>(root: &Command, words: &'a [String]) -> Option<&'a str> {
     words
         .iter()
         .map(String::as_str)
@@ -238,21 +245,22 @@ fn flag_part(word: &str) -> &str {
 fn option_line(arg: &Arg) -> String {
     let mut names = Vec::new();
     if let Some(short) = arg.get_short() {
-        names.push(format!("-{short}"));
+        names.push(String::from_iter(['-', short]));
     }
     if let Some(long) = arg.get_long() {
-        names.push(format!("--{long}"));
+        names.push(["--", long].concat());
     }
     let mut line = names.join(", ");
     let optional = arg
         .get_num_args()
         .is_some_and(|range| range.min_values() == 0);
     if let Some(value) = arg.get_value_names().and_then(|values| values.first()) {
+        let value = value.to_string();
         // An optional value is written as the help writes it: `--lossless[=<true|false>]`.
         if optional {
-            line.push_str(&format!("[=<{value}>]"));
+            line.push_str(&["[=<", value.as_str(), ">]"].concat());
         } else {
-            line.push_str(&format!(" {value}"));
+            line.push_str(&[" ", value.as_str()].concat());
         }
     }
     line
@@ -262,7 +270,7 @@ fn option_line(arg: &Arg) -> String {
 fn listed(names: &[&str]) -> String {
     match names.split_last() {
         Some((last, [])) => (*last).to_owned(),
-        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        Some((last, rest)) => [rest.join(", ").as_str(), " and ", *last].concat(),
         None => String::new(),
     }
 }

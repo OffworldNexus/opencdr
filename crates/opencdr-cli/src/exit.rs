@@ -33,12 +33,12 @@ pub const TABLE: &[(u8, &str)] = &[
     (INTERNAL, "internal error: a fault inside OpenCDR"),
 ];
 
-/// A failure the command reports and ends with: its status, its message, and any lines printed after the message.
+/// A failure the command reports and ends with: its status, its message, and the document printed after the message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     status: u8,
     message: Message,
-    detail: Vec<Text>,
+    detail: Doc,
 }
 
 impl Failure {
@@ -47,7 +47,7 @@ impl Failure {
         Self {
             status: USAGE,
             message,
-            detail: Vec::new(),
+            detail: Doc::default(),
         }
     }
 
@@ -56,7 +56,7 @@ impl Failure {
         Self {
             status: IO,
             message,
-            detail: Vec::new(),
+            detail: Doc::default(),
         }
     }
 
@@ -65,13 +65,13 @@ impl Failure {
         Self {
             status: rejected.code().exit_status(),
             message: explain::rejected(rejected),
-            detail: Vec::new(),
+            detail: Doc::default(),
         }
     }
 
-    /// The same failure with `lines` printed after its message, as they are.
-    pub(crate) fn with_detail(mut self, lines: Vec<Text>) -> Self {
-        self.detail = lines;
+    /// The same failure with `detail` printed after its message.
+    pub(crate) fn with_detail(mut self, detail: Doc) -> Self {
+        self.detail = detail;
         self
     }
 
@@ -82,12 +82,9 @@ impl Failure {
 
     /// The failure as a document: its message, then its detail, both printed at every verbosity.
     pub(crate) fn into_doc(self) -> Doc {
-        let doc = Doc::default().with(Verbosity::Quiet, Block::Message(self.message));
-        if self.detail.is_empty() {
-            doc
-        } else {
-            doc.with(Verbosity::Quiet, Block::Code(self.detail))
-        }
+        Doc::default()
+            .with(Verbosity::Quiet, Block::Message(self.message))
+            .and(self.detail)
     }
 }
 

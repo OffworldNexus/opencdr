@@ -160,11 +160,7 @@ mod tests {
             ),
         ];
         for (choice, env, terminal, expected) in rows {
-            assert_eq!(
-                mode(choice, env, terminal),
-                expected,
-                "{choice:?} {env:?} terminal {terminal}"
-            );
+            assert_eq!(mode(choice, env, terminal), expected);
         }
     }
 

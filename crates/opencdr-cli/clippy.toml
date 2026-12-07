@@ -19,6 +19,11 @@ disallowed-macros = [
     { path = "std::write", reason = "write through render::Sink" },
     { path = "std::writeln", reason = "write through render::Sink" },
     { path = "std::dbg", reason = "no debug output in the CLI" },
+    # Task C: every text is a Doc built from Text (of, then, and) or a Cow; layout belongs to tabled and textwrap.
+    { path = "std::format", reason = "build the text from Text (of, then, and) or a Cow, never with format!" },
+    { path = "alloc::format", reason = "build the text from Text (of, then, and) or a Cow, never with format!" },
+    { path = "std::format_args", reason = "build the text from Text (of, then, and) or a Cow, never with format_args!" },
+    { path = "alloc::format_args", reason = "build the text from Text (of, then, and) or a Cow, never with format_args!", allow-invalid = true },
 ]
 disallowed-methods = [
     { path = "std::io::Write::write", reason = "write through render::Sink" },
@@ -53,4 +58,8 @@ disallowed-methods = [
     { path = "clap::Command::print_long_help", reason = "print through render::Sink; clap's help is rendered as text" },
     { path = "clap::Command::get_matches", reason = "use try_get_matches_from_mut: clap never prints or exits" },
     { path = "clap::Command::get_matches_from", reason = "use try_get_matches_from_mut: clap never prints or exits" },
+    # Task C: layout belongs to tabled and textwrap; a width is never made by repeating a character.
+    { path = "str::repeat", reason = "pad by layout (tabled, textwrap), never by repeating a character" },
+    { path = "std::iter::repeat", reason = "pad by layout (tabled, textwrap), never by repeating a character" },
+    { path = "std::iter::repeat_n", reason = "pad by layout (tabled, textwrap), never by repeating a character" },
 ]

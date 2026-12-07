@@ -1,0 +1,18 @@
+budget: image 4000x3000, PNG; worst case: interlaced, 8 bytes per pixel, input at its cap
+decoder memory     unmeasured
+verifier memory    ceiling 1 MiB (not measured)
+encoder memory     unmeasured
+host frame buffer  524296 bytes
+host results       12 bytes
+IR bytes           depends on the input size
+fuel: decoder      unmeasured
+fuel: verifier     unmeasured
+fuel: encoder      unmeasured
+
+budgets            the policy's own value, else the default
+max_input_bytes    256 MiB
+max_ir_bytes       1 GiB
+max_output_bytes   256 MiB
+max_memory         256 MiB per VM
+max_fuel           2^36 units (68,719,476,736) per VM
+max_time           30 s per attempt

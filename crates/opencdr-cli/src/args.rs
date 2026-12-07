@@ -1,13 +1,13 @@
 //! What the command line asks for, once clap has read it (`cli` builds these), and the usage error a command line gets.
 //! Nothing here parses an argument: the flags are clap's, generated from the policy's key table.
 
-use crate::render::{Level, Message, Text};
+use crate::render::{Doc, Level, Message, Text};
 
 /// What the command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
-    /// Text for standard output with exit 0: the overview, or one command's help.
-    Print(String),
+    /// A document for standard output with exit 0: the overview, or one command's help.
+    Print(Doc),
     /// `--version`.
     Version,
     /// `disarm`.
@@ -103,9 +103,15 @@ impl Shell {
     }
 }
 
-/// The shape of `budget`, as its usage errors say it: one kind and one size.
-pub(crate) const BUDGET_SHAPE: &str =
-    "budget takes a kind and a size: opencdr budget image 4000x3000";
+/// The shape of `budget`, as its usage errors say it: one kind and one size, with the budget example.
+#[must_use]
+pub(crate) fn budget_shape() -> String {
+    [
+        "budget takes a kind and a size: ",
+        crate::cli::BUDGET_EXAMPLE,
+    ]
+    .concat()
+}
 
 /// The one-input rule of `disarm`: its head, and the change that follows it.
 pub(crate) const ONE_INPUT: &str = "one input at most";
@@ -124,7 +130,7 @@ pub(crate) fn usage(what: impl Into<Text>) -> Message {
 pub(crate) fn shown(text: &str) -> Text {
     let printable = text.len() <= 40 && text.bytes().all(|byte| (0x20..=0x7E).contains(&byte));
     if printable {
-        Text::plain(format!("\"{text}\""))
+        Text::plain(["\"", text, "\""].concat())
     } else {
         Text::plain("(not printable)")
     }

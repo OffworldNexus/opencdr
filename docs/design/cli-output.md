@@ -30,8 +30,8 @@ impl Text {
     fn plain(t: impl Into<Cow<'static, str>>) -> Self;  fn of(role: Role, t: impl Into<Cow<'static, str>>) -> Self;
     fn then(self, role: Role, t: impl Into<Cow<'static, str>>) -> Self;  fn and(self, other: Text) -> Self;
 }
-pub(crate) enum Level { Error, Ok, Note }                        // tag word `error` `ok` `note` and its Role
-pub(crate) struct Label(&'static str);                           // WHY, CHANGE, KEY, EXAMPLE, VALID, valid_of("topics")
+pub(crate) enum Level { Error }                                  // tag word `error`; `ok` and `note` come with their producers (task C)
+pub(crate) struct Label(Cow<'static, str>);                      // WHY, CHANGE, KEY, EXAMPLE, VALID, valid_of("topics")
 pub(crate) struct Row { label: Option<Label>, text: Text, items: Vec<Row> }   // items: one INDENT deeper
 pub(crate) struct Message { level: Level, code: Cow<'static, str>, what: Text, rows: Vec<Row> }
 impl Message {
@@ -41,15 +41,15 @@ impl Message {
     fn nested(self, head: Text, rows: Vec<Row>) -> Self;  // one alternative of no-alternative-accepted
 }
 pub(crate) enum Block { Message(Message), Code(Vec<Text>),             // task B
-                        Line(Text), Pairs(Vec<(Text, Text)>), Table(Table), Section(Text, Vec<Shown>) } // task C
-pub(crate) struct Table { header: Vec<Text>, rows: Vec<Vec<Text>> }    // empty header: none printed
+                        Line(Text), Pairs(Vec<(Text, Text)>), Table(Table), Section(Text, Doc) } // task C: a section's blocks are a Doc, so the verbosity filter is the same at every depth
+pub(crate) struct Table(Vec<Vec<Text>>);                         // rows of cells; no header row yet (no table needs one)
 pub(crate) struct Shown { at: Verbosity, block: Block }
 pub(crate) struct Doc(Vec<Shown>);   // Doc::new().with(Verbosity::Quiet, Block::Message(m))
 ```
 
 **Text is safe by construction.** Every span replaces each character that `opencdr_ir::tables::text::class` does not class `Allowed` with U+FFFD. That table is the pinned, proven table the verifier uses for metadata text, so this covers C0, DEL, C1, `\n`, bidi overrides and isolates, zero-width characters, U+2028/2029 and tag characters. It also cuts a span at 512 characters with `…`. The palette is therefore the only source of escape sequences, and multi-line output is `Block`s and `Row`s, never a line break in a span. Typed words still enter through `shown()` (40 or fewer printable ASCII bytes).
 
-**Message layout.** The head is the level tag, then `[`, the code, `]: ` and `what`. Each row is `label: text`, or the bare text for a hint. The renderer fills each line with `textwrap` (`initial_indent` and `subsequent_indent` are both `INDENT`) and indents nested `items` with `textwrap::indent`. No label is padded to a column, and a continuation line never indents by label width. A lone `valid …:` list is one row joined with `, `, which textwrap wraps; it is never one line per item. Plain text therefore stays `error[code]: what` / `  why: …` / `  change: …`, byte-identical to `Rejected::render()` on every host (R6, Q2). `Code` lines are never wrapped: they are commands to copy, indented by `INDENT` only.
+**Message layout.** The head is the level tag, then `[`, the code, `]: ` and `what`. Each row is `label: text`, or the bare text for a hint. The renderer wraps each line with `textwrap` over the spans, painting each wrapped line from the spans it covers, so a style closes on the line it opens (`initial_indent` and `subsequent_indent` are both `INDENT`), and indents nested `items` with `textwrap::indent`. No label is padded to a column, and a continuation line never indents by label width. A lone `valid …:` list is one row joined with `, `, which textwrap wraps; it is never one line per item. Plain text therefore stays `error[code]: what` / `  why: …` / `  change: …`, byte-identical to `Rejected::render()` on every host (R6, Q2). `Code` lines are never wrapped: they are commands to copy, indented by `INDENT` only.
 
 ## 2. Palette (`render/palette.rs`)
 
@@ -97,11 +97,11 @@ The result line comes only from the verified output (geometry, format, byte leng
 ## 5. Layout libraries
 
 The decisive requirement is ANSI-aware width, so styled and plain layouts are identical.
-- **`tabled`** (MIT, `default-features = false, features = ["std", "ansi"]`) lays out Pairs and Tables. With `ansi`, papergrid measures only `ansitok` text tokens (`util::string::get_line_width`). It brings papergrid, ansi-str, ansitok and unicode-width, and no terminal crate. Settings: `Style::empty()`, `Padding::zero()`, a right padding of `GAP` on every column but the last, and `Width::wrap(w).keep_words(true)` with `PriorityMax` when a width is set.
+- **`tabled`** (MIT, `default-features = false, features = ["std", "ansi"]`) lays out Pairs and Tables. With `ansi`, papergrid measures only `ansitok` text tokens (`util::string::get_line_width`). It brings papergrid, ansi-str, ansitok and unicode-width, and no terminal crate. Cells are wrapped before tabled sees them, by textwrap over the spans (see *Constants*), and each column is narrowed by its widest cell first until the table fits. tabled's own `Width::wrap` is not used: with `keep_words` it leaves the break space at the start of a continuation line whenever a line fills its column exactly. Settings: `Style::empty()`, `Padding::zero()`, and a right padding of `GAP` on every column but the last.
 - **`textwrap`** (MIT, `default-features = false, features = ["unicode-width"]`; the defaults pull `icu_segmenter`) lays out lines and messages. Its `core::display_width` skips ANSI escapes, as its doc examples assert.
 - **Rejected:** `comfy-table`, whose ANSI-aware `custom_styling` forces `tty`, which pulls in crossterm and a second colour system. Also rejected: laying out plain text and re-inserting the styles afterwards, a fragile mapping we would own.
 - **Also used:** `anstyle` (already locked through clap) and `terminal_size` (MIT OR Apache-2.0, `main` only). The FFI `unsafe` in `terminal_size` and in `anstyle-query` is recorded in `Cargo.toml`, next to the `clap_lex` note.
-- **Constants.** `render/layout.rs` holds the only two layout constants: `INDENT: &str = "  "` (the textwrap prefix, never a width) and `GAP: usize = 2`. The renderer trims each line's trailing whitespace, since tabled pads the last column. Escapes close before that padding, so both modes stay equal.
+- **Constants.** `render/layout.rs` holds the layout constants: `INDENT: &str = "  "` (the textwrap prefix, never a width), `GAP: usize = 2`, and `MIN_TABLE_WIDTH = 20`: a stream narrower than that prints its tables unwrapped, so a column too narrow for its words never loses them. The renderer trims each line's trailing whitespace, since tabled pads the last column. Escapes close before that padding, so both modes stay equal.
 
 ## 6. Lint enforcement
 
@@ -117,7 +117,7 @@ The decisive requirement is ANSI-aware width, so styled and plain layouts are id
 
 **Task C bans** `std::format`, `std::format_args`, `str::repeat` and `std::iter::{repeat, repeat_n}`, once every text is a `Doc`. If clippy does not resolve the re-export, the `alloc::` paths are listed too. With no `format!`, no width specifier such as `{:<19}` can exist.
 
-**Exemptions.** Production code exempts exactly four sites with `#[expect(clippy::disallowed_methods, reason = …)]`, never module-wide: `Sink::text`, `Sink::image`, `Sink::file` and `fn main`. An `expect` fails the build when its lint stops firing, so the bans prove they are live. Integration-test crate roots allow both lints. Hand spacing, such as `push(' ')` in a loop, is left to review.
+**Exemptions.** Production code exempts exactly five sites with `#[expect(clippy::disallowed_methods, reason = …)]`, never module-wide: `Sink::emit` (the one writer of text; `doc`, `fail` and `script` go through it), `Sink::image`, `Sink::file`, and in `main.rs` the composition root's `host` (it reads the environment and the terminals) and, on Windows only, its `columns` helper (it reads a console's width). An `expect` fails the build when its lint stops firing, so the bans prove they are live. Integration-test crate roots allow both lints. Hand spacing, such as `push(' ')` in a loop, is left to review.
 
 ## 7. Slices (every file under 500 LOC, every function at most 6 args)
 
@@ -136,7 +136,7 @@ The decisive requirement is ANSI-aware width, so styled and plain layouts are id
   - `Sink` bundles the streams, both `Look`s and the verbosity, so `disarm::finish` has 4 args.
   - `usage_style.rs` and the three `fail`/`say` copies are deleted.
 - **What is not yet migrated** (help, overview, version, budget rows, notes) travels unchanged as `Block::Code` lines, so nothing is dead or bypassed.
-- **Sink rules:** `Sink::image` takes no `Look` and refuses a terminal stdout; it keys on `Terminal.stdout`, never on colour. Completions go through `Sink::text`.
+- **Sink rules:** `Sink::image` takes no `Look` and refuses a terminal stdout; it keys on `Terminal.stdout`, never on colour. Completions go through `Sink::script`, which writes through `Sink::emit`.
 
 **Task C: results, notes, budget, help, goldens, docs.**
 - `Note::code()` and `Note::text()` (`crates/opencdr/src/notes.rs`), with `Display` = `note[{code}]: {text}`.

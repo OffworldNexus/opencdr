@@ -14,10 +14,10 @@ use clap::{Arg, Command as ClapCommand};
 use crate::args::{Command, usage};
 use crate::exit::Failure;
 use crate::help;
-use crate::render::{ColorChoice, Label, Message, Text};
+use crate::render::{ColorChoice, Doc, Label, Message, Text};
 
 pub(crate) use command::{
-    BUDGET_EXAMPLES, DISARM_EXAMPLES, color_arg, examples, policy_help, root,
+    ABOUT, BUDGET_EXAMPLE, BUDGET_EXAMPLES, DISARM_EXAMPLES, color_arg, policy_args, root,
 };
 pub(crate) use complete::script;
 
@@ -37,10 +37,18 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, Failure> {
     match root.try_get_matches_from_mut(argv) {
         Ok(matches) => matches::command(&matches),
         Err(error) if error.kind() == ErrorKind::DisplayHelp => {
-            Ok(Command::Print(error.to_string()))
+            Ok(Command::Print(help_of(args, &root)))
         }
         Err(error) => Err(Failure::usage(usage::describe(&error, &root, args))),
     }
+}
+
+/// The help a `-h` or `--help` asks for: the named command's help (the same document as `help COMMAND`), or the overview
+/// when the line names no command.
+fn help_of(words: &[String], root: &ClapCommand) -> Doc {
+    usage::verb_of(root, words)
+        .and_then(help::topic)
+        .unwrap_or_else(help::overview)
 }
 
 /// The colour choice the words ask for. A usage error prints before the command is parsed, so this reads `--color` with
@@ -119,7 +127,7 @@ fn spell_lossless(words: &[String], root: &ClapCommand) -> Result<Vec<String>, M
         }
         match rest.as_slice().first().map(String::as_str) {
             Some(value @ ("true" | "false")) => {
-                spelled.push(format!("--lossless={value}"));
+                spelled.push(["--lossless=", value].concat());
                 rest.next();
             }
             Some(other) if !other.starts_with('-') => {
@@ -150,8 +158,8 @@ pub(super) fn takes_value_arg(arg: &Arg) -> bool {
 /// Whether an argument is spelled `word`: its `--long` or its `-s` short form.
 pub(super) fn named(arg: &Arg, word: &str) -> bool {
     arg.get_long()
-        .is_some_and(|long| word == format!("--{long}"))
+        .is_some_and(|long| word == ["--", long].concat())
         || arg
             .get_short()
-            .is_some_and(|short| word == format!("-{short}"))
+            .is_some_and(|short| word == String::from_iter(['-', short]))
 }

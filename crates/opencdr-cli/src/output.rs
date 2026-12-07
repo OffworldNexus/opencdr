@@ -72,7 +72,7 @@ pub fn partial_path(target: &Path) -> PathBuf {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "output".to_owned());
-    target.with_file_name(format!(".{name}.partial"))
+    target.with_file_name([".", name.as_str(), ".partial"].concat())
 }
 
 fn write_partial(partial: &Path, bytes: &[u8]) -> Result<(), Failure> {

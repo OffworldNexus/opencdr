@@ -27,11 +27,13 @@ pub(crate) enum Role {
     Text,
     /// The word `error` of a message's tag.
     Error,
-    /// Labels such as `why:` and `change:`, and the headings of lists.
+    /// Labels such as `why:` and `change:`, the headings of sections and the keys of pairs.
     Key,
-    /// A code in its brackets (`[usage]`) and a value that names a setting.
+    /// A code in its brackets (`[usage]`), a command, and a name of a setting or of an environment variable.
     Code,
-    /// A suggestion, dimmed.
+    /// A limit, a size, a count or a figure: a number with its unit.
+    Number,
+    /// A suggestion, or a figure that is not measured: dimmed.
     Hint,
 }
 
@@ -87,11 +89,9 @@ impl Text {
             .collect()
     }
 
-    /// Each line of `text` as a plain text, in order. A line never holds a line break of its own.
-    pub(crate) fn lines(text: &str) -> Vec<Self> {
-        text.split('\n')
-            .map(|line| Self::plain(line.to_owned()))
-            .collect()
+    /// The spans in order, each with its role: what a wrapped line is painted from, piece by piece.
+    pub(super) fn pieces(&self) -> impl Iterator<Item = (Role, &str)> + '_ {
+        self.0.iter().map(|span| (span.role, span.text.as_ref()))
     }
 }
 
@@ -173,7 +173,7 @@ impl Label {
 
     /// `valid <what>`: the choices of a named list, such as `valid topics`.
     pub(crate) fn valid_of(what: &'static str) -> Self {
-        Self(Cow::Owned(format!("valid {what}")))
+        Self(Cow::Owned(String::from("valid ") + what))
     }
 
     fn text(&self) -> Text {
@@ -199,13 +199,12 @@ impl Row {
         }
     }
 
-    /// The row as one line in `mode`, its label first.
-    pub(crate) fn line(&self, mode: Mode) -> String {
-        let text = match &self.label {
+    /// The row as one text, its label first (`label: text`).
+    pub(crate) fn as_text(&self) -> Text {
+        match &self.label {
             Some(label) => label.text().then(Role::Text, ": ").and(self.text.clone()),
             None => self.text.clone(),
-        };
-        text.paint(mode)
+        }
     }
 
     /// The rows nested under this one.
@@ -279,19 +278,37 @@ impl Message {
     }
 }
 
-/// One block of a document: a message, or lines printed as they are (commands to copy, help, notes).
+/// One block of a document. A message and code lines are the first two; a line of text, pairs and a table are laid out
+/// in columns by the renderer; a section is a heading with the blocks under it, one indent deeper.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Block {
     /// A message: the tagged head and its rows, wrapped to the stream's width.
     Message(Message),
-    /// Lines printed as they are, never wrapped.
+    /// Lines printed as they are, never wrapped: commands to copy, and clap's own help.
     Code(Vec<Text>),
+    /// One line of text, wrapped to the stream's width.
+    Line(Text),
+    /// Keys, each with its value after it, the keys aligned in one column.
+    Pairs(Vec<(Text, Text)>),
+    /// Cells in rows, aligned in columns; a cell is wrapped inside its column when the stream has a width.
+    Table(Table),
+    /// A heading, printed in the key role, then the blocks under it, one indent deeper.
+    Section(Text, Doc),
 }
 
-impl Block {
-    /// The lines of `text`, as a code block.
-    pub(crate) fn code(text: &str) -> Self {
-        Self::Code(Text::lines(text))
+/// Rows of cells. Each cell is one `Text`; the renderer aligns the columns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Table(Vec<Vec<Text>>);
+
+impl Table {
+    /// A table of `rows`.
+    pub(crate) fn new(rows: Vec<Vec<Text>>) -> Self {
+        Self(rows)
+    }
+
+    /// The rows, in order.
+    pub(super) fn rows(&self) -> &[Vec<Text>] {
+        &self.0
     }
 }
 
@@ -310,6 +327,12 @@ impl Doc {
     /// This document with one more block, printed at `at` and above.
     pub(crate) fn with(mut self, at: Verbosity, block: Block) -> Self {
         self.0.push(Shown { at, block });
+        self
+    }
+
+    /// This document with the blocks of `other` after its own.
+    pub(crate) fn and(mut self, other: Self) -> Self {
+        self.0.extend(other.0);
         self
     }
 
@@ -337,7 +360,7 @@ mod tests {
     /// A span longer than the cap is cut to it, the last character an ellipsis.
     #[test]
     fn dx_2_a_span_is_cut_at_512_characters_with_an_ellipsis() {
-        let long = "a".repeat(600);
+        let long = vec!["a"; 600].concat();
         let shown = Text::plain(long).paint(Mode::Plain);
         assert_eq!(shown.chars().count(), MAX_SPAN_CHARS);
         assert!(shown.ends_with(ELLIPSIS));

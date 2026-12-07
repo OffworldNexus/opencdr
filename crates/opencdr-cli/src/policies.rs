@@ -92,7 +92,10 @@ fn policy_of(pairs: &[(String, String)]) -> Result<Policy, Message> {
 /// The text of a policy file, read at most to the policy-file's cap.
 fn read_policy(path: &str) -> Result<String, Message> {
     let mut file = File::open(path).map_err(|_| {
-        usage("cannot read the policy file").row(Label::CHANGE, Text::plain("check the path"))
+        usage("cannot read the policy file").row(
+            Label::CHANGE,
+            Text::plain("pass an existing, readable file to --policy FILE"),
+        )
     })?;
     read_policy_text(&mut file).map_err(|error: FileError| file_error(&error))
 }

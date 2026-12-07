@@ -1,0 +1,88 @@
+opencdr: disarm a file into a fresh one that fits a policy
+
+[1musage:[0m
+  opencdr disarm [INPUT|-] [-o OUTPUT|-] [POLICY FLAGS] [--or POLICY FLAGS]...
+  opencdr disarm [INPUT|-] [-o OUTPUT|-] --policy FILE [FLAGS OVERRIDING THE FILE]
+  opencdr budget image WxH [POLICY FLAGS] [--policy FILE]
+  opencdr help [disarm|budget|completions]
+  opencdr completions bash|zsh|fish
+  opencdr --version
+
+[1mexamples:[0m
+  opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048
+  cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png
+  opencdr disarm upload.png -o clean.png --policy policy.toml --oversize reject
+  opencdr budget image 4000x3000
+  opencdr budget image 4000x3000 --max-memory 128MiB
+
+[1mexit status:[0m
+  [35m0[0m  disarmed: the fresh file was written
+  [35m1[0m  I/O error: the input or the output could not be read or written; nothing
+     was replaced
+  [35m2[0m  usage error: stopped before any input was read
+  [35m3[0m  rejected: a limit or the input refused it; the message names the setting to
+     change
+  [35m4[0m  internal error: a fault inside OpenCDR
+
+[1menvironment:[0m
+  [1m[4mNO_COLOR[0m        no colour, when set to a value that is not empty
+  [1m[4mCLICOLOR_FORCE[0m  colour on a terminal, when set to a value other than 0 and
+                  NO_COLOR is not set
+  [1m[4mCLICOLOR[0m        no colour on a terminal, when set to 0
+  [1m[4mTERM=dumb[0m       no colour on a terminal
+
+[1mcolours:[0m
+  [1m[31merror[0m         bold red
+  [1mkey[0m           bold
+  [1m[4mcode[0m          bold underline
+  [35mnumber[0m        magenta
+  [2mhint[0m          dimmed
+  [1m[4m--color WHEN[0m  auto (the default), always or never; always and never override
+                the variables; a pipe is never coloured
+
+[1mpolicy flags (the same keys in policy.toml and in every binding):[0m
+  [1m[4m--name <NAME>[0m                          text of 1 to 64 letters, digits, _ . or
+                                         -, unique in the list; default: its 1-
+                                         based position
+  [1m[4m--kind <KIND>[0m                          image | pages | animation; default:
+                                         none: required in every alternative
+  [1m[4m--input-formats <INPUT_FORMATS>[0m        png, jpeg, gif, webp, bmp, tiff (comma-
+                                         separated); default: every format the
+                                         kind reads
+  [1m[4m--max-dimensions <MAX_DIMENSIONS>[0m      WxH, the box each page is fitted to,
+                                         e.g. 2048x2048; default: the output's
+                                         side limit
+  [1m[4m--max-pixels <MAX_PIXELS>[0m              a count of output pixels per page;
+                                         default: the box's area
+  [1m[4m--oversize <OVERSIZE>[0m                  fit | reject; default: fit: scale a
+                                         page down into its box
+  [1m[4m--channels <CHANNELS>[0m                  auto | gray | gray-alpha | rgb | rgba;
+                                         default: auto: alpha if the source has
+                                         it, else rgb
+  [1m[4m--bit-depth <BIT_DEPTH>[0m                8 | 16; default: 8
+  [1m[4m--color-space <COLOR_SPACE>[0m            srgb | display-p3; default: srgb
+  [1m[4m--tone-mapping <TONE_MAPPING>[0m          none; default: none
+  [1m[4m--background <BACKGROUND>[0m              #RRGGBB | reject; default: #ffffff
+  [1m[4m--metadata <METADATA>[0m                  none | keep (external is not written in
+                                         this release); default: none
+  [1m[4m--metadata-groups <METADATA_GROUPS>[0m    camera, lens, author, capture-time,
+                                         exposure, gps (comma-separated);
+                                         default: none: keep needs one
+  [1m[4m--output-format <OUTPUT_FORMAT>[0m        webp | png | jpeg | tiff (png only in
+                                         this release); default: the first
+                                         offered output that holds the kind (png
+                                         for image and animation in this build;
+                                         tiff for pages)
+  [1m[4m--quality <QUALITY>[0m                    1 to 100, lossy WebP and JPEG; default:
+                                         70 for WebP, 75 for JPEG
+  [1m[4m--lossless[=<true|false>][0m              takes no value: lossless WebP; default:
+                                         false
+  [1m[4m--max-input-bytes <MAX_INPUT_BYTES>[0m    a size such as 64MiB; default: 256 MiB
+  [1m[4m--max-ir-bytes <MAX_IR_BYTES>[0m          a size such as 1GiB; default: 1 GiB
+  [1m[4m--max-output-bytes <MAX_OUTPUT_BYTES>[0m  a size such as 256MiB; default: 256 MiB
+  [1m[4m--max-memory <MAX_MEMORY>[0m              a size such as 256MiB, per VM; default:
+                                         256 MiB per VM
+  [1m[4m--max-fuel <MAX_FUEL>[0m                  a count of fuel units, per VM; default:
+                                         2^36 units (68,719,476,736)
+  [1m[4m--max-time <MAX_TIME>[0m                  a duration such as 10s, per attempt;
+                                         default: 30 s per attempt

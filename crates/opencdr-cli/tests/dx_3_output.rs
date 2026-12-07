@@ -211,3 +211,49 @@ fn dx_3_a_hostile_policy_file_value_never_reaches_standard_error_raw() -> TestRe
     }
     Ok(())
 }
+
+/// DX-3, for standard output: the budget and the help write no escape byte to a pipe, with `--color always` or with no
+/// colour asked for. A standard output that is a terminal is coloured only while no colour variable says otherwise.
+#[test]
+fn dx_3_the_budget_and_the_help_write_no_escape_byte_to_a_pipe_or_without_colour() -> TestResult {
+    let stdout_terminal = Terminal {
+        stdout: true,
+        stdout_width: Some(80),
+        ..Terminal::default()
+    };
+    let rows: [(Env, Terminal, &[&str]); 5] = [
+        (PLAIN, PIPES, &["--color", "always"][..]),
+        (PLAIN, PIPES, &[][..]),
+        (
+            Env {
+                no_color: true,
+                ..Env::default()
+            },
+            stdout_terminal,
+            &[][..],
+        ),
+        (
+            Env {
+                term_dumb: true,
+                ..Env::default()
+            },
+            stdout_terminal,
+            &[][..],
+        ),
+        (PLAIN, stdout_terminal, &["--color", "never"][..]),
+    ];
+    for command in [
+        &["budget", "image", "4000x3000"][..],
+        &["help", "disarm"][..],
+    ] {
+        for (env, terminal, extra) in rows {
+            let mut args: Vec<&str> = extra.to_vec();
+            args.extend_from_slice(command);
+            let outcome = drive(&args, b"", env, terminal);
+            if outcome.stdout.contains(&0x1b) || outcome.stderr.contains('\u{1b}') {
+                return Err(format!("{args:?} wrote an escape byte"));
+            }
+        }
+    }
+    Ok(())
+}

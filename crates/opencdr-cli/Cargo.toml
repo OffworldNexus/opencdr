@@ -43,6 +43,10 @@ clap_complete = "4.6"
 # code, not written here.
 anstyle = "1"
 textwrap = { version = "0.16", default-features = false, features = ["unicode-width"] }
+# The tables (`render/table.rs`): tabled (MIT) lays out Pairs and Tables. With `ansi` its width counts only the visible
+# characters of a cell (papergrid measures `ansitok` text tokens), so a styled cell and its plain text align alike. Its
+# defaults are off: no derive macros, no test helpers.
+tabled = { version = "0.22", default-features = false, features = ["std", "ansi"] }
 # The shared text table (`tables::text::class`): the one pinned table every span is checked against (design §1).
 opencdr-ir = { path = "../opencdr-ir" }
 
