@@ -55,13 +55,13 @@ OpenCDR decodes a file in a sandboxed VM, checks the intermediate representation
 
 ## Memory and fuel for an image size
 
-`opencdr budget image 4000x3000` prints the 4000x3000 row below, figure for figure. Each row is the worst case over every input layout and interlacing, under the default policy. The last column names the figures above a default: raise that budget to disarm such a picture.
+`opencdr budget image 4000x3000` prints the 4000x3000 row below, figure for figure. Each row is the worst case over every input layout and interlacing, under the default policy. Each column is checked against one policy budget: the three memory columns against `max_memory`, the three fuel columns against `max_fuel`, input bytes against `max_input_bytes` and IR bytes against `max_ir_bytes`. The last column names the figures above a default: raise that budget to disarm such a picture.
 
 {{generated:budget_sizes}}
 
 ## Defaults
 
-A policy that names no budget runs under these. Each is the model's worst case for the reference workload, {{generated:reference_description}}, rounded up to a power of two.
+A policy that names no budget runs under these. Each is the model's worst case for the reference workload, {{generated:reference_description}}, rounded up to a power of two. The IR and output-byte defaults cover the widest output, 16-bit RGBA, so an 8-bit output needs about half the 16-bit figure behind either default: `opencdr budget image 4096x4096` prints the 8-bit IR figure, about half the 16-bit one in the table.
 
 {{generated:defaults}}
 
@@ -84,13 +84,16 @@ The ladder has {{generated:ladder_rows}} rows ({{generated:ladder}}). It runs re
 What the figures do not promise:
 
 - Crafted input can cost more than the reference rows. `max_fuel` is what bounds it.
+- The encoder's fuel depends on the pixels it is given, and an attacker chooses them: the costliest content the ladder tried costs 2.4 times noise, so a crafted image can reach `fuel-exceeded`, which fails closed.
+- With the default `max_fuel` of 2^38, the 30 s `max_time` is the bound that fires first on slow machines, so either `fuel-exceeded` or `time-exceeded` can be the answer.
+- The default `max_memory` admits a 4096x4096 picture only in orientation 1: orientations 3 to 8 add `C × P`, about 64 MiB at that size for 4-byte pixels, and are refused as `memory-exceeded`; raise `max_memory` for such inputs.
 - A resized page is bounded from above only: averaging loses the reference content.
-- Not modelled: compressed input spent without output (empty deflate blocks), orientations 3 to 8 (add `C × P` to decoder memory), and colour conversion, which PNG does not do in 0.1.x.
+- Not modelled: compressed input spent without output (empty deflate blocks), orientations 3 to 8 (the bullet above gives their cost), and colour conversion, which PNG does not do in 0.1.x.
 - Fuel units depend on the guest build and the pinned wasmtime. A rebuild is measured again by `make budgets`.
 
 ## Other formats
 
-JPEG, GIF, WebP, BMP and TIFF have formulas but no measurement yet. See [Resource formulas for the other formats](resources-formats.md). Measured for PNG only; the others follow (#283).
+Only PNG has a measured model today; other formats get theirs when they ship.
 
 ## Where next
 

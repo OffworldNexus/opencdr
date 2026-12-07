@@ -1,6 +1,6 @@
-# Resource formulas for the other formats
+# Resource formulas for formats not yet measured (design draft)
 
-The formulas each format's model will use, and the terms every format shares. Measured for PNG only; the others follow (#283). The PNG model, its constants and its defaults are on [Resources](resources.md).
+The formulas each format's model will use, and the terms every format shares. Measured for PNG only; the others follow (#283). The PNG model, its constants and its defaults are on [Resources](../reference/resources.md).
 
 ## How memory scales
 
@@ -48,5 +48,5 @@ Each VM has its own `max_memory`. A document in flight needs at most `4 × max_m
 
 ## Where next
 
-- [Resources](resources.md): the PNG model, its constants, its defaults and how they are checked.
+- [Resources](../reference/resources.md): the PNG model, its constants, its defaults and how they are checked.
 - [Policy](../policy.md): `max_memory`, `max_fuel`, `max_time` and their rejection codes.

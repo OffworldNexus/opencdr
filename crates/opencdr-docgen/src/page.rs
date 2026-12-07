@@ -93,10 +93,15 @@ fn constants_table(calibration: &Calibration) -> Result<String, String> {
     let mut out = String::from("| Symbol | Value | Unit |\n|---|---:|---|\n");
     for constant in Constant::ALL {
         let stored = value_of(calibration, constant)?;
+        let shown = if stored == 0 {
+            "0 (no measurable term)".to_owned()
+        } else {
+            fixed_point(stored, 4)
+        };
         out.push_str(&format!(
             "| `{}` | {} | {} |\n",
             constant.symbol(),
-            fixed_point(stored, 4),
+            shown,
             constant.unit()
         ));
     }
@@ -245,7 +250,7 @@ fn defaults_table() -> Result<String, String> {
         ));
     }
     out.push_str(&format!(
-        "| `max_time` | {} s per attempt | a named backstop, not generated: time is not deterministic (ADR-0003 decision 7) |\n",
+        "| `max_time` | {} s per attempt | a fixed backstop, not generated: wall-clock time is not deterministic |\n",
         DEFAULT_MAX_TIME.as_secs()
     ));
     Ok(out)

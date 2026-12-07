@@ -12,9 +12,20 @@ Each row is one term. A tag says what the term grows with: `band` follows the wi
 
 ## Constants
 
-Each constant is fitted to the ladder. Stored values are fixed-point: the value is the stored integer divided by {{generated:ratio_scale}}, in the unit shown.
+Each constant is fitted to the ladder. Stored values are fixed-point: the value is the stored integer divided by {{generated:ratio_scale}}, in the unit shown. A constant the fit sets to zero has no measurable term on the ladder.
 
 {{generated:constants}}
+
+## How a figure is built
+
+A figure is a fixed part plus each constant times its feature column: the count of that feature for the picture, such as its pixels or its frames. The columns come from the picture's size and layout; the constants come from the table above.
+
+```mermaid
+flowchart LR
+  features["picture features<br/>width, height, layout, interlacing"] --> columns["feature columns<br/>one count per constant"]
+  constants["constants<br/>fitted to the ladder"] --> figure["figure<br/>fixed part + constants × columns"]
+  columns --> figure
+```
 
 ??? note "The rate tables: fuel per pixel, by input and output layout"
 
@@ -23,4 +34,3 @@ Each constant is fitted to the ladder. Stored values are fixed-point: the value 
 ## Where next
 
 - [Resources](resources.md): the figures per image size, the defaults, and how they are checked.
-- [Resource formulas for the other formats](resources-formats.md): the formulas the other formats will use.

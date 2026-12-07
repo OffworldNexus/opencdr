@@ -26,14 +26,14 @@ Each row is one term. A tag says what the term grows with: `band` follows the wi
 
 ## Constants
 
-Each constant is fitted to the ladder. Stored values are fixed-point: the value is the stored integer divided by 65,536, in the unit shown.
+Each constant is fitted to the ladder. Stored values are fixed-point: the value is the stored integer divided by 65,536, in the unit shown. A constant the fit sets to zero has no measurable term on the ladder.
 
 | Symbol | Value | Unit |
 |---|---:|---|
 | `c_dec` | 790,561.5842 | bytes |
 | `k_band` | 2.5931 | ratio |
 | `k_bandin` | 0.5133 | ratio |
-| `k_acc` | 0.0000 | bytes per column byte |
+| `k_acc` | 0 (no measurable term) | bytes per column byte |
 | `k_in` | 16.7717 | bytes per column byte |
 | `k_adam` | 0.9765 | ratio |
 | `c_ver` | 1,048,576.0000 | bytes |
@@ -48,7 +48,18 @@ Each constant is fitted to the ladder. Stored values are fixed-point: the value 
 | `v_f` | 7,369.0000 | fuel units |
 | `v_b` | 190.5000 | fuel units per window byte |
 | `e0` | 16,686.2062 | fuel units |
-| `e_row` | 0.0000 | fuel units per row |
+| `e_row` | 0 (no measurable term) | fuel units per row |
+
+## How a figure is built
+
+A figure is a fixed part plus each constant times its feature column: the count of that feature for the picture, such as its pixels or its frames. The columns come from the picture's size and layout; the constants come from the table above.
+
+```mermaid
+flowchart LR
+  features["picture features<br/>width, height, layout, interlacing"] --> columns["feature columns<br/>one count per constant"]
+  constants["constants<br/>fitted to the ladder"] --> figure["figure<br/>fixed part + constants × columns"]
+  columns --> figure
+```
 
 ??? note "The rate tables: fuel per pixel, by input and output layout"
 
@@ -81,4 +92,3 @@ Each constant is fitted to the ladder. Stored values are fixed-point: the value 
 ## Where next
 
 - [Resources](resources.md): the figures per image size, the defaults, and how they are checked.
-- [Resource formulas for the other formats](resources-formats.md): the formulas the other formats will use.
