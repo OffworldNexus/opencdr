@@ -1,5 +1,7 @@
 //! Text streams at the range edges (S1): every code point at lo−1, lo, hi and hi+1 of the generated tables (allowed,
-//! canonical combining class, joining type, emoji variation bases, invisible) and of the hard-deny and context sets;
+//! canonical combining class, joining type, emoji variation bases, invisible, the `Maybe` and decomposable ranges) and
+//! of the hard-deny and context sets; the first and last second code point of every composing row, with its first
+//! and last first code point (#178);
 //! the context pairs (virama and ZWJ, joining types around ZWNJ, selectors after a base or a non-base, mark pairs in and
 //! out of canonical order); isolates to depth five and a stray PDI; the text caps and one byte over; and malformed UTF-8.
 //!
@@ -74,6 +76,8 @@ fn probes() -> Vec<u32> {
         .chain(v1::JOINING.iter().map(|&(lo, hi, _)| (lo, hi)))
         .chain(v1::EMOJI_VS_BASES.iter().copied())
         .chain(v1::INVISIBLE.iter().copied())
+        .chain(v1::MAYBE.iter().copied())
+        .chain(v1::DECOMPOSABLE.iter().copied())
         .chain(HARD_DENY.iter().copied());
     let mut out: Vec<u32> = Vec::new();
     for (lo, hi) in ranges {
@@ -131,6 +135,10 @@ fn pairs() -> Vec<Vec<u8>> {
     out.push(seq(&[PDI]));
     out.push(seq(&[0x61, PDI]));
     out.push(seq(&[LRI, 0x61]));
+    for &(second, lo, hi) in v1::COMPOSING {
+        out.push(seq(&[lo, second]));
+        out.push(seq(&[hi, second]));
+    }
     out
 }
 

@@ -109,9 +109,7 @@ with a code other than 0, 2 or 3.
 
 These are follow-up issues, not gaps the gates hide:
 
-- **NFC `Maybe` marks and the pair table (#178).** The shipped tables admit only `NFC_Quick_Check = Yes`, and the reference
-  refuses every `Maybe` mark. Both wait for the pair table. The spec's amendment (ir-proofs §3) admits the non-composing
-  marks, so the differential cannot see that rule yet. `nfc_maybe_mark_until_issue_178` pins the current refusal.
+- **NFC `Maybe` marks and the pair table (#178).** The shipped module and the reference both apply the spec's `maybeOk` rule (ir-proofs §3.1, #178); the one NFC-stable case it still refuses, a `Maybe` mark after a decomposable starter, is pinned by `img_4_text_decomposable_starter_then_maybe_mark_refused`.
 - **Bignum-trapping native build.** The differential compares the shipped module and the reference, not a native build
   that traps on big-number paths (ir-proofs §4, "no bignum").
 - **Encoder reader against the spec's `parse`.** ir-proofs §8 slice 4 names it; the encoder's reader is not differenced yet.

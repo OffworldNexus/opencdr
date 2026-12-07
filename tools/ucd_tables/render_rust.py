@@ -18,9 +18,8 @@ def render_rust(tables: Tables) -> str:
         "//! Sorted, non-overlapping inclusive ranges, searched by `tables::lookup`. Mirrors `Tables.v1` and",
         "//! `invisibleRanges` in `proofs/OpenCDR/IR/Tables/V1.lean`.",
         "",
-        "// `CCC`, `JOINING`, `EMOJI_VS_BASES`, `INVISIBLE` and `MAYBE` are read by the cross-checks in `tables::lookup`",
-        "// and `tables::text` only, until the Rust reference verifier reads them (#133). The decomposition tables",
-        "// (`DECOMPOSABLE`, `COMPOSING`) are emitted only into the Lean outputs (`proofs/OpenCDR/IR/Tables/`).",
+        "// `CCC`, `JOINING`, `EMOJI_VS_BASES`, `INVISIBLE` and `MAYBE` are read by `tables::lookup` and `tables::text`;",
+        "// `DECOMPOSABLE` and `COMPOSING` are read by the Rust reference's `maybeOk` only (#133, #178).",
         "#![allow(dead_code)]",
         "",
         "use super::Joining;",
@@ -77,6 +76,26 @@ def render_rust(tables: Tables) -> str:
         "pub static MAYBE: &[(u32, u32)] = &[",
     ]
     out += [f"    ({hex_cp(lo)}, {hex_cp(hi)})," for lo, hi in tables.maybe]
+    out += [
+        "];",
+        "",
+        "/// Starters (`ccc = 0`) with a canonical decomposition, and the Hangul syllables (#178). Read by `maybeOk` only.",
+        "#[rustfmt::skip]",
+        "pub static DECOMPOSABLE: &[(u32, u32)] = &[",
+    ]
+    out += [f"    ({hex_cp(lo)}, {hex_cp(hi)})," for lo, hi in tables.decomposable]
+    out += [
+        "];",
+        "",
+        "/// Pairs that compose under NFC, as rows `(b, aLo, aHi)` sorted by `(b, aLo)`: `a` in `aLo..=aHi` directly",
+        "/// followed by `b` (#178). Read by `maybeOk` only; Hangul composition is arithmetic and is not listed.",
+        "#[rustfmt::skip]",
+        "pub static COMPOSING: &[(u32, u32, u32)] = &[",
+    ]
+    out += [
+        f"    ({hex_cp(b)}, {hex_cp(lo)}, {hex_cp(hi)}),"
+        for b, lo, hi in tables.composing
+    ]
     out += [
         "];",
         "",

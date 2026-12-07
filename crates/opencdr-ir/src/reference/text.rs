@@ -1,5 +1,6 @@
 //! The metadata text predicate (images-ir §4.7, ADR-0004 decision 9), written from `Text.lean`: `okAt` decides
-//! each code point from its neighbours, `canonicallyOrdered` and `isolatesBalanced` the whole string. The length
+//! each code point from its neighbours, `canonicallyOrdered` and `isolatesBalanced` the whole string. A `Maybe` code
+//! point is admitted by `maybeOk` (ADR-0004 decision 9 as amended by #178): only where NFC cannot compose it. The length
 //! cap is the caller's (`meta.rs`), checked before this runs.
 
 use crate::tables::Joining;
@@ -45,16 +46,51 @@ fn positions_ok(cps: &[u32]) -> bool {
 
 /// `okAt`: whether `cp`, at `index`, may stand between its neighbours.
 fn ok_at(cps: &[u32], index: usize, cp: u32) -> bool {
-    let before = index
-        .checked_sub(1)
-        .and_then(|previous| cps.get(previous).copied());
+    let Some(before) = cps.get(..index) else {
+        return false;
+    };
+    let previous = before.last().copied();
     match cp {
-        ZWJ => virama_before(before),
-        ZWNJ => virama_before(before) || (joins_left(cps, index) && joins_right(cps, index)),
-        VS15 | VS16 => before.is_some_and(text::is_emoji_vs_base),
+        ZWJ => virama_before(previous),
+        ZWNJ => virama_before(previous) || (joins_left(cps, index) && joins_right(cps, index)),
+        VS15 | VS16 => previous.is_some_and(text::is_emoji_vs_base),
         LRM | RLM | ALM | LRI | RLI | FSI | PDI => true,
-        _ => text::class(cp) == TextClass::Allowed,
+        _ => match text::class(cp) {
+            TextClass::Allowed => true,
+            TextClass::Maybe => maybe_ok(before, cp),
+            TextClass::Context | TextClass::HardDenied | TextClass::Disallowed => false,
+        },
     }
+}
+
+/// `maybeOk`: may the `Maybe` code point `cp` follow `before`? Only where NFC cannot compose it. A class-0 `cp` must
+/// not compose with the code point before it. A mark must not compose with the last starter unless a mark between
+/// them has its class, which blocks it. A decomposable last starter refuses the mark: that is the one doubtful case,
+/// refused rather than decided (`é` U+0323 is not NFC; `é` U+0301 is, and is refused too).
+fn maybe_ok(before: &[u32], cp: u32) -> bool {
+    let class = text::combining_class(cp);
+    if class == 0 {
+        return before
+            .last()
+            .is_none_or(|&previous| !text::composes(previous, cp));
+    }
+    let Some(starter) = before
+        .iter()
+        .rev()
+        .copied()
+        .find(|&previous| text::combining_class(previous) == 0)
+    else {
+        return true;
+    };
+    if text::decomposable(starter) {
+        return false;
+    }
+    let blocked = before
+        .iter()
+        .rev()
+        .take_while(|&&previous| text::combining_class(previous) != 0)
+        .any(|&mark| text::combining_class(mark) == class);
+    !text::composes(starter, cp) || blocked
 }
 
 fn virama_before(before: Option<u32>) -> bool {

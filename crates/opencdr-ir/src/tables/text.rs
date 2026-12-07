@@ -14,8 +14,8 @@ use super::{lookup, v1};
 pub enum TextClass {
     /// Allowed by `Tables.v1`: an assigned code point with `NFC_Quick_Check = Yes`, outside the denied sets.
     Allowed,
-    /// `NFC_Quick_Check = Maybe` (#178): admitted only where the spec's `maybeOk` holds, which this class does not
-    /// decide, so the honest decoder's filter (which keeps `Allowed` only) refuses it.
+    /// `NFC_Quick_Check = Maybe` (#178): admitted only where the spec's `maybeOk` holds. The Rust reference decides
+    /// that (`reference::text`); the honest decoder's filter keeps `Allowed` only, so it refuses this class.
     Maybe,
     /// Admitted or refused by its position (ZWJ, ZWNJ, bidi marks, isolates, PDI, variation selectors).
     Context,
@@ -80,6 +80,31 @@ pub(crate) fn is_emoji_vs_base(cp: u32) -> bool {
     lookup::contains(v1::EMOJI_VS_BASES, cp)
 }
 
+/// Whether `a` directly followed by `b` composes under NFC (`Tables.composes` of `Text.lean`): Hangul arithmetic, or a
+/// row of `COMPOSING`. Read only by the reference's `maybeOk` (#133, #178), so testkit and test builds only.
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) fn composes(a: u32, b: u32) -> bool {
+    hangul_composes(a, b) || lookup::contains_pair(v1::COMPOSING, a, b)
+}
+
+/// Whether `cp` is a starter with a canonical decomposition, or a Hangul syllable (`Tables.decomposable`). Read only by
+/// the reference's `maybeOk`, so testkit and test builds only.
+#[cfg(any(test, feature = "testkit"))]
+pub(crate) fn decomposable(cp: u32) -> bool {
+    lookup::contains(v1::DECOMPOSABLE, cp)
+}
+
+/// Hangul composition by arithmetic (`hangulComposes` of `Text.lean`): a leading consonant and a vowel make an LV
+/// syllable, and an LV syllable and a trailing consonant make an LVT syllable.
+#[cfg(any(test, feature = "testkit"))]
+fn hangul_composes(a: u32, b: u32) -> bool {
+    let leading = (0x1100..=0x1112).contains(&a) && (0x1161..=0x1175).contains(&b);
+    let trailing = (0xAC00..=0xD7A3).contains(&a)
+        && a.checked_sub(0xAC00).is_some_and(|offset| offset % 28 == 0)
+        && (0x11A8..=0x11C2).contains(&b);
+    leading || trailing
+}
+
 /// `hardDeny` of `Text.lean`: the list, surrogates, noncharacters and anything above U+10FFFF.
 fn hard_denied(cp: u32) -> bool {
     cp >= 0x0011_0000
@@ -96,6 +121,26 @@ fn is_noncharacter(cp: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn img_4_composes_follows_the_hangul_arithmetic_and_the_composing_rows() {
+        assert!(composes(0x1100, 0x1161));
+        assert!(composes(0xAC00, 0x11A8));
+        assert!(!composes(0xAC01, 0x11A8));
+        assert!(composes(0x09C7, 0x09BE));
+        assert!(!composes(0x0995, 0x09BE));
+        assert!(composes(0x0065, 0x0323));
+        assert!(!composes(0x0071, 0x0301));
+    }
+
+    #[test]
+    fn img_4_decomposable_starters_are_the_precomposed_letters_and_the_hangul_syllables() {
+        assert!(decomposable(0x00E9));
+        assert!(decomposable(0xAC00));
+        assert!(decomposable(0xD7A3));
+        assert!(!decomposable(0x0065));
+        assert!(!decomposable(0x0995));
+    }
 
     #[test]
     fn img_4_plain_letters_are_allowed() {
