@@ -154,11 +154,9 @@ jobs:
           lfs: true
       - uses: astral-sh/setup-uv@v10.3.2
       - uses: ./.github/actions/verifier-caches
-      - name: Cache the Lean build (exact key only)
-        uses: actions/cache@v4
-        with:
-          path: proofs/.lake
-          key: lake-${{ runner.os }}-${{ hashFiles('proofs/**/*.lean', 'proofs/lakefile.toml', 'proofs/lake-manifest.json', 'proofs/lean-toolchain') }}
+      # No cache of proofs/.lake (#88 CI, 2026-12-07): a restored Lean build was trusted by `lake build` (0 s) and then
+      # replayed by leanchecker, which died with no output on OpenCDR.IR.Tables. The cold build costs about 2 minutes;
+      # the gate replays what this job built, so the replay never runs on products of another run.
       - name: make proofs
         run: make proofs
 

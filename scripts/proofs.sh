@@ -160,9 +160,67 @@ run_group() {
     return "$status"
 }
 
+# Retries taken by replay_once in the current step (the kernel step prints the count in its summary).
+REPLAY_RETRIES=0
+
+# replay_once NAME LOG DIR LIMIT CMD...: one full leanchecker replay, with at most two attempts. A signal status (128 and
+# above) is a crash, which gives no verdict, so the replay runs once more; the first attempt's log is kept as LOG.died.
+# A full replay that returns 0 is a verdict, since leanchecker returns 0 only after checking every declaration. Any other
+# non-zero status is leanchecker's own verdict, and it is never retried.
+replay_once() {
+    local name="$1" log="$2" dir="$3" limit="$4" status=0
+    shift 4
+    run_group "$log" "$dir" "$limit" "$@" || status=$?
+    if [ "$status" -ge 128 ]; then
+        echo "proofs:   leanchecker died with $(status_word "$status") on $name; retrying once (a crash gives no verdict; a full replay does)" >&2
+        mv "$log" "$log.died"
+        REPLAY_RETRIES=$((REPLAY_RETRIES + 1))
+        status=0
+        run_group "$log" "$dir" "$limit" "$@" || status=$?
+    fi
+    return "$status"
+}
+
 # The package's lakefile resolves the toolchain's prefix; the checker's replay and the kernel replay use it.
 sysroot_of() {
     (cd "$proofs" && lake env printenv LEAN_SYSROOT)
+}
+
+# status_word STATUS: an exit status with its usual meaning. Above 128 the status is a signal (128 + n): 137 is SIGKILL,
+# which the kernel sends when it runs out of memory, and 139 is SIGSEGV.
+status_word() {
+    case "$1" in
+    124) echo "124 (timeout: the process ran over its limit)" ;;
+    126) echo "126 (not executable)" ;;
+    127) echo "127 (command not found)" ;;
+    134) echo "134 (SIGABRT)" ;;
+    137) echo "137 (SIGKILL: most often the kernel's out-of-memory killer)" ;;
+    139) echo "139 (SIGSEGV: the process crashed)" ;;
+    *)
+        if [ "$1" -gt 128 ]; then
+            echo "$1 (signal $(($1 - 128)))"
+        else
+            echo "$1"
+        fi
+        ;;
+    esac
+}
+
+# replay_failure NAME STATUS LOG: what a failed replay leaves to diagnose it: the exit status with its meaning, the
+# toolchain, the memory and stack limits, and the last lines of its output. An empty output is said to be empty.
+replay_failure() {
+    local name="$1" status="$2" log="$3" sysroot memory
+    sysroot="$(sysroot_of 2>/dev/null || echo unknown)"
+    memory="$(awk '/^(MemTotal|MemAvailable):/ { printf "%s %s kB  ", $1, $2 }' /proc/meminfo 2>/dev/null || true)"
+    echo "proofs:   $name: exit status $(status_word "$status")" >&2
+    echo "proofs:   toolchain prefix: $sysroot" >&2
+    echo "proofs:   memory: ${memory:-unknown}; stack limit: $(ulimit -s 2>/dev/null || echo unknown) kB" >&2
+    if [ -s "$log" ]; then
+        echo "proofs:   the last 40 lines of its output:" >&2
+        tail -n 40 "$log" | sed 's/^/proofs:     /' >&2
+    else
+        echo "proofs:   its output is empty: it printed nothing before it exited (a signal kill prints nothing)" >&2
+    fi
 }
 
 # The statement pin as it is now: one line per covered file, `sha  path` (or `(missing)  path`).
@@ -236,8 +294,8 @@ run_checker() {
     local rc=0
     run_group "$work/checker.out" "$work" 1800 env LEAN_PATH="$proofs/.lake/build/lib/lean" "$checker_bin" "$work/closure.dump" || rc=$?
     if [ "$rc" -ne 0 ]; then
-        cat "$work/checker.out" >&2
-        fail "the gate checker reports a problem (above; exit $rc): a statement is missing, depends on a non-standard axiom, or the package declares an axiom"
+        replay_failure "the gate checker" "$rc" "$work/checker.out"
+        fail "the gate checker reports a problem (above): a statement is missing, depends on a non-standard axiom, or the package declares an axiom, or the checker was killed"
     fi
     {
         cat "$work/checker.out"
@@ -314,8 +372,10 @@ step_checker() {
     local sysroot
     build_checker
     sysroot="$(sysroot_of)" || fail "lake does not run in proofs/"
-    if ! run_group "$work/checker-replay.log" "$checker_dir" 1800 env LEAN_PATH="$checker_dir/.lake/build/lib/lean" "$sysroot/bin/leanchecker" Checker; then
-        tail -20 "$work/checker-replay.log" >&2
+    local status=0
+    replay_once "the out-of-tree checker (Checker)" "$work/checker-replay.log" "$checker_dir" 1800 env LEAN_PATH="$checker_dir/.lake/build/lib/lean" "$sysroot/bin/leanchecker" Checker || status=$?
+    if [ "$status" -ne 0 ]; then
+        replay_failure "kernel replay of the out-of-tree checker (Checker)" "$status" "$work/checker-replay.log"
         fail "the kernel replay of the out-of-tree checker failed (above)"
     fi
     printf 'built out of tree, sha256 %s, replayed; ' "${checker_sha:0:16}"
@@ -354,7 +414,8 @@ step_gate() {
 }
 
 step_kernel() {
-    local m bad=0 checked=0 built src imports top f
+    local m bad=0 checked=0 built src imports top f status
+    REPLAY_RETRIES=0
     built="$work/built.txt"
     built_modules >"$built" || fail "no build output under proofs/.lake/build/lib/lean (the build step did not run?)"
     # Every source import must be a Lean, Init, Std or Lake module, or one Lake built. The reader refuses any line it
@@ -381,14 +442,16 @@ step_kernel() {
             continue
         fi
         checked=$((checked + 1))
-        if ! run_group "$work/kernel.log" "$proofs" 1800 lake env leanchecker "$m"; then
-            echo "proofs:   kernel replay failed for $m:" >&2
-            head -c 1500 "$work/kernel.log" >&2
+        status=0
+        replay_once "$m" "$work/kernel.log" "$proofs" 1800 lake env leanchecker "$m" || status=$?
+        if [ "$status" -ne 0 ]; then
+            echo "proofs:   kernel replay failed for $m" >&2
+            replay_failure "replay of $m" "$status" "$work/kernel.log"
             bad=$((bad + 1))
         fi
     done <"$built"
     [ "$bad" -eq 0 ] || fail "$bad module(s) failed the kernel replay (above)"
-    printf '%s modules replayed; ' "$checked"
+    printf '%s modules replayed (%s retried after a crash); ' "$checked" "$REPLAY_RETRIES"
 }
 
 step_tables() {
