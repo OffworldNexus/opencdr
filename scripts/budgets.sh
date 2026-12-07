@@ -1,14 +1,34 @@
 #!/usr/bin/env bash
-# Gate behind `make budgets` and `make budgets-check`. Both run the real PNG ladder (about six minutes in release).
-#   budgets        measure the ladder, fit the constants (scripts/budgets_fit.py) and write
-#                  crates/opencdr-policy/src/resource/png_measured.rs, then prove that file compiles.
-#   budgets --check (`make budgets-check`) measure the ladder and verify the committed constants row by row against the
-#                  contract (no Python, no network, no scipy).
+# Gate behind `make budgets` and `make budgets-check`. Both keep the committed reference pages in step with the model.
+#   budgets          measure the PNG ladder, fit the constants (scripts/budgets_fit.py), write png_measured.rs, then
+#                    regenerate docs/reference/resources.md and resources-model.md from their templates.
+#   budgets --check  first diff both pages rendered from the committed constants against the committed pages (seconds),
+#                    then measure the ladder and verify every row against the contract (about six minutes).
 set -euo pipefail
 
+pages=(docs/reference/resources.md docs/reference/resources-model.md)
+templates=(scripts/resources/page.md.tmpl scripts/resources/model.md.tmpl)
 example=(cargo run --release --locked -p opencdr-host --features testkit --example measure_png)
 
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# render_pages DIR: every page rendered from its template into DIR, under the page's own file name.
+render_pages() {
+    for i in "${!pages[@]}"; do
+        cargo run -q --locked -p opencdr-policy --example resources_page -- "${templates[i]}" \
+            >"$1/$(basename "${pages[i]}")"
+    done
+}
+
 if [ "${1:-}" = "--check" ]; then
+    render_pages "$tmp"
+    for i in "${!pages[@]}"; do
+        if ! diff -u "${pages[i]}" "$tmp/$(basename "${pages[i]}")"; then
+            echo "budgets: ${pages[i]} is stale for the committed constants: run make budgets" >&2
+            exit 1
+        fi
+    done
     exec "${example[@]}" -- --check
 fi
 if [ $# -gt 0 ]; then
@@ -16,16 +36,15 @@ if [ $# -gt 0 ]; then
     exit 2
 fi
 
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-measurement="$tmp/measurements.jsonl"
-
-"${example[@]}" >"$measurement"
-if [ "$(grep -c '"case"' "$measurement")" -eq 0 ]; then
+"${example[@]}" >"$tmp/measurements.jsonl"
+if [ "$(grep -c '"case"' "$tmp/measurements.jsonl")" -eq 0 ]; then
     echo "budgets: the ladder ran zero rows" >&2
     exit 1
 fi
-
-uv run --no-project scripts/budgets_fit.py "$measurement"
-cargo build --locked -p opencdr-policy
-echo "budgets: review the constants with: git diff -- crates/opencdr-policy/src/resource/png_measured.rs"
+uv run --no-project scripts/budgets_fit.py "$tmp/measurements.jsonl"
+cargo build --locked -q -p opencdr-policy
+render_pages "$tmp"
+for i in "${!pages[@]}"; do
+    cp "$tmp/$(basename "${pages[i]}")" "${pages[i]}"
+done
+echo "budgets: review with: git diff -- crates/opencdr-policy/src/resource/png_measured.rs ${pages[*]}"

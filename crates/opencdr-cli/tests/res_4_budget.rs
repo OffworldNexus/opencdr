@@ -186,6 +186,74 @@ fn res_4_a_policy_budget_replaces_the_default_it_names() -> TestResult {
     Ok(())
 }
 
+/// The committed reference page, read through the workspace root.
+fn committed_page() -> Result<String, String> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/reference/resources.md"
+    );
+    std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
+}
+
+/// The cells of a markdown table row, trimmed.
+fn cells(line: &str) -> Vec<String> {
+    line.trim()
+        .trim_matches('|')
+        .split('|')
+        .map(|cell| cell.trim().to_owned())
+        .collect()
+}
+
+#[test]
+fn res_4_the_cli_prints_the_figures_of_the_pages_4000x3000_row() -> TestResult {
+    // The page and the command answer from one model: compare their numbers, not their formatting.
+    let cli = budget_text(&["budget", "image", "4000x3000"])?;
+    let page = committed_page()?;
+    let header = cells(
+        page.lines()
+            .find(|line| line.starts_with("| Size |"))
+            .ok_or("the page has no budget table")?,
+    );
+    let figures = cells(
+        page.lines()
+            .find(|line| line.starts_with("| 4000x3000 |"))
+            .ok_or("the page has no 4000x3000 row")?,
+    );
+    let on_page = |name: &str| -> Result<u64, String> {
+        let column = header
+            .iter()
+            .position(|head| head == name)
+            .ok_or_else(|| format!("the page has no {name} column"))?;
+        let cell = figures
+            .get(column)
+            .ok_or_else(|| format!("the page's 4000x3000 row has no {name} cell"))?;
+        cell.replace(',', "")
+            .parse::<u64>()
+            .map_err(|error| format!("{name} = {cell}: {error}"))
+    };
+    for (label, column, is_fuel) in [
+        ("decoder memory", "Decoder memory", false),
+        ("encoder memory", "Encoder memory", false),
+        ("IR bytes", "IR bytes", false),
+        ("fuel: decoder", "Fuel decoder", true),
+        ("fuel: verifier", "Fuel verifier", true),
+        ("fuel: encoder", "Fuel encoder", true),
+    ] {
+        let printed = if is_fuel {
+            units_of(row(&cli, label)?)?
+        } else {
+            bytes_of(row(&cli, label)?)?
+        };
+        let expected = on_page(column)?;
+        if printed != expected {
+            return Err(format!(
+                "{label}: the CLI prints {printed}, the page {expected}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn res_4_a_size_outside_the_range_is_a_usage_error() -> TestResult {
     for size in ["0x3", "4000", "70000x3", "abcxdef"] {

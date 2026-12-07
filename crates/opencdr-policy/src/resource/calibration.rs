@@ -206,6 +206,12 @@ impl RateTable {
     }
 }
 
+/// The record of the measurement the shipped constants come from (the generated file's `LADDER`).
+#[must_use]
+pub fn measured_ladder() -> LadderInfo {
+    png_measured::LADDER
+}
+
 /// The record of the measurement a calibration came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LadderInfo {

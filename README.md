@@ -8,7 +8,7 @@ $ opencdr budget image 4000x3000        # the memory and fuel this image size ne
 
 Lossy WebP, the output `-o clean.webp` names, is offered only once its encoder passes the `webp-lossy` trust gate; until then the command is refused with `output-not-available` (`key: output_format`), and the [policy](docs/policy.md) lists each output as it is offered.
 
-Python, Node and Rust: the [quickstart](docs/quickstart.md) shows the same disarm call in each.
+Python, Node and Rust: the [quickstart](docs/quickstart.md) shows the same disarm call in each. The memory and fuel a size needs, and the defaults a policy gets, are generated from the model: see [Resources](docs/reference/resources.md).
 
 > [!NOTE]
 > **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The commands above are the *design target*: names will be settled by the architect and the owner (see [`docs/VISION.md`](docs/VISION.md) §7).

@@ -65,7 +65,7 @@ Disarm an image under a size and kind constraint with three commands, from the s
 
 ## What the commands do
 
-`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The output depends only on the verified IR and your policy; metadata is dropped, and EXIF orientation is applied. `-o` refuses an existing file unless you pass `--force`, and writes through a temporary file that it renames into place. `budget` prints the memory and fuel a size needs before you run anything. Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 --output-format png > clean.png`.
+`disarm` decodes `upload.bin` in a sandboxed decoder VM, streams intermediate representation (IR) frames through a strict verifier, and encodes a fresh image in a second VM. The output depends only on the verified IR and your policy; metadata is dropped, and EXIF orientation is applied. `-o` refuses an existing file unless you pass `--force`, and writes through a temporary file that it renames into place. `budget` prints the memory and fuel a size needs before you run anything; the model behind it, and the defaults a policy gets, are on [Resources](reference/resources.md). Pipes work too: `cat upload.bin | opencdr disarm - --kind image --max-dimensions 2048x2048 --output-format png > clean.png`.
 
 ```mermaid
 flowchart LR
