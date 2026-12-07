@@ -12,7 +12,8 @@ publish.workspace = true
 workspace = true
 
 # The library holds every rule and runs over injected streams; `main` is the composition root (the environment and the
-# terminals are read there only). Argument parsing is std-only: the flag spelling is the policy's own key table.
+# terminals are read there only). Argument parsing is clap's builder API (no derive): every policy flag is generated from
+# the policy's own key table, so the spelling is never written twice. Completions are clap_complete (MIT OR Apache-2.0).
 [lib]
 name = "opencdr_cli"
 path = "src/lib.rs"
@@ -26,6 +27,14 @@ doc = false
 [dependencies]
 opencdr = { path = "../opencdr" }
 opencdr-policy-file = { path = "../opencdr-policy-file" }
+# clap, clap_lex and clap_complete are pure-Rust MIT OR Apache-2.0 crates, used only by this native CLI binary: they are
+# never in a shipped WASM guest (no guest depends on this crate). clap_lex contains audited `unsafe` for OsStr handling
+# (the upstream code, not written here). `make deny` gates their licences.
+#
+# The minimal feature set: no derive and no `color` (clap writes no colour; the CLI writes its own). `string` lets an
+# argument name be built at run time from the key table (no dependency).
+clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "string"] }
+clap_complete = "4.6"
 
 [dev-dependencies]
 # Dev only: the PNG writer and the independent PNG reader the disarm tests check the output with.

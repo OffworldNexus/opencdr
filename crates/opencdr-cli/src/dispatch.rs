@@ -4,9 +4,10 @@
 use std::ffi::OsString;
 
 use crate::args::{Command, usage};
+use crate::cli;
 use crate::disarm::say;
-use crate::exit::USAGE;
-use crate::help;
+use crate::exit::{Failure, USAGE};
+use crate::output::write_stdout;
 use crate::streams::{Env, Streams};
 use crate::{budget, disarm};
 
@@ -29,7 +30,7 @@ pub fn run(env: &Env, args: &[OsString], streams: &mut Streams<'_>) -> u8 {
             }
         }
     }
-    match crate::args::parse(&words) {
+    match cli::parse(&words) {
         Err(text) => {
             say(
                 streams.stderr,
@@ -37,19 +38,30 @@ pub fn run(env: &Env, args: &[OsString], streams: &mut Streams<'_>) -> u8 {
             );
             USAGE
         }
-        Ok(Command::Help(None)) => {
-            say(streams.stdout, &help::overview());
-            0
-        }
-        Ok(Command::Help(Some(topic))) => {
-            say(streams.stdout, &help::topic(&topic));
+        Ok(Command::Print(text)) => {
+            say(streams.stdout, text.trim_end());
             0
         }
         Ok(Command::Version) => {
             say(streams.stdout, &format!("opencdr {VERSION}"));
             0
         }
+        Ok(Command::Completions(shell)) => {
+            match write_stdout(streams.stdout, &cli::script(shell)) {
+                Ok(()) => 0,
+                Err(failure) => fail(streams, *env, failure),
+            }
+        }
         Ok(Command::Disarm(disarm_args)) => disarm::run(&disarm_args, *env, streams),
         Ok(Command::Budget(budget_args)) => budget::run(&budget_args, *env, streams),
     }
+}
+
+/// Prints a failure on standard error (coloured only on a terminal) and returns its status.
+fn fail(streams: &mut Streams<'_>, env: Env, failure: Failure) -> u8 {
+    say(
+        streams.stderr,
+        &env.style(streams.terminal.stderr).error(failure.text()),
+    );
+    failure.status()
 }

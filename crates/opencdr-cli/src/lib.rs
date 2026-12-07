@@ -9,6 +9,7 @@
 
 mod args;
 mod budget;
+mod cli;
 mod disarm;
 mod dispatch;
 mod exit;

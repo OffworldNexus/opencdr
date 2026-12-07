@@ -1,91 +1,76 @@
-//! The help text. Every policy key is listed from the policy's own table (`key::ALL` with `key::HELP`), each with its
-//! values and its default, so the help and the reference describe the same keys.
+//! The help text: the overview (usage, examples, the exit statuses and every policy flag) and each command's own help.
+//! The usage lines name the commands the command tree has, the policy flags are clap's rendering of the command's own
+//! arguments (generated from the policy's key table), and the exit statuses come from `exit::TABLE`. No column is
+//! aligned by hand.
 
-use opencdr::key;
+use clap::Command;
 
+use crate::args::{Shell, usage};
+use crate::cli;
+use crate::cli::{BUDGET_EXAMPLES, DISARM_EXAMPLES, examples};
 use crate::exit::TABLE as EXITS;
 
-/// The topics `opencdr help` names.
-pub const TOPICS: &[&str] = &["disarm", "budget"];
-
-/// The text of `opencdr help` with no topic.
+/// The help of `opencdr` with no command: the error line, then the overview (the caller prints both on standard error).
 #[must_use]
-pub fn overview() -> String {
+pub(crate) fn no_command() -> String {
+    format!("{}\n{}", usage("no command given"), overview())
+}
+
+/// The text of `opencdr help` with no topic, and of `opencdr --help`.
+#[must_use]
+pub(crate) fn overview() -> String {
+    let all_examples: Vec<&str> = DISARM_EXAMPLES
+        .iter()
+        .chain(BUDGET_EXAMPLES.iter())
+        .copied()
+        .collect();
     let mut text = String::from(
-        "opencdr: disarm a file into a fresh one that fits a policy\n\n\
-usage:\n  \
+        "opencdr: disarm a file into a fresh one that fits a policy\n\nusage:\n  \
 opencdr disarm [INPUT|-] [-o OUTPUT|-] [POLICY FLAGS] [--or POLICY FLAGS]...\n  \
 opencdr disarm [INPUT|-] [-o OUTPUT|-] --policy FILE [FLAGS OVERRIDING THE FILE]\n  \
-opencdr budget image WxH [POLICY FLAGS] [--policy FILE]\n  \
-opencdr help [disarm|budget]\n  \
-opencdr --version\n\n\
-examples:\n  \
-opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048\n  \
-cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png\n  \
-opencdr budget image 4000x3000 --max-memory 128MiB\n\n",
+opencdr budget image WxH [POLICY FLAGS] [--policy FILE]\n",
     );
+    text.push_str(&format!("  opencdr help [{}]\n", topics().join("|")));
+    text.push_str(&format!(
+        "  opencdr completions {}\n",
+        Shell::names().replace(", ", "|")
+    ));
+    text.push_str("  opencdr --version\n\n");
+    text.push_str(&examples(&all_examples));
+    text.push_str("\n\n");
     text.push_str(&exit_table());
     text.push('\n');
-    text.push_str(&policy_flags());
+    text.push_str(&cli::policy_help());
     text
 }
 
-/// The text of one topic.
+/// The commands `opencdr help` names as topics: every subcommand of the command tree but `help` itself.
 #[must_use]
-pub fn topic(name: &str) -> String {
-    match name {
-        "disarm" => format!(
-            "opencdr disarm [INPUT|-] [-o OUTPUT|-] [POLICY FLAGS] [--or POLICY FLAGS]...\n\n\
-Flags before the first --or form alternative 1; each --or starts the next, and the first alternative that disarms\n\
-wins. --policy FILE reads the alternatives from a file; flags override it (--name cannot, with a file of several).\n\
---force replaces an existing output. -q silences the notes; -v adds the encoder that wrote the output.\n\n\
-examples:\n  \
-opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048\n  \
-cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png\n  \
-opencdr disarm upload.png -o clean.png --policy policy.toml --oversize reject\n\n{}",
-            policy_flags()
-        ),
-        "budget" => format!(
-            "opencdr budget image WxH [POLICY FLAGS] [--policy FILE]\n\n\
-Prints the memory and fuel a WxH PNG needs under the policy, and the budgets the policy runs under. A figure that is\n\
-not measured yet prints as unmeasured.\n\n\
-examples:\n  \
-opencdr budget image 4000x3000\n  \
-opencdr budget image 4000x3000 --max-memory 128MiB\n\n{}",
-            policy_flags()
-        ),
-        other => format!(
-            "no help topic {other}\n  valid topics: {}\n",
-            TOPICS.join(", ")
-        ),
+pub(crate) fn topics() -> Vec<String> {
+    cli::root()
+        .get_subcommands()
+        .map(|command| command.get_name().to_owned())
+        .filter(|name| name != "help")
+        .collect()
+}
+
+/// The help of one topic, as clap renders that command's help. `None` for a name that is not a topic.
+#[must_use]
+pub(crate) fn topic(name: &str) -> Option<String> {
+    if !topics().iter().any(|topic| topic == name) {
+        return None;
     }
+    let mut root: Command = cli::root();
+    root.build();
+    root.find_subcommand_mut(name)
+        .map(|command| command.render_long_help().to_string())
 }
 
 /// The exit statuses, one per line.
-#[must_use]
-pub fn exit_table() -> String {
+fn exit_table() -> String {
     let mut text = String::from("exit status:\n");
     for (status, meaning) in EXITS {
         text.push_str(&format!("  {status}  {meaning}\n"));
-    }
-    text
-}
-
-/// Every policy key: its flag, its values, and its default on the next line.
-#[must_use]
-pub fn policy_flags() -> String {
-    let mut text =
-        String::from("policy flags (the same keys in policy.toml and in every binding):\n");
-    for known in key::ALL {
-        let (values, default) = key::HELP
-            .iter()
-            .find(|(name, _, _)| name == known)
-            .map_or(("", ""), |(_, values, default)| (*values, *default));
-        text.push_str(&format!(
-            "  {:<22}{values}\n  {:<22}default: {default}\n",
-            key::flag(known),
-            ""
-        ));
     }
     text
 }

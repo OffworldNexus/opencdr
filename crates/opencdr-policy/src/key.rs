@@ -157,11 +157,30 @@ pub fn swapped(text: &str, spelling: Spelling) -> Option<&'static str> {
     spelling.keys().get(index).copied()
 }
 
+/// The long spelling of a key, without its `--`: `max_dimensions` is `max-dimensions`. The one place `_` becomes `-`.
+#[must_use]
+pub fn long(key: &str) -> String {
+    key.replace('_', "-")
+}
+
+/// The key a long spelling names, when it is one of [`ALL`]: `max-dimensions` is `max_dimensions`.
+#[must_use]
+pub fn from_long(name: &str) -> Option<&'static str> {
+    ALL.iter().copied().find(|known| long(known) == name)
+}
+
+/// The key a mistyped long spelling is nearest to (within two edits), for the CLI's `did you mean` hint. An exact
+/// spelling is its own key.
+#[must_use]
+pub fn nearest_long(name: &str) -> Option<&'static str> {
+    from_long(name).or_else(|| crate::usage::nearest_key(&name.replace('-', "_")))
+}
+
 /// The CLI flag of a key, such as `--max-dimensions`. Empty for a name that is not a key.
 #[must_use]
 pub fn flag(key: &str) -> String {
     if ALL.contains(&key) {
-        format!("--{}", key.replace('_', "-"))
+        format!("--{}", long(key))
     } else {
         String::new()
     }
@@ -249,3 +268,30 @@ pub const HELP: &[(&str, &str, &str)] = &[
         "30 s per attempt",
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::{ALL, MAX_DIMENSIONS, flag, from_long, long, nearest_long};
+
+    #[test]
+    fn every_key_has_one_long_spelling_that_reads_back_to_it() {
+        for known in ALL {
+            assert_eq!(from_long(&long(known)), Some(*known));
+            assert_eq!(flag(known), format!("--{}", long(known)));
+        }
+    }
+
+    #[test]
+    fn a_name_that_is_not_a_key_has_no_key_and_no_flag() {
+        assert_eq!(from_long("max_dimensions"), None);
+        assert_eq!(from_long("frob"), None);
+        assert!(flag("frob").is_empty());
+    }
+
+    #[test]
+    fn a_mistyped_long_spelling_is_nearest_to_its_key() {
+        assert_eq!(nearest_long("max-dimensons"), Some(MAX_DIMENSIONS));
+        assert_eq!(nearest_long("max-dimensions"), Some(MAX_DIMENSIONS));
+        assert_eq!(nearest_long("zzzzzzzz"), None);
+    }
+}
