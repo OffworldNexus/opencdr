@@ -1,0 +1,7 @@
+[1m[31merror[0m[[1m[4musage[0m]: unknown command "disrm"
+  [2mdid you mean disarm?[0m
+  [1mvalid commands:[0m
+    disarm
+    budget
+    help
+    completions

@@ -1,0 +1,7 @@
+error[usage]: unknown command "disrm"
+  did you mean disarm?
+  valid commands:
+    disarm
+    budget
+    help
+    completions

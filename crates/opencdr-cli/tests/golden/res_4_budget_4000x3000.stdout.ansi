@@ -1,0 +1,19 @@
+budget: image [35m4000x3000[0m, PNG; worst case: interlaced, 8 bytes per pixel, input
+at its cap
+decoder memory     [2munmeasured[0m
+verifier memory    ceiling [35m1 MiB[0m[2m (not measured)[0m
+encoder memory     [2munmeasured[0m
+host frame buffer  [35m524296 bytes[0m
+host results       [35m12 bytes[0m
+IR bytes           depends on the input size
+fuel: decoder      [2munmeasured[0m
+fuel: verifier     [2munmeasured[0m
+fuel: encoder      [2munmeasured[0m
+
+[1mbudgets[0m            the policy's own value, else the default
+[1mmax_input_bytes[0m    [35m256 MiB[0m
+[1mmax_ir_bytes[0m       [35m1 GiB[0m
+[1mmax_output_bytes[0m   [35m256 MiB[0m
+[1mmax_memory[0m         [35m256 MiB[0m per VM
+[1mmax_fuel[0m           [35m2^36 units (68,719,476,736)[0m per VM
+[1mmax_time[0m           [35m30 s[0m per attempt

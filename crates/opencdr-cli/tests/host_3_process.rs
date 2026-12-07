@@ -4,6 +4,12 @@
 //! flags override the file; `--or` names the alternative that matched; the input is read to its cap, never past it, from
 //! a file, a device and standard input; and an output is written safely (temporary file, no symlink, no clobber).
 
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_macros,
+    reason = "a test drives the command over injected streams and may write to a child process"
+)]
+
 mod common;
 
 use std::fs::File;
@@ -109,7 +115,8 @@ fn host_3_a_real_terminal_stdout_is_refused_and_its_error_is_coloured() -> TestR
     {
         return Err(format!("status {:?}: {shown}", output.status.code()));
     }
-    if !shown.contains("\u{1b}[1;31m") {
+    // The error tag is bold red: anstyle writes the bold and the red as two sequences, before the word `error`.
+    if !shown.contains("\u{1b}[1m\u{1b}[31merror") {
         return Err("the error on a terminal carries no colour".to_owned());
     }
     Ok(())
