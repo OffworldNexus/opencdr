@@ -1,0 +1,30 @@
+[package]
+name = "opencdr-guest-jpeg"
+description = "OpenCDR JPEG guest: the baseline JPEG encoder (opencdr-jpeg-writer over jpeg-encoder 0.7.1, ADR-0002 decisions 6 and 7) behind the encoder's wasm entry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+# One crate, the role selected by features. Slice 1 builds the encoder only; the decoder (libjpeg-turbo, C) is slice 2.
+[features]
+default = ["encoder"]
+encoder = ["dep:opencdr-jpeg-writer"]
+
+# The guest SDK supplies the `read` and `write` imports to the wasm entry: wasm32 only, as in opencdr-guest-tiff.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+opencdr-guest = { path = "../opencdr-guest" }
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+# The writer carries no `unsafe` code and no guest dependency: `make forbid-gate` checks its tree, which this crate is not in.
+opencdr-jpeg-writer = { path = "../opencdr-jpeg-writer", optional = true }

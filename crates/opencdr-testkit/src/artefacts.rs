@@ -17,6 +17,8 @@ pub enum Guest {
     /// The TIFF encoder: the in-house baseline writer, one classic little-endian TIFF per verified stream (ADR-0002
     /// decision 7). Built for the tests only: the `opencdr` crate does not embed it yet.
     TiffEncoder,
+    /// The baseline JPEG encoder: `jpeg-encoder` 0.7.1 behind the IR (ADR-0002 decision 7). Built for the tests only.
+    JpegEncoder,
     /// The identify module.
     Identify,
     /// The hostile test decoder (`tests/guests/opencdr-hostile`).
@@ -31,6 +33,7 @@ impl Guest {
             Self::PngEncoder => "png-encoder.wasm",
             Self::PngDecoder => "png-decoder.wasm",
             Self::TiffEncoder => "tiff-encoder.wasm",
+            Self::JpegEncoder => "jpeg-encoder.wasm",
             Self::Identify => "identify.wasm",
             Self::Hostile => "hostile.wasm",
         }

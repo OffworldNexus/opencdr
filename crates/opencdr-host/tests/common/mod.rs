@@ -8,6 +8,7 @@
 )]
 
 pub mod exif;
+pub mod jpeg;
 pub mod png;
 pub mod tiff;
 pub mod verify;

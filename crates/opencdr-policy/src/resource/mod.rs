@@ -12,8 +12,10 @@ mod defaults;
 mod expr;
 mod features;
 mod file_size;
+mod jpeg_measured;
 mod png_measured;
 mod report;
+mod terms_jpeg;
 mod terms_png;
 mod terms_tiff;
 mod tiff;
@@ -30,6 +32,7 @@ pub use report::{
     Assumption, BudgetReport, Dimensions, EffectiveLimit, EffectiveLimits, Figure, Fit, Origin,
     PngInput, Shortfall, Source, Unit, VmBudget, png_budget_report, png_budget_report_with,
 };
+pub use terms_jpeg::jpeg_encode_model;
 pub use terms_png::png_model;
 pub use terms_tiff::tiff_encode_model;
 pub use tiff::tiff_pixel_budget;
