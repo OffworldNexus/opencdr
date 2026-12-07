@@ -103,6 +103,12 @@ def manifest(v: Variant, sha256: str, size: int) -> str:
         f"reproducer = {toml_str(v.reproducer)}",
         f"analogue_note = {toml_str(v.analogue_note)}",
         f"expect = {toml_str(v.expect)}",
+        *([f"expect_code = {toml_str(v.expect_code)}"] if v.expect_code else []),
+        *(
+            [f"expect_input_format = {toml_str(v.expect_input_format)}"]
+            if v.expect_input_format
+            else []
+        ),
         f"canary = {toml_str(canary)}",
         f"must_not_contain = {toml_list(forbid)}",
         f"max_memory_mb = {v.max_memory_mb}",

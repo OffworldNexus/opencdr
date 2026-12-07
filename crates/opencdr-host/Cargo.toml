@@ -36,6 +36,9 @@ testkit = ["dep:wat", "dep:opencdr-testkit"]
 opencdr-host = { path = ".", features = ["testkit"] }
 # Dev only: the PNG encoder's pin (`opencdr_guest_png::PIN`, its name and version) and nothing else of the guest.
 opencdr-guest-png = { path = "../opencdr-guest-png" }
+# Dev only: the TIFF encoder's pin, and the native writer whose output the TIFF module must reproduce byte for byte (GO-1).
+opencdr-guest-tiff = { path = "../opencdr-guest-tiff" }
+opencdr-tiff-writer = { path = "../opencdr-tiff-writer" }
 # Dev only: the honest text predicate and the EXIF reader, which the metadata tests check against the real verifier.
 opencdr-metadata = { path = "../opencdr-metadata" }
 # Dev only: the reference verifier, its golden vectors and seeded streams (the `testkit` feature): the differential

@@ -18,3 +18,5 @@ opencdr-ir = { path = "../opencdr-ir" }
 # The one pin of the independent PNG reader (ADR-0002 decision 7). The image tests and fuzz targets decode every
 # output with it through `oracle`; it is never part of a shipped artefact.
 png = "=0.18.1"
+# The TIFF reader's inflate (`tiff`): the same pinned crate `opencdr-zlib` compresses through, called on its own.
+miniz_oxide = "=0.9.1"
