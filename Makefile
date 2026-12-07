@@ -228,10 +228,10 @@ tables-exhaustive: ## The exhaustive Unicode cross-checks against the reference 
 tables-check: tables-exhaustive ## Unicode tables: regenerate from the pinned UCD 18.0.0 and diff, then the exhaustive cross-checks (ADR-0004; needs the UCD cache or network)
 	$(UV) run --no-project tools/gen_ucd_tables.py --check
 
-budgets: ## Measure the resource models and regenerate docs/reference/resources.md (scripts/budgets.sh)
+budgets: ## Measure the PNG ladder, fit the resource constants and write png_measured.rs (scripts/budgets.sh; about 7 minutes)
 	$(call gate,budgets)
 
-budgets-check: ## Fail if the committed resource page differs from the measured models
+budgets-check: ## Measure the PNG ladder and verify the committed constants row by row against the contract (scripts/budgets.sh --check)
 	$(call gate,budgets,--check)
 
 e2e-hosts: $(if $(CRATES),$(MODULES_BUILT)) ## The CLI, Rust, Python and Node give byte-identical output and identical rejections (scripts/e2e-hosts.sh)

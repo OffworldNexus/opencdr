@@ -1,0 +1,25 @@
+budget: image [35m4000[0mx[35m3000[0m, PNG; worst case over the input layouts and interlacing
+the input file's size is assumed: the natural size of a PNG of this size, not a
+measurement
+decoder memory     [35m96,664,828 bytes[0m       [2mmeasured model[0m  [1m[31mdoes not fit[0m
+decoder memory if  [35m96,664,828 bytes[0m       [2mmeasured model[0m
+interlaced
+verifier memory    [35m1 MiB[0m                  [2mmeasured model[0m  fits
+encoder memory     [35m1,317,911 bytes[0m        [2mmeasured model[0m  fits
+host frame buffer  [35m524,296 bytes[0m          [2mfixed[0m
+host results       [35m12 bytes[0m               [2mfixed[0m
+IR bytes           [35m48,000,824 bytes[0m       [2mfixed[0m
+input bytes        [35m96,013,013 bytes[0m       [2massumed[0m         fits
+output bytes       [35m48,006,728 bytes[0m       [2massumed[0m
+fuel: decoder      [35m24,034,574,318 units[0m   [2mmeasured model[0m  fits
+fuel: verifier     [35m74,144,798 units[0m       [2mmeasured model[0m  fits
+fuel: encoder      [35m156,517,478,051 units[0m  [2mmeasured model[0m  fits
+[1mbudgets: the policy's own value, else the default[0m
+  [1mmax_input_bytes[0m   [35m256 MiB[0m                              [2mdefault[0m
+  [1mmax_ir_bytes[0m      [35m256 MiB[0m                              [2mdefault[0m
+  [1mmax_output_bytes[0m  [35m256 MiB[0m                              [2mdefault[0m
+  [1mmax_memory[0m        [35m8 MiB[0m per VM                         [2mpolicy[0m
+  [1mmax_fuel[0m          [35m2^38 units (274,877,906,944)[0m per VM  [2mdefault[0m
+  [1mmax_time[0m          [35m30 s[0m per attempt                     [2mdefault[0m
+[1mfigures over their budget: raise each key to at least the size[0m
+  needs [1m[4mmax_memory[0m >= [35m96,664,828 bytes[0m

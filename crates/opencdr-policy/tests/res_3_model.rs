@@ -1,24 +1,24 @@
-//! RES-3: the resource model is plain data and evaluates without invented constants. A constant no
-//! measurement has supplied is reported, never assumed; the IR byte total agrees with the real
-//! writer; band terms stay flat in height; and an overflow is an error, never a wrap or a panic.
-//! Unit values in these tests check the shape of formulas. They are not measurements.
+//! RES-3: the resource model is plain data and evaluates without invented constants. A constant no measurement has
+//! supplied is reported, never assumed; the IR byte total agrees with the real writer; band terms stay flat in height;
+//! and an overflow is an error, never a wrap or a panic. Unit values in these tests check the shape of formulas.
+//! They are not measurements.
 
+use opencdr_core::Orientation;
 use opencdr_ir::{AnimFrame, ColorSpace, Document, Layout, Page, serialise};
-use opencdr_policy::Orientation;
 use opencdr_policy::resource::{
-    Calibration, Constant, DocFeatures, Env, ModelError, PageFeatures, Quantity, evaluate,
-    png_model, tiff_encode_model, tiff_pixel_budget,
+    Calibration, Constant, DocFeatures, Env, ModelError, PageFeatures, Quantity, RATIO_SCALE,
+    RateTable, evaluate, png_model, tiff_encode_model, tiff_pixel_budget,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-fn document(pages: Vec<PageFeatures>, in_bytes_per_pixel: u64) -> DocFeatures {
+fn document(pages: Vec<PageFeatures>, layout: Layout, interlaced: bool) -> DocFeatures {
     DocFeatures {
         input_bytes: 0,
         metadata_bytes: 0,
-        control_bytes: 0,
-        in_bytes_per_pixel,
-        bytes_per_pixel: 3,
+        in_layout: layout,
+        out_layout: layout,
+        interlaced,
         pages,
     }
 }
@@ -33,40 +33,64 @@ fn page(width: u32, height: u32, frames: u32) -> PageFeatures {
     }
 }
 
+/// Every constant and every rate cell set to one: a shape check, not a measurement.
 fn unit_calibration() -> Calibration {
+    let ones = [[RATIO_SCALE; 8]; 8];
     Constant::ALL
         .into_iter()
         .fold(Calibration::unmeasured(), |calibration, constant| {
-            calibration.with(constant, 1)
+            calibration.with(constant, RATIO_SCALE)
         })
+        .with_table(RateTable::Decode, ones)
+        .with_table(RateTable::Encode, ones)
+}
+
+fn formulas(orientation: Orientation) -> Vec<String> {
+    png_model(orientation)
+        .iter()
+        .map(|term| term.formula())
+        .collect()
 }
 
 #[test]
 fn res_3_png_decoder_reports_the_first_constant_it_needs_and_invents_none() -> TestResult {
-    let doc = document(vec![page(100, 10, 1)], 3);
+    let doc = document(vec![page(100, 10, 1)], Layout::Rgb8, false);
     let calibration = Calibration::unmeasured();
     let env = Env {
         doc: &doc,
         calibration: &calibration,
     };
-    let terms = png_model(false, Orientation::Normal);
-    match evaluate(&terms, Quantity::DecoderMemory, &env) {
-        Err(ModelError::Unmeasured(constant)) => assert_eq!(constant.symbol(), "c_g"),
+    match evaluate(
+        &png_model(Orientation::Normal),
+        Quantity::DecoderMemory,
+        &env,
+    ) {
+        Err(ModelError::Unmeasured(constant)) => assert_eq!(constant.symbol(), "c_dec"),
         other => return Err(format!("expected an unmeasured constant, got {other:?}").into()),
     }
     Ok(())
 }
 
 #[test]
-fn res_3_host_buffer_and_verifier_need_no_measurement() -> TestResult {
-    let doc = document(vec![page(100, 10, 1)], 3);
-    let calibration = Calibration::unmeasured();
+fn res_3_host_buffer_needs_no_measurement_and_the_verifier_needs_its_constant() -> TestResult {
+    let doc = document(vec![page(100, 10, 1)], Layout::Rgb8, false);
+    let unmeasured = Calibration::unmeasured();
     let env = Env {
         doc: &doc,
-        calibration: &calibration,
+        calibration: &unmeasured,
     };
-    let terms = png_model(false, Orientation::Normal);
+    let terms = png_model(Orientation::Normal);
     assert_eq!(evaluate(&terms, Quantity::HostBuffer, &env), Ok(524_296));
+    assert_eq!(
+        evaluate(&terms, Quantity::VerifierMemory, &env),
+        Err(ModelError::Unmeasured(Constant::CVer))
+    );
+    // Constants are stored at RATIO_SCALE: one byte is RATIO_SCALE units.
+    let measured = unmeasured.with(Constant::CVer, 1_048_576 * RATIO_SCALE);
+    let env = Env {
+        doc: &doc,
+        calibration: &measured,
+    };
     assert_eq!(
         evaluate(&terms, Quantity::VerifierMemory, &env),
         Ok(1_048_576)
@@ -112,17 +136,17 @@ fn res_3_ir_bytes_agree_with_the_writer_byte_for_byte() -> TestResult {
         ],
     };
     let written = serialise(&document_ir)?.len();
-    let doc = document(vec![page(300, 200, 1), page(100, 50, 2)], 3);
+    let doc = document(
+        vec![page(300, 200, 1), page(100, 50, 2)],
+        Layout::Rgb8,
+        false,
+    );
     let calibration = Calibration::unmeasured();
     let env = Env {
         doc: &doc,
         calibration: &calibration,
     };
-    let modelled = evaluate(
-        &png_model(false, Orientation::Normal),
-        Quantity::IrBytes,
-        &env,
-    )?;
+    let modelled = evaluate(&png_model(Orientation::Normal), Quantity::IrBytes, &env)?;
     // Begin 16, End 8; page A: ImageHeader 36 + one frame (12 + Rows 8 + 180,000);
     // page B: ImageHeader 36 + two frames of (12 + Rows 8 + 15,000).
     assert_eq!(modelled, 210_156);
@@ -138,15 +162,15 @@ fn res_3_ir_bytes_grow_with_height_and_with_pages() -> TestResult {
             doc,
             calibration: &calibration,
         };
-        evaluate(
-            &png_model(false, Orientation::Normal),
-            Quantity::IrBytes,
-            &env,
-        )
+        evaluate(&png_model(Orientation::Normal), Quantity::IrBytes, &env)
     };
-    let short = total(&document(vec![page(64, 100, 1)], 3))?;
-    let tall = total(&document(vec![page(64, 101, 1)], 3))?;
-    let two_pages = total(&document(vec![page(64, 100, 1), page(64, 100, 1)], 3))?;
+    let short = total(&document(vec![page(64, 100, 1)], Layout::Rgb8, false))?;
+    let tall = total(&document(vec![page(64, 101, 1)], Layout::Rgb8, false))?;
+    let two_pages = total(&document(
+        vec![page(64, 100, 1), page(64, 100, 1)],
+        Layout::Rgb8,
+        false,
+    ))?;
     assert!(tall > short);
     assert!(two_pages > short);
     Ok(())
@@ -155,49 +179,66 @@ fn res_3_ir_bytes_grow_with_height_and_with_pages() -> TestResult {
 #[test]
 fn res_3_band_terms_stay_flat_in_height_and_grow_with_width() -> TestResult {
     let calibration = unit_calibration();
-    let memory = |doc: &DocFeatures, interlaced: bool| -> Result<u64, ModelError> {
+    let memory = |doc: &DocFeatures| -> Result<u64, ModelError> {
         let env = Env {
             doc,
             calibration: &calibration,
         };
         evaluate(
-            &png_model(interlaced, Orientation::Normal),
+            &png_model(Orientation::Normal),
             Quantity::DecoderMemory,
             &env,
         )
     };
-    let short = memory(&document(vec![page(100, 10, 1)], 3), false);
-    let tall = memory(&document(vec![page(100, 20, 1)], 3), false);
-    assert_eq!(
-        short, tall,
-        "a non-interlaced band does not grow with height"
-    );
-    let wide = memory(&document(vec![page(200, 10, 1)], 3), false);
-    assert!(wide? > short?, "a wider band needs more memory");
-    let adam7_short = memory(&document(vec![page(100, 10, 1)], 3), true)?;
-    let adam7_tall = memory(&document(vec![page(100, 20, 1)], 3), true)?;
-    assert!(adam7_tall > adam7_short, "Adam7 holds the input's pixels");
+    // 100 pixels of RGB at BAND_BYTES: the band holds 1,747 rows, so both heights are taller than one band.
+    let tall = memory(&document(vec![page(100, 4_000, 1)], Layout::Rgb8, false))?;
+    let taller = memory(&document(vec![page(100, 8_000, 1)], Layout::Rgb8, false))?;
+    assert_eq!(tall, taller, "a band taller than the band does not grow");
+    // A page shorter than one band: its band is its height times its width, so the width shows directly.
+    let narrow_short = memory(&document(vec![page(100, 10, 1)], Layout::Rgb8, false))?;
+    let wide_short = memory(&document(vec![page(200, 10, 1)], Layout::Rgb8, false))?;
+    assert!(wide_short > narrow_short, "a wider page needs more memory");
+    let adam_short = memory(&document(vec![page(100, 10, 1)], Layout::Rgb8, true))?;
+    let adam_tall = memory(&document(vec![page(100, 20, 1)], Layout::Rgb8, true))?;
+    assert!(adam_tall > adam_short, "Adam7 holds the input's pixels");
     Ok(())
 }
 
 #[test]
-fn res_3_the_adr_formulas_are_the_rendered_expressions() {
-    let formulas: Vec<String> = png_model(true, Orientation::Rotate90Clockwise)
-        .iter()
-        .map(|term| term.formula())
-        .collect();
+fn res_3_the_formulas_render_the_adr_text() {
+    let decoder = formulas(Orientation::Normal);
+    for expected in [
+        "c_dec + k_acc × C × W",
+        "k_band × band",
+        "k_bandin × band_in",
+        "k_in × b_in × W_in",
+        "adam × k_adam × b_in × P_in",
+        "c_enc + k_row × C × W + k_eband × band",
+        "c_ver",
+        "v0 + v_f × frames_ir + v_b × window",
+        "e0 + Σ_p (e_row × H + ENC[in][out] × P)",
+    ] {
+        assert!(
+            decoder.iter().any(|formula| formula == expected),
+            "missing {expected:?} in {decoder:?}"
+        );
+    }
+    let fuel = formulas(Orientation::Normal);
     assert!(
-        formulas
-            .iter()
-            .any(|formula| formula == "c_png + 2 × b_in × W_in")
+        fuel.iter()
+            .any(|formula| formula.contains("DEC[in][out] × P_in")),
+        "the decoder's fuel reads the rate table per input pixel"
     );
     assert!(
-        formulas
+        formulas(Orientation::Rotate90Clockwise)
             .iter()
-            .any(|formula| formula == "c_g + k_acc × C × W")
+            .any(|formula| formula == "C × P"),
+        "an orientation that needs the fitted page adds C × P"
     );
-    assert!(formulas.iter().any(|formula| formula == "b_in × P_in"));
-    assert!(formulas.iter().any(|formula| formula == "C × P"));
+    assert!(
+        !decoder.iter().any(|formula| formula.contains("c_cms")),
+        "the PNG path has no colour term"
+    );
 }
 
 #[test]
@@ -220,18 +261,24 @@ fn res_3_the_process_bound_is_the_documented_sum_and_needs_every_term() -> TestR
 
 #[test]
 fn res_3_a_quantity_that_overflows_is_an_error_not_a_panic() {
-    let calibration = unit_calibration();
-    let doc = document(vec![page(u32::MAX, u32::MAX, u32::MAX)], 3);
+    let mut calibration = unit_calibration();
+    calibration = calibration.with_table(RateTable::Encode, [[u64::MAX; 8]; 8]);
+    let doc = document(
+        vec![page(u32::MAX, u32::MAX, u32::MAX)],
+        Layout::Rgb8,
+        false,
+    );
     let env = Env {
         doc: &doc,
         calibration: &calibration,
     };
-    let fuel = evaluate(
-        &png_model(false, Orientation::Normal),
-        Quantity::FuelEncode,
-        &env,
-    );
+    let fuel = evaluate(&png_model(Orientation::Normal), Quantity::FuelEncode, &env);
     assert_eq!(fuel, Err(ModelError::Overflow));
+}
+
+/// The TIFF constants are stored at `RATIO_SCALE` like every constant: `real × RATIO_SCALE`.
+fn scaled(real: u64) -> u64 {
+    RATIO_SCALE.saturating_mul(real)
 }
 
 #[test]
@@ -239,9 +286,9 @@ fn res_3_the_tiff_pixel_budget_is_the_adr_quotient_and_needs_its_constants() -> 
     // c_te 1000, k_te 3, k_z 1, C 3, W 100, max_memory 1,000,000: fixed 1000 + 3 × 3 × 100 = 1900, room 998,100, and
     // 998,100 × 100 / (1 × 3 × 100 + 8) = 324,058 pixels.
     let calibration = Calibration::unmeasured()
-        .with(Constant::CTiffEncode, 1000)
-        .with(Constant::KTiffEncode, 3)
-        .with(Constant::KZ, 1);
+        .with(Constant::CTiffEncode, scaled(1000))
+        .with(Constant::KTiffEncode, scaled(3))
+        .with(Constant::KZ, scaled(1));
     let limits = opencdr_policy::Limits {
         max_memory: Some(1_000_000),
         ..opencdr_policy::Limits::default()
@@ -274,7 +321,7 @@ fn res_3_the_tiff_encoder_formula_is_the_adr_expression() {
 
 #[test]
 fn res_3_the_tiff_encoder_names_its_first_unmeasured_constant() -> TestResult {
-    let doc = document(vec![page(100, 10, 1)], 3);
+    let doc = document(vec![page(100, 10, 1)], Layout::Rgb8, false);
     let calibration = Calibration::unmeasured();
     let env = Env {
         doc: &doc,
@@ -291,7 +338,7 @@ fn res_3_the_tiff_encoder_names_its_first_unmeasured_constant() -> TestResult {
 fn res_3_the_tiff_encoder_memory_is_the_largest_page_not_a_sum_over_pages() -> TestResult {
     let calibration = unit_calibration();
     let memory = |pages: Vec<PageFeatures>| -> Result<u64, ModelError> {
-        let doc = document(pages, 3);
+        let doc = document(pages, Layout::Rgb8, false);
         let env = Env {
             doc: &doc,
             calibration: &calibration,

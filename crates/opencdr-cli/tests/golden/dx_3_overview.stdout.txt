@@ -55,9 +55,9 @@ policy flags (the same keys in policy.toml and in every binding):
   --output-format <OUTPUT_FORMAT>        webp | png | jpeg | tiff (png only in this release); default: the first offered output that holds the kind (png for image and animation in this build; tiff for pages)
   --quality <QUALITY>                    1 to 100, lossy WebP and JPEG; default: 70 for WebP, 75 for JPEG
   --lossless[=<true|false>]              takes no value: lossless WebP; default: false
-  --max-input-bytes <MAX_INPUT_BYTES>    a size such as 64MiB; default: 256 MiB
-  --max-ir-bytes <MAX_IR_BYTES>          a size such as 1GiB; default: 1 GiB
-  --max-output-bytes <MAX_OUTPUT_BYTES>  a size such as 256MiB; default: 256 MiB
-  --max-memory <MAX_MEMORY>              a size such as 256MiB, per VM; default: 256 MiB per VM
-  --max-fuel <MAX_FUEL>                  a count of fuel units, per VM; default: 2^36 units (68,719,476,736)
+  --max-input-bytes <MAX_INPUT_BYTES>    a size such as 64MiB; default: generated from the model (see budget image)
+  --max-ir-bytes <MAX_IR_BYTES>          a size such as 1GiB; default: generated from the model (see budget image)
+  --max-output-bytes <MAX_OUTPUT_BYTES>  a size such as 256MiB; default: generated from the model (see budget image)
+  --max-memory <MAX_MEMORY>              a size such as 256MiB, per VM; default: generated from the model (see budget image)
+  --max-fuel <MAX_FUEL>                  a count of fuel units, per VM; default: generated from the model (see budget image)
   --max-time <MAX_TIME>                  a duration such as 10s, per attempt; default: 30 s per attempt

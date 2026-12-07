@@ -8,7 +8,7 @@ $ opencdr budget image 4000x3000        # the memory and fuel this image size ne
 
 This build writes PNG: an image takes the first output it offers that can hold it (`webp`, `png`, `jpeg`, `tiff`, in that order), and the run prints a `note[output]` line that says so. Lossy WebP, the preferred output, is offered only once its encoder passes the `webp-lossy` trust gate; then the same command writes WebP. The [policy](docs/policy.md) lists each output as it is offered.
 
-Python, Node and Rust: the [quickstart](docs/quickstart.md) shows the same disarm call in each.
+Python, Node and Rust: the [quickstart](docs/quickstart.md) shows the same disarm call in each. The memory and fuel a size needs, and the defaults a policy gets, are generated from the model: see [Resources](docs/reference/resources.md).
 
 > [!NOTE]
 > **Status: pre-alpha.** Commands and keys are not released yet. They run in this build, and names may still change before the first release (see [docs/VISION.md](docs/VISION.md) §7).

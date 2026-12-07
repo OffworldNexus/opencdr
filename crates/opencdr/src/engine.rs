@@ -45,7 +45,7 @@ impl Engine {
 
     /// Disarms `input` under `alternatives`: a [`Policy`](opencdr_policy::Policy), an
     /// [`Alternatives`](opencdr_policy::Alternatives) list, or a slice or array of policies. The first alternative
-    /// that ends `Disarmed` wins. An alternative that names no budget runs under the interim defaults of the policy.
+    /// that ends `Disarmed` wins. An alternative that names no budget runs under the generated defaults of the policy (ADR-0003 decision 10).
     ///
     /// # Errors
     ///
@@ -78,7 +78,7 @@ pub fn disarm(input: &[u8], alternatives: impl AsAlternatives) -> Result<Disarme
     engine.disarm(input, alternatives)
 }
 
-/// Every policy of the list with its unset budgets filled by the interim defaults. Names and order are kept, so the
+/// Every policy of the list with its unset budgets filled by the generated defaults. Names and order are kept, so the
 /// rebuilt list is the same list with budgets.
 fn complete(list: &Alternatives) -> Result<Alternatives, UsageError> {
     let policies = list

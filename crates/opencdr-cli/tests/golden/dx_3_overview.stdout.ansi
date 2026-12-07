@@ -79,12 +79,19 @@ opencdr: disarm a file into a fresh one that fits a policy
                                          70 for WebP, 75 for JPEG
   [1m[4m--lossless[=<true|false>][0m              takes no value: lossless WebP; default:
                                          false
-  [1m[4m--max-input-bytes <MAX_INPUT_BYTES>[0m    a size such as 64MiB; default: 256 MiB
-  [1m[4m--max-ir-bytes <MAX_IR_BYTES>[0m          a size such as 1GiB; default: 1 GiB
-  [1m[4m--max-output-bytes <MAX_OUTPUT_BYTES>[0m  a size such as 256MiB; default: 256 MiB
+  [1m[4m--max-input-bytes <MAX_INPUT_BYTES>[0m    a size such as 64MiB; default:
+                                         generated from the model (see budget
+                                         image)
+  [1m[4m--max-ir-bytes <MAX_IR_BYTES>[0m          a size such as 1GiB; default: generated
+                                         from the model (see budget image)
+  [1m[4m--max-output-bytes <MAX_OUTPUT_BYTES>[0m  a size such as 256MiB; default:
+                                         generated from the model (see budget
+                                         image)
   [1m[4m--max-memory <MAX_MEMORY>[0m              a size such as 256MiB, per VM; default:
-                                         256 MiB per VM
+                                         generated from the model (see budget
+                                         image)
   [1m[4m--max-fuel <MAX_FUEL>[0m                  a count of fuel units, per VM; default:
-                                         2^36 units (68,719,476,736)
+                                         generated from the model (see budget
+                                         image)
   [1m[4m--max-time <MAX_TIME>[0m                  a duration such as 10s, per attempt;
                                          default: 30 s per attempt

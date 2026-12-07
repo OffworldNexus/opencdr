@@ -249,18 +249,30 @@ pub const HELP: &[(&str, &str, &str)] = &[
         "70 for WebP, 75 for JPEG",
     ),
     (LOSSLESS, "takes no value: lossless WebP", "false"),
-    (MAX_INPUT_BYTES, "a size such as 64MiB", "256 MiB"),
-    (MAX_IR_BYTES, "a size such as 1GiB", "1 GiB"),
-    (MAX_OUTPUT_BYTES, "a size such as 256MiB", "256 MiB"),
+    (
+        MAX_INPUT_BYTES,
+        "a size such as 64MiB",
+        "generated from the model (see budget image)",
+    ),
+    (
+        MAX_IR_BYTES,
+        "a size such as 1GiB",
+        "generated from the model (see budget image)",
+    ),
+    (
+        MAX_OUTPUT_BYTES,
+        "a size such as 256MiB",
+        "generated from the model (see budget image)",
+    ),
     (
         MAX_MEMORY,
         "a size such as 256MiB, per VM",
-        "256 MiB per VM",
+        "generated from the model (see budget image)",
     ),
     (
         MAX_FUEL,
         "a count of fuel units, per VM",
-        "2^36 units (68,719,476,736)",
+        "generated from the model (see budget image)",
     ),
     (
         MAX_TIME,
