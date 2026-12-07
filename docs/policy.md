@@ -8,10 +8,10 @@ Every key a policy can set, once. A policy is an ordered list of alternatives; a
     $ uv tool install opencdr
     $ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2000x2000 --name photo \
         --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
+    ok[disarmed]: wrote 2000x1500 png, 100,917 bytes, to the output file
     note[matched]: alternative 1 (photo)
+    note[fitted]: a page was fitted to its box; written at 2000x1500
     note[output]: default output format: png (webp is not offered in this build)
-    $ echo $?
-    0
     ```
 
 === "Python"

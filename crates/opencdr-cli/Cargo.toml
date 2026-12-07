@@ -12,7 +12,8 @@ publish.workspace = true
 workspace = true
 
 # The library holds every rule and runs over injected streams; `main` is the composition root (the environment and the
-# terminals are read there only). Argument parsing is std-only: the flag spelling is the policy's own key table.
+# terminals are read there only). Argument parsing is clap's builder API (no derive): every policy flag is generated from
+# the policy's own key table, so the spelling is never written twice. Completions are clap_complete (MIT OR Apache-2.0).
 [lib]
 name = "opencdr_cli"
 path = "src/lib.rs"
@@ -26,6 +27,40 @@ doc = false
 [dependencies]
 opencdr = { path = "../opencdr" }
 opencdr-policy-file = { path = "../opencdr-policy-file" }
+# clap, clap_lex and clap_complete are pure-Rust MIT OR Apache-2.0 crates, used only by this native CLI binary: they are
+# never in a shipped WASM guest (no guest depends on this crate). clap_lex contains audited `unsafe` for OsStr handling
+# (the upstream code, not written here). `make deny` gates their licences.
+#
+# The minimal feature set: no derive and no `color` (clap writes no colour; the CLI writes its own). `string` lets an
+# argument name be built at run time from the key table (no dependency).
+clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "string"] }
+clap_complete = "4.6"
+
+# The output layer (`src/render`): anstyle (MIT OR Apache-2.0, already locked through clap) names the styles, and
+# textwrap (MIT) wraps the lines. Its defaults pull in icu_segmenter, so only `unicode-width` is enabled, and its width is
+# ANSI-aware (escape sequences take no columns), so a styled line and its plain text wrap alike. anstyle's one `unsafe`
+# is `from_utf8_unchecked` over its own ASCII digit buffer, the code of an SGR sequence it wrote itself; it is upstream
+# code, not written here.
+anstyle = "1"
+textwrap = { version = "0.16", default-features = false, features = ["unicode-width"] }
+# The tables (`render/table.rs`): tabled (MIT) lays out Pairs and Tables. With `ansi` its width counts only the visible
+# characters of a cell (papergrid measures `ansitok` text tokens), so a styled cell and its plain text align alike. Its
+# defaults are off: no derive macros, no test helpers.
+tabled = { version = "0.22", default-features = false, features = ["std", "ansi"] }
+# The shared text table (`tables::text::class`): the one pinned table every span is checked against (design §1).
+opencdr-ir = { path = "../opencdr-ir" }
+
+# `main` alone reads the terminals. On Unix the columns come from `rustix` (MIT OR Apache-2.0, already locked), which reads
+# `TIOCGWINSZ` through its termios FFI; `terminal_size` is not used there because it reports no width when the rows are
+# zero. On Windows the columns come from `terminal_size` (MIT OR Apache-2.0) and virtual-terminal processing from
+# `anstyle-query` (MIT OR Apache-2.0), which calls `windows-sys` FFI. That `unsafe` is upstream code, not written here, and
+# `make deny` gates the licences of all of them.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "termios"] }
+
+[target.'cfg(windows)'.dependencies]
+terminal_size = "0.4"
+anstyle-query = "1"
 
 [dev-dependencies]
 # Dev only: the PNG writer and the independent PNG reader the disarm tests check the output with.

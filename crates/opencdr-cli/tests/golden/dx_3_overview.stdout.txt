@@ -1,0 +1,63 @@
+opencdr: disarm a file into a fresh one that fits a policy
+
+usage:
+  opencdr disarm [INPUT|-] [-o OUTPUT|-] [POLICY FLAGS] [--or POLICY FLAGS]...
+  opencdr disarm [INPUT|-] [-o OUTPUT|-] --policy FILE [FLAGS OVERRIDING THE FILE]
+  opencdr budget image WxH [POLICY FLAGS] [--policy FILE]
+  opencdr help [disarm|budget|completions]
+  opencdr completions bash|zsh|fish
+  opencdr --version
+
+examples:
+  opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048
+  cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png
+  opencdr disarm upload.png -o clean.png --policy policy.toml --oversize reject
+  opencdr budget image 4000x3000
+  opencdr budget image 4000x3000 --max-memory 128MiB
+
+exit status:
+  0  disarmed: the fresh file was written
+  1  I/O error: the input or the output could not be read or written; nothing was replaced
+  2  usage error: stopped before any input was read
+  3  rejected: a limit or the input refused it; the message names the setting to change
+  4  internal error: a fault inside OpenCDR
+
+environment:
+  NO_COLOR        no colour, when set to a value that is not empty
+  CLICOLOR_FORCE  colour on a terminal, when set to a value other than 0 and NO_COLOR is not set
+  CLICOLOR        no colour on a terminal, when set to 0
+  TERM=dumb       no colour on a terminal
+
+colours:
+  error         bold red
+  ok            green
+  note          cyan
+  key           bold
+  code          bold underline
+  number        magenta
+  hint          dimmed
+  --color WHEN  auto (the default), always or never; always and never override the variables; a pipe is never coloured
+
+policy flags (the same keys in policy.toml and in every binding):
+  --name <NAME>                          text of 1 to 64 letters, digits, _ . or -, unique in the list; default: its 1-based position
+  --kind <KIND>                          image | pages | animation; default: none: required in every alternative
+  --input-formats <INPUT_FORMATS>        png, jpeg, gif, webp, bmp, tiff (comma-separated); default: every format the kind reads
+  --max-dimensions <MAX_DIMENSIONS>      WxH, the box each page is fitted to, e.g. 2048x2048; default: the output's side limit
+  --max-pixels <MAX_PIXELS>              a count of output pixels per page; default: the box's area
+  --oversize <OVERSIZE>                  fit | reject; default: fit: scale a page down into its box
+  --channels <CHANNELS>                  auto | gray | gray-alpha | rgb | rgba; default: auto: alpha if the source has it, else rgb
+  --bit-depth <BIT_DEPTH>                8 | 16; default: 8
+  --color-space <COLOR_SPACE>            srgb | display-p3; default: srgb
+  --tone-mapping <TONE_MAPPING>          none; default: none
+  --background <BACKGROUND>              #RRGGBB | reject; default: #ffffff
+  --metadata <METADATA>                  none | keep (external is not written in this release); default: none
+  --metadata-groups <METADATA_GROUPS>    camera, lens, author, capture-time, exposure, gps (comma-separated); default: none: keep needs one
+  --output-format <OUTPUT_FORMAT>        webp | png | jpeg | tiff (png only in this release); default: the first offered output that holds the kind (png for image and animation in this build; tiff for pages)
+  --quality <QUALITY>                    1 to 100, lossy WebP and JPEG; default: 70 for WebP, 75 for JPEG
+  --lossless[=<true|false>]              takes no value: lossless WebP; default: false
+  --max-input-bytes <MAX_INPUT_BYTES>    a size such as 64MiB; default: generated from the model (see budget image)
+  --max-ir-bytes <MAX_IR_BYTES>          a size such as 1GiB; default: generated from the model (see budget image)
+  --max-output-bytes <MAX_OUTPUT_BYTES>  a size such as 256MiB; default: generated from the model (see budget image)
+  --max-memory <MAX_MEMORY>              a size such as 256MiB, per VM; default: generated from the model (see budget image)
+  --max-fuel <MAX_FUEL>                  a count of fuel units, per VM; default: generated from the model (see budget image)
+  --max-time <MAX_TIME>                  a duration such as 10s, per attempt; default: 30 s per attempt

@@ -13,6 +13,8 @@ use std::io::Read;
 use opencdr_cli::{Env, Streams, Terminal, run};
 use opencdr_testkit::pngs;
 
+pub mod golden;
+
 /// What one run of the command wrote and returned.
 pub struct Outcome {
     /// The exit status.
@@ -50,17 +52,21 @@ pub fn drive_with(args: &[&str], stdin: &mut dyn Read, env: Env, terminal: Termi
     }
 }
 
-/// The environment of a plain run: no `NO_COLOR`, no `TERM=dumb`.
+/// The environment of a plain run: no colour variable is set (`const`, so every field is named).
 pub const PLAIN: Env = Env {
     no_color: false,
     term_dumb: false,
+    clicolor_force: false,
+    clicolor_off: false,
 };
 
-/// Every stream is a pipe or a file.
+/// Every stream is a pipe or a file: no terminal, no width.
 pub const PIPES: Terminal = Terminal {
     stdin: false,
     stdout: false,
     stderr: false,
+    stdout_width: None,
+    stderr_width: None,
 };
 
 /// A standard input that records each read and returns nothing: the proof that no input was read.

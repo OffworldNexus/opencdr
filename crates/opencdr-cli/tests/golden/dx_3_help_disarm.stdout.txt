@@ -1,0 +1,46 @@
+Flags before the first --or form alternative 1; each --or starts the next, and the first alternative that disarms wins. --policy FILE reads the alternatives from a file; flags override it (--name cannot, with a file of several). --force replaces an existing output. -q prints nothing on success; -v adds the encoder and the limits the run used.
+
+Usage:
+  opencdr disarm [OPTIONS] [INPUT]...
+
+Arguments:
+  [INPUT]...  the input file; - or no file reads standard input
+
+Options:
+  -h, --help       print this command's help
+  -o <FILE>        the output file; - is standard output
+  --or             start the next alternative; the first that disarms wins
+  --policy <FILE>  read the policy from FILE; the flags override it
+  --force          replace an existing output file
+  -q, --quiet      print nothing on success
+  -v, --verbose    add the encoder and the limits to the notes
+  --color <WHEN>   colour: error bold red, ok green, note cyan, key bold, code bold underline, number magenta, hint dimmed; a pipe is never coloured [possible values: auto, always, never]
+
+policy flags:
+  --name <NAME>                          text of 1 to 64 letters, digits, _ . or -, unique in the list; default: its 1-based position
+  --kind <KIND>                          image | pages | animation; default: none: required in every alternative
+  --input-formats <INPUT_FORMATS>        png, jpeg, gif, webp, bmp, tiff (comma-separated); default: every format the kind reads
+  --max-dimensions <MAX_DIMENSIONS>      WxH, the box each page is fitted to, e.g. 2048x2048; default: the output's side limit
+  --max-pixels <MAX_PIXELS>              a count of output pixels per page; default: the box's area
+  --oversize <OVERSIZE>                  fit | reject; default: fit: scale a page down into its box
+  --channels <CHANNELS>                  auto | gray | gray-alpha | rgb | rgba; default: auto: alpha if the source has it, else rgb
+  --bit-depth <BIT_DEPTH>                8 | 16; default: 8
+  --color-space <COLOR_SPACE>            srgb | display-p3; default: srgb
+  --tone-mapping <TONE_MAPPING>          none; default: none
+  --background <BACKGROUND>              #RRGGBB | reject; default: #ffffff
+  --metadata <METADATA>                  none | keep (external is not written in this release); default: none
+  --metadata-groups <METADATA_GROUPS>    camera, lens, author, capture-time, exposure, gps (comma-separated); default: none: keep needs one
+  --output-format <OUTPUT_FORMAT>        webp | png | jpeg | tiff (png only in this release); default: the first offered output that holds the kind (png for image and animation in this build; tiff for pages)
+  --quality <QUALITY>                    1 to 100, lossy WebP and JPEG; default: 70 for WebP, 75 for JPEG
+  --lossless[=<true|false>]              takes no value: lossless WebP; default: false
+  --max-input-bytes <MAX_INPUT_BYTES>    a size such as 64MiB; default: generated from the model (see budget image)
+  --max-ir-bytes <MAX_IR_BYTES>          a size such as 1GiB; default: generated from the model (see budget image)
+  --max-output-bytes <MAX_OUTPUT_BYTES>  a size such as 256MiB; default: generated from the model (see budget image)
+  --max-memory <MAX_MEMORY>              a size such as 256MiB, per VM; default: generated from the model (see budget image)
+  --max-fuel <MAX_FUEL>                  a count of fuel units, per VM; default: generated from the model (see budget image)
+  --max-time <MAX_TIME>                  a duration such as 10s, per attempt; default: 30 s per attempt
+
+examples:
+  opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048
+  cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png
+  opencdr disarm upload.png -o clean.png --policy policy.toml --oversize reject

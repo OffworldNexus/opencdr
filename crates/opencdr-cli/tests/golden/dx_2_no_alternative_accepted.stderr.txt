@@ -1,0 +1,5 @@
+error[no-alternative-accepted]: none of the 2 alternatives accepts this input
+  1 1: dimensions-exceeded: a page is larger than max_dimensions (max_dimensions is 8x8)
+    change: --oversize fit, or a larger --max-dimensions
+  2 2: dimensions-exceeded: a page is larger than max_dimensions (max_dimensions is 4x4)
+    change: --oversize fit, or a larger --max-dimensions

@@ -1,0 +1,82 @@
+Flags before the first --or form alternative 1; each --or starts the next, and
+the first alternative that disarms wins. --policy FILE reads the alternatives
+from a file; flags override it (--name cannot, with a file of several). --force
+replaces an existing output. -q prints nothing on success; -v adds the encoder
+and the limits the run used.
+
+[1mUsage:[0m
+  opencdr disarm [OPTIONS] [INPUT]...
+
+[1mArguments:[0m
+  [1m[4m[INPUT]...[0m  the input file; - or no file reads standard input
+
+[1mOptions:[0m
+  [1m[4m-h, --help[0m       print this command's help
+  [1m[4m-o <FILE>[0m        the output file; - is standard output
+  [1m[4m--or[0m             start the next alternative; the first that disarms wins
+  [1m[4m--policy <FILE>[0m  read the policy from FILE; the flags override it
+  [1m[4m--force[0m          replace an existing output file
+  [1m[4m-q, --quiet[0m      print nothing on success
+  [1m[4m-v, --verbose[0m    add the encoder and the limits to the notes
+  [1m[4m--color <WHEN>[0m   colour: error bold red, ok green, note cyan, key bold, code
+                   bold underline, number magenta, hint dimmed; a pipe is never
+                   coloured [possible values: auto, always, never]
+
+[1mpolicy flags:[0m
+  [1m[4m--name <NAME>[0m                          text of 1 to 64 letters, digits, _ . or
+                                         -, unique in the list; default: its 1-
+                                         based position
+  [1m[4m--kind <KIND>[0m                          image | pages | animation; default:
+                                         none: required in every alternative
+  [1m[4m--input-formats <INPUT_FORMATS>[0m        png, jpeg, gif, webp, bmp, tiff (comma-
+                                         separated); default: every format the
+                                         kind reads
+  [1m[4m--max-dimensions <MAX_DIMENSIONS>[0m      WxH, the box each page is fitted to,
+                                         e.g. 2048x2048; default: the output's
+                                         side limit
+  [1m[4m--max-pixels <MAX_PIXELS>[0m              a count of output pixels per page;
+                                         default: the box's area
+  [1m[4m--oversize <OVERSIZE>[0m                  fit | reject; default: fit: scale a
+                                         page down into its box
+  [1m[4m--channels <CHANNELS>[0m                  auto | gray | gray-alpha | rgb | rgba;
+                                         default: auto: alpha if the source has
+                                         it, else rgb
+  [1m[4m--bit-depth <BIT_DEPTH>[0m                8 | 16; default: 8
+  [1m[4m--color-space <COLOR_SPACE>[0m            srgb | display-p3; default: srgb
+  [1m[4m--tone-mapping <TONE_MAPPING>[0m          none; default: none
+  [1m[4m--background <BACKGROUND>[0m              #RRGGBB | reject; default: #ffffff
+  [1m[4m--metadata <METADATA>[0m                  none | keep (external is not written in
+                                         this release); default: none
+  [1m[4m--metadata-groups <METADATA_GROUPS>[0m    camera, lens, author, capture-time,
+                                         exposure, gps (comma-separated);
+                                         default: none: keep needs one
+  [1m[4m--output-format <OUTPUT_FORMAT>[0m        webp | png | jpeg | tiff (png only in
+                                         this release); default: the first
+                                         offered output that holds the kind (png
+                                         for image and animation in this build;
+                                         tiff for pages)
+  [1m[4m--quality <QUALITY>[0m                    1 to 100, lossy WebP and JPEG; default:
+                                         70 for WebP, 75 for JPEG
+  [1m[4m--lossless[=<true|false>][0m              takes no value: lossless WebP; default:
+                                         false
+  [1m[4m--max-input-bytes <MAX_INPUT_BYTES>[0m    a size such as 64MiB; default:
+                                         generated from the model (see budget
+                                         image)
+  [1m[4m--max-ir-bytes <MAX_IR_BYTES>[0m          a size such as 1GiB; default: generated
+                                         from the model (see budget image)
+  [1m[4m--max-output-bytes <MAX_OUTPUT_BYTES>[0m  a size such as 256MiB; default:
+                                         generated from the model (see budget
+                                         image)
+  [1m[4m--max-memory <MAX_MEMORY>[0m              a size such as 256MiB, per VM; default:
+                                         generated from the model (see budget
+                                         image)
+  [1m[4m--max-fuel <MAX_FUEL>[0m                  a count of fuel units, per VM; default:
+                                         generated from the model (see budget
+                                         image)
+  [1m[4m--max-time <MAX_TIME>[0m                  a duration such as 10s, per attempt;
+                                         default: 30 s per attempt
+
+[1mexamples:[0m
+  opencdr disarm upload.png -o clean.png --kind image --max-dimensions 2048x2048
+  cat upload.png | opencdr disarm --kind image --max-dimensions 2048x2048 > clean.png
+  opencdr disarm upload.png -o clean.png --policy policy.toml --oversize reject

@@ -1,0 +1,21 @@
+budget: image 4000x3000, PNG; worst case over the input layouts and interlacing
+the input file's size is assumed: the natural size of a PNG of this size, not a measurement
+decoder memory                96,664,828 bytes       measured model  fits
+decoder memory if interlaced  96,664,828 bytes       measured model
+verifier memory               1 MiB                  measured model  fits
+encoder memory                1,317,911 bytes        measured model  fits
+host frame buffer             524,296 bytes          fixed
+host results                  12 bytes               fixed
+IR bytes                      48,000,824 bytes       fixed
+input bytes                   96,013,013 bytes       assumed         fits
+output bytes                  48,006,728 bytes       assumed
+fuel: decoder                 24,034,574,318 units   measured model  fits
+fuel: verifier                74,144,798 units       measured model  fits
+fuel: encoder                 156,517,478,051 units  measured model  fits
+budgets: the policy's own value, else the default
+  max_input_bytes   256 MiB                              default
+  max_ir_bytes      256 MiB                              default
+  max_output_bytes  256 MiB                              default
+  max_memory        128 MiB per VM                       default
+  max_fuel          2^38 units (274,877,906,944) per VM  default
+  max_time          30 s per attempt                     default

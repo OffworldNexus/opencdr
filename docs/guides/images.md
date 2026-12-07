@@ -63,16 +63,13 @@ The decoder is treated as compromised as soon as it reads the input, so everythi
 
 ## Fit or reject
 
-An image larger than the box is fitted by default: decoded at the target size, never enlarged, aspect ratio kept, and the result reports `fitted` (reported by the decoder, not verified). By default, a large image is stopped only by the memory, time and size limits (their generated defaults and what a size needs are on [Resources](../reference/resources.md)), never by its dimensions as such; a whole-frame input over the memory budget is `memory-exceeded`. `--max-pixels` bounds each page the same way. The box never exceeds the target's side limit: 16,383 for lossy WebP, 16,384 for lossless WebP, 65,535 otherwise. A larger `--max-dimensions` is fitted to that limit; an image over it is refused under `--oversize reject` with `dimensions-exceeded`, and a larger box cannot help there, so the change is `--oversize fit` or another `--output-format`. The `note[fitted]` line goes to stderr: the first command exits `0` and the second `3`, its `why:` line naming the box.
+An image larger than the box is fitted by default: decoded at the target size, never enlarged, aspect ratio kept, and the result reports `fitted` (reported by the decoder, not verified). By default, a large image is stopped only by the memory, time and size limits (their generated defaults and what a size needs are on [Resources](../reference/resources.md)), never by its dimensions as such; a whole-frame input over the memory budget is `memory-exceeded`. `--max-pixels` bounds each page the same way. The box never exceeds the target's side limit: 16,383 for lossy WebP, 16,384 for lossless WebP, 65,535 otherwise. A larger `--max-dimensions` is fitted to that limit; an image over it is refused under `--oversize reject` with `dimensions-exceeded`, and a larger box cannot help there, so the change is `--oversize fit` or another `--output-format`. The result line and the `note[fitted]` line go to stderr. With `--oversize reject` the same photo exits `3` with `dimensions-exceeded`, and its `why:` line names the box ([Rejections](../reference/rejections.md) lists every code).
 
 ```console
 $ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048
+ok[disarmed]: wrote 2048x1536 png, 901,109 bytes, to the output file
 note[fitted]: a page was fitted to its box; written at 2048x1536
 note[output]: default output format: png (webp is not offered in this build)
-$ opencdr disarm photo.png -o clean.png --kind image --max-dimensions 2048x2048 --oversize reject
-error[dimensions-exceeded]: a page is larger than max_dimensions
-  why: max_dimensions is 2048x2048
-  change: --oversize fit, or a larger --max-dimensions
 ```
 
 ## Kinds and formats
@@ -88,7 +85,10 @@ error[dimensions-exceeded]: a page is larger than max_dimensions
 
 ```console
 $ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2000x2000 --name photo --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
+ok[disarmed]: wrote 2000x1500 png, 100,917 bytes, to the output file
 note[matched]: alternative 1 (photo)
+note[fitted]: a page was fitted to its box; written at 2000x1500
+note[output]: default output format: png (webp is not offered in this build)
 $ opencdr disarm bundle.tif -o clean --kind image --max-dimensions 2000x2000 --name photo --or --kind pages --output-format tiff --max-output-bytes 4MiB --name scan
 error[no-alternative-accepted]: none of the 2 alternatives accepts this input
   1 photo: pages-not-allowed: the input has several pages, kind = image
