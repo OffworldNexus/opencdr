@@ -7,7 +7,7 @@ use opencdr_core::Orientation;
 use opencdr_ir::{AnimFrame, ColorSpace, Document, Layout, Page, serialise};
 use opencdr_policy::resource::{
     Calibration, Constant, DocFeatures, Env, ModelError, PageFeatures, Quantity, RATIO_SCALE,
-    RateTable, evaluate, png_model,
+    RateTable, evaluate, png_model, tiff_encode_model, tiff_pixel_budget,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -274,4 +274,82 @@ fn res_3_a_quantity_that_overflows_is_an_error_not_a_panic() {
     };
     let fuel = evaluate(&png_model(Orientation::Normal), Quantity::FuelEncode, &env);
     assert_eq!(fuel, Err(ModelError::Overflow));
+}
+
+/// The TIFF constants are stored at `RATIO_SCALE` like every constant: `real × RATIO_SCALE`.
+fn scaled(real: u64) -> u64 {
+    RATIO_SCALE.saturating_mul(real)
+}
+
+#[test]
+fn res_3_the_tiff_pixel_budget_is_the_adr_quotient_and_needs_its_constants() -> TestResult {
+    // c_te 1000, k_te 3, k_z 1, C 3, W 100, max_memory 1,000,000: fixed 1000 + 3 × 3 × 100 = 1900, room 998,100, and
+    // 998,100 × 100 / (1 × 3 × 100 + 8) = 324,058 pixels.
+    let calibration = Calibration::unmeasured()
+        .with(Constant::CTiffEncode, scaled(1000))
+        .with(Constant::KTiffEncode, scaled(3))
+        .with(Constant::KZ, scaled(1));
+    let limits = opencdr_policy::Limits {
+        max_memory: Some(1_000_000),
+        ..opencdr_policy::Limits::default()
+    };
+    assert_eq!(
+        tiff_pixel_budget(&limits, 3, 100, &calibration),
+        Ok(Some(324_058))
+    );
+    let unset = opencdr_policy::Limits::default();
+    assert_eq!(tiff_pixel_budget(&unset, 3, 100, &calibration), Ok(None));
+    assert_eq!(
+        tiff_pixel_budget(&limits, 3, 100, &Calibration::unmeasured()),
+        Err(ModelError::Unmeasured(Constant::CTiffEncode))
+    );
+    Ok(())
+}
+
+#[test]
+fn res_3_the_tiff_encoder_formula_is_the_adr_expression() {
+    let formulas: Vec<String> = tiff_encode_model()
+        .iter()
+        .map(|term| term.formula())
+        .collect();
+    assert!(
+        formulas.iter().any(|formula| formula
+            == "c_te + k_te × C × W + k_z × C × P + 8 × ceil(H / max(1, floor(524288 / (W × C))))"),
+        "the TIFF formula renders as {formulas:?}"
+    );
+}
+
+#[test]
+fn res_3_the_tiff_encoder_names_its_first_unmeasured_constant() -> TestResult {
+    let doc = document(vec![page(100, 10, 1)], Layout::Rgb8, false);
+    let calibration = Calibration::unmeasured();
+    let env = Env {
+        doc: &doc,
+        calibration: &calibration,
+    };
+    match evaluate(&tiff_encode_model(), Quantity::EncoderMemory, &env) {
+        Err(ModelError::Unmeasured(constant)) => assert_eq!(constant.symbol(), "c_te"),
+        other => return Err(format!("expected an unmeasured constant, got {other:?}").into()),
+    }
+    Ok(())
+}
+
+#[test]
+fn res_3_the_tiff_encoder_memory_is_the_largest_page_not_a_sum_over_pages() -> TestResult {
+    let calibration = unit_calibration();
+    let memory = |pages: Vec<PageFeatures>| -> Result<u64, ModelError> {
+        let doc = document(pages, Layout::Rgb8, false);
+        let env = Env {
+            doc: &doc,
+            calibration: &calibration,
+        };
+        evaluate(&tiff_encode_model(), Quantity::EncoderMemory, &env)
+    };
+    let one = memory(vec![page(100, 10, 1)])?;
+    let two = memory(vec![page(100, 10, 1), page(100, 10, 1)])?;
+    assert_eq!(
+        one, two,
+        "a page's strips are released before the next page"
+    );
+    Ok(())
 }

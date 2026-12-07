@@ -209,7 +209,7 @@ const FUEL_ENCODE: Term = Term {
 };
 
 /// The terms of every document, whatever the format.
-const DOCUMENT: [Term; 7] = [
+pub(super) const DOCUMENT: [Term; 7] = [
     HOST_BUFFER,
     VERIFIER,
     HOST_RESULT,

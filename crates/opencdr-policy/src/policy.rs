@@ -7,6 +7,7 @@
 use opencdr_ir::{ColorSpace, MetaFields};
 
 use crate::formats::Format;
+use crate::key;
 use crate::kind::Kind;
 use crate::limits::Limits;
 use crate::meta_group::MetaGroups;
@@ -55,6 +56,7 @@ pub struct Policy {
     metadata: MetadataMode,
     metadata_groups: MetaGroups,
     output_format: Format,
+    unoffered_preference: Option<Format>,
     quality: Option<u8>,
     lossless: Option<bool>,
     limits: Limits,
@@ -178,10 +180,31 @@ impl Policy {
         self.metadata_groups.mask()
     }
 
-    /// The effective output: the explicit one, else the default of the kind.
+    /// The effective output: the explicit one, else the first output this build offers that holds the kind
+    /// (see [`Format::resolved_default_for`]).
     #[must_use]
     pub const fn output_format(&self) -> Format {
         self.output_format
+    }
+
+    /// The preferred output this build does not offer, when the output was defaulted to another format: `Some(Webp)`
+    /// for an image written as PNG. `None` when the output was named, or when the default is the preferred one.
+    #[must_use]
+    pub const fn unoffered_preference(&self) -> Option<Format> {
+        self.unoffered_preference
+    }
+
+    /// The WebP-only setting the policy names, if any: `quality` or `lossless`. Without an explicit output such a
+    /// setting resolves the output to WebP, so a refusal of it names PNG and drops this setting.
+    #[must_use]
+    pub fn webp_only_setting(&self) -> Option<&'static str> {
+        if self.quality.is_some() {
+            Some(key::QUALITY)
+        } else if self.lossless.is_some() {
+            Some(key::LOSSLESS)
+        } else {
+            None
+        }
     }
 
     /// The effective lossy WebP quality.

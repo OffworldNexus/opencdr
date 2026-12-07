@@ -13,13 +13,29 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 opencdr-guest-png = { path = "../crates/opencdr-guest-png" }
-opencdr-ir = { path = "../crates/opencdr-ir" }
+opencdr-tiff-writer = { path = "../crates/opencdr-tiff-writer" }
+# The `testkit` feature: the reference verifier's fuzz body and its seeded generator (`vectors`).
+opencdr-ir = { path = "../crates/opencdr-ir", features = ["testkit"] }
 # The valid-IR generator and the independent PNG reader (its one pin lives there).
 opencdr-testkit = { path = "../crates/opencdr-testkit" }
 
 [[bin]]
 name = "encode_png"
 path = "fuzz_targets/encode_png.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "encode_tiff"
+path = "fuzz_targets/encode_tiff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "verify_reference"
+path = "fuzz_targets/verify_reference.rs"
 test = false
 doc = false
 bench = false

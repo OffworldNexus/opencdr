@@ -98,7 +98,7 @@ impl Feature {
     }
 }
 
-const BAND_ROWS: Expr = Expr::Max(&[
+pub(super) const BAND_ROWS: Expr = Expr::Max(&[
     Expr::Num(1),
     Expr::FloorDiv(
         &Expr::Num(BAND_BYTES),

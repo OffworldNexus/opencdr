@@ -14,6 +14,9 @@ pub enum Guest {
     PngEncoder,
     /// The PNG decoder: the decoder role, with the `png` reader.
     PngDecoder,
+    /// The TIFF encoder: the in-house baseline writer, one classic little-endian TIFF per verified stream (ADR-0002
+    /// decision 7). Built for the tests only: the `opencdr` crate does not embed it yet.
+    TiffEncoder,
     /// The identify module.
     Identify,
     /// The hostile test decoder (`tests/guests/opencdr-hostile`).
@@ -27,6 +30,7 @@ impl Guest {
         match self {
             Self::PngEncoder => "png-encoder.wasm",
             Self::PngDecoder => "png-decoder.wasm",
+            Self::TiffEncoder => "tiff-encoder.wasm",
             Self::Identify => "identify.wasm",
             Self::Hostile => "hostile.wasm",
         }

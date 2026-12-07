@@ -9,7 +9,7 @@ use super::calibration::{Constant, LadderInfo, Table};
 /// Whether the values below come from a measurement. True: they were fitted to the ladder.
 pub const MEASURED: bool = true;
 
-/// The scalar constants, in the order of `Constant::ALL`.
+/// The scalar constants, in the order of `Constant::PNG`.
 pub const SCALARS: [(Constant, u64); 19] = [
     (Constant::CDec, 51810243981),
     (Constant::KBand, 169942),

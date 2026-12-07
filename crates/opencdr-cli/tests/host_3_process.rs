@@ -1,5 +1,6 @@
-//! HOST-2 and HOST-3 through the real binary: a pipe in and a pipe out disarm a PNG whose output decodes to the same pixels;
-//! the quickstart's first command runs verbatim and fits a 4000×3000 photo to 2048×1536; a policy file means the flags;
+//! HOST-2, HOST-3 and DX-1 through the real binary: a pipe in and a pipe out disarm a PNG whose output decodes to the same
+//! pixels; the quickstart's first command runs verbatim (DX-1: with no output format, it writes PNG and says so) and fits a
+//! 4000×3000 photo to 2048×1536; a policy file means the flags;
 //! flags override the file; `--or` names the alternative that matched; the input is read to its cap, never past it, from
 //! a file, a device and standard input; and an output is written safely (temporary file, no symlink, no clobber).
 
@@ -147,7 +148,7 @@ fn host_2_the_quickstart_command_1_runs_verbatim_and_fits_a_4000x3000_photo_to_2
     std::fs::write(&upload, grey_png(4000, 3000))
         .map_err(|error| format!("cannot write the input: {error}"))?;
     let clean = fresh("host_2_clean.png")?;
-    // The quickstart's first command, verbatim (with PNG output: lossy WebP is not released in this build).
+    // The quickstart's first command, verbatim: no output format is named (this build writes PNG by default, DX-1).
     let (status, _, stderr) = opencdr(
         &[
             "disarm",
@@ -158,8 +159,6 @@ fn host_2_the_quickstart_command_1_runs_verbatim_and_fits_a_4000x3000_photo_to_2
             "image",
             "--max-dimensions",
             "2048x2048",
-            "--output-format",
-            "png",
         ],
         b"",
     )?;
@@ -351,6 +350,31 @@ fn host_3_a_device_on_standard_input_is_read_to_the_cap_and_refused_by_the_host(
     Ok(())
 }
 
+#[test]
+fn dx_2_a_quality_or_lossless_refusal_names_a_remedy_that_runs() -> TestResult {
+    for setting in [["--quality", "85"], ["--lossless", "true"]] {
+        let mut args = vec!["disarm", "--kind", "image"];
+        args.extend(setting);
+        let (status, stdout, stderr) = opencdr(&args, &grey_png(16, 12))?;
+        let dropped = setting[0];
+        let change = format!("change: --output-format png and drop {dropped}");
+        if status != 3 || !stdout.is_empty() || !stderr.contains(&change) {
+            return Err(format!("status {status}, no `{change}`: {stderr}"));
+        }
+        // The remedy the refusal names, run verbatim with the setting dropped: it succeeds.
+        let (status, _, stderr) = opencdr(
+            &["disarm", "--kind", "image", "--output-format", "png"],
+            &grey_png(16, 12),
+        )?;
+        if status != 0 {
+            return Err(format!(
+                "the remedy for {dropped} exited {status}: {stderr}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn host_3_an_output_that_is_a_symbolic_link_is_refused_and_its_target_is_untouched() -> TestResult {
@@ -491,6 +515,80 @@ fn host_3_an_output_file_is_created_owner_only() -> TestResult {
         & 0o777;
     if mode != 0o600 {
         return Err(format!("the output mode is {mode:o}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn dx_1_the_documented_first_command_runs_verbatim_and_writes_a_png_with_its_default_note()
+-> TestResult {
+    let upload = fresh("dx_1_photo.png")?;
+    std::fs::write(&upload, grey_png(16, 12))
+        .map_err(|error| format!("cannot write the input: {error}"))?;
+    let clean = fresh("dx_1_clean.png")?;
+    // The first command of the documentation, verbatim: no output format is named, so the build's default applies.
+    let (status, stdout, stderr) = opencdr(
+        &[
+            "disarm",
+            &text(&upload),
+            "-o",
+            &text(&clean),
+            "--kind",
+            "image",
+            "--max-dimensions",
+            "500x500",
+        ],
+        b"",
+    )?;
+    if status != 0 || !stdout.is_empty() {
+        return Err(format!("status {status}: {stderr}"));
+    }
+    let note = "note[output]: default output format: png (webp is not offered in this build)";
+    if !stderr.lines().any(|line| line == note) {
+        return Err(format!(
+            "no default-output note on standard error: {stderr}"
+        ));
+    }
+    let bytes = std::fs::read(&clean).map_err(|error| error.to_string())?;
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("the output is not a PNG".to_owned());
+    }
+    let decoded = oracle::decode(&bytes)?;
+    if (decoded.width, decoded.height) != (16, 12) {
+        return Err(format!(
+            "the output is {}x{}",
+            decoded.width, decoded.height
+        ));
+    }
+    let pixels = decoded.frames.first().ok_or("no frame")?.pixels.clone();
+    if pixels != rgb_of_grey(&grey_samples(16, 12)) {
+        return Err("the output pixels differ from the input".to_owned());
+    }
+    Ok(())
+}
+
+#[test]
+fn dx_1_an_explicit_webp_output_is_refused_with_its_remedy_and_a_named_png_prints_no_default_note()
+-> TestResult {
+    let (status, stdout, stderr) = opencdr(
+        &["disarm", "--kind", "image", "--output-format", "webp"],
+        &grey_png(16, 12),
+    )?;
+    if status != 3
+        || !stdout.is_empty()
+        || !stderr.contains("error[output-not-available]")
+        || !stderr.contains("--output-format png")
+    {
+        return Err(format!("status {status}: {stderr}"));
+    }
+    let (status, _, stderr) = opencdr(
+        &["disarm", "--kind", "image", "--output-format", "png"],
+        &grey_png(16, 12),
+    )?;
+    if status != 0 || stderr.contains("note[output]") {
+        return Err(format!(
+            "status {status}, a default note for a named output: {stderr}"
+        ));
     }
     Ok(())
 }

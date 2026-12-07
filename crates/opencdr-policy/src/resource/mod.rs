@@ -15,6 +15,8 @@ mod file_size;
 mod png_measured;
 mod report;
 mod terms_png;
+mod terms_tiff;
+mod tiff;
 mod tolerance;
 
 pub use basis::{BasisRow, ColumnId, PngShape, layout_name, png_basis, png_value, rate_column};
@@ -29,6 +31,8 @@ pub use report::{
     PngInput, Shortfall, Source, Unit, VmBudget, png_budget_report, png_budget_report_with,
 };
 pub use terms_png::png_model;
+pub use terms_tiff::tiff_encode_model;
+pub use tiff::tiff_pixel_budget;
 pub use tolerance::{Breach, Ratio, Reference, TOLERANCE, Tolerance, breach, upper_bound};
 
 /// A quantity the model bounds.

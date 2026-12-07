@@ -1,6 +1,6 @@
 [package]
 name = "opencdr-ir"
-description = "OpenCDR image IR v1: frame types and the canonical reader and writer"
+description = "OpenCDR image IR v1: frame types, the canonical reader and writer, and the Rust reference verifier"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,3 +12,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+
+# The `testkit` feature only: the reference verifier's golden vectors and seeded generator (`vectors`), for the
+# differential, fuzz and mutation gates. Off in every shipped build.
+[features]
+testkit = []
+
+# The crate's own integration tests are built against the library without `cfg(test)`, so they need the feature:
+# this dev-dependency on the crate itself turns it on for them (the same pattern as `opencdr-host`).
+[dev-dependencies]
+opencdr-ir = { path = ".", features = ["testkit"] }

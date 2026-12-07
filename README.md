@@ -2,16 +2,16 @@
 
 ```console
 $ uv tool install opencdr
-$ opencdr disarm upload.bin -o clean.webp --kind image --max-dimensions 2048x2048
+$ opencdr disarm upload.bin -o clean.png --kind image --max-dimensions 2048x2048
 $ opencdr budget image 4000x3000        # the memory and fuel this image size needs
 ```
 
-Lossy WebP, the output `-o clean.webp` names, is offered only once its encoder passes the `webp-lossy` trust gate; until then the command is refused with `output-not-available` (`key: output_format`), and the [policy](docs/policy.md) lists each output as it is offered.
+This build writes PNG: an image takes the first output it offers that can hold it (`webp`, `png`, `jpeg`, `tiff`, in that order), and the run prints a `note[output]` line that says so. Lossy WebP, the preferred output, is offered only once its encoder passes the `webp-lossy` trust gate; then the same command writes WebP. The [policy](docs/policy.md) lists each output as it is offered.
 
 Python, Node and Rust: the [quickstart](docs/quickstart.md) shows the same disarm call in each. The memory and fuel a size needs, and the defaults a policy gets, are generated from the model: see [Resources](docs/reference/resources.md).
 
 > [!NOTE]
-> **Status: pre-alpha, harness only.** The repository holds the specification and an autonomous agent setup that builds the project; no OpenCDR code exists yet. The commands above are the *design target*: names will be settled by the architect and the owner (see [`docs/VISION.md`](docs/VISION.md) §7).
+> **Status: pre-alpha.** Commands and keys are not released yet. They run in this build, and names may still change before the first release (see [docs/VISION.md](docs/VISION.md) §7).
 
 **Memory-bounded content disarm and reconstruction for images, PDFs, audio and video, as WASM you drive from Python, Node or Rust.**
 

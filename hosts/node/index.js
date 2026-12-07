@@ -2,7 +2,7 @@
 //
 //   import { readFile, writeFile } from "node:fs/promises";
 //   import { disarm } from "opencdr";
-//   const result = await disarm(await readFile("upload.png"), { kind: "image", maxDimensions: [2048, 2048], outputFormat: "png" });
+//   const result = await disarm(await readFile("upload.png"), { kind: "image", maxDimensions: [2048, 2048] });
 //   if (result.status === "disarmed") await writeFile("clean.png", result.bytes);
 //
 // A policy is a plain object with the keys in camelCase (`maxDimensions`); snake_case is a usage error with a hint. A list

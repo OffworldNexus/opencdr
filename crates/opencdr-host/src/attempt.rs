@@ -97,6 +97,7 @@ struct Ctx {
     deadline: Instant,
     budgets: Budgets,
     input: Format,
+    output: Format,
     permits: Permits,
     attempt: AttemptParams,
 }
@@ -115,7 +116,9 @@ impl Host {
     }
 
     fn attempt(&self, plan: &Plan<'_>, fact: &mut Option<EarlierFact>) -> Result<Done, Failure> {
-        let budgets = Budgets::resolve(plan.limits).ok_or_else(internal_rejection)?;
+        let budgets = Budgets::resolve(plan.limits)
+            .ok_or_else(internal_rejection)?
+            .for_output(plan.route.output);
         let decoder =
             module_for(&self.decoders, plan.route.input).ok_or_else(internal_rejection)?;
         let encoder = self
@@ -149,6 +152,7 @@ impl Host {
             deadline,
             budgets,
             input: plan.route.input,
+            output: plan.route.output,
             permits,
             attempt: *plan.attempt,
         };
@@ -304,7 +308,7 @@ fn drive(
             }
             Yield::EncoderEnd => {
                 let end = link.take_encoder_end().ok_or_else(internal_rejection)?;
-                encoder_verdict(end, &ctx.budgets)?;
+                encoder_verdict(end, ctx.output, &ctx.budgets)?;
                 // An encoder that returned success before End read a truncated stream: its own bug.
                 if !link.ended() {
                     return Err(internal_rejection());

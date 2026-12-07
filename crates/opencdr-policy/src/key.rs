@@ -222,7 +222,7 @@ pub const HELP: &[(&str, &str, &str)] = &[
     (
         OUTPUT_FORMAT,
         "webp | png | jpeg | tiff (png only in this release)",
-        "by kind: webp for image, tiff for pages",
+        "the first offered output that holds the kind (png for image and animation in this build; tiff for pages)",
     ),
     (
         QUALITY,

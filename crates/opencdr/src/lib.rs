@@ -5,18 +5,17 @@
 //! representation and the policy, so a hostile input can at worst change which allowed outcome you get, never what
 //! the output contains. OpenCDR does not detect malicious documents.
 //!
-//! The quickstart in Rust. The output is PNG here: lossy WebP, the default for an image, is offered only once its
-//! encoder passes its trust gate, so this build names `output_format(Format::Png)` explicitly.
+//! The quickstart in Rust. An image takes the first output this build offers that holds it: lossy WebP, the preferred
+//! one, is offered only once its encoder passes its trust gate, so this build writes PNG.
 //!
 //! ```
-//! use opencdr::{disarm, Format, Kind, Policy};
+//! use opencdr::{disarm, Kind, Policy};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # let upload = opencdr_testkit::pngs::build((8, 8), (0, 8), false, &[7; 64], &[]);
 //! let policy = Policy::builder()
 //!     .kind(Kind::Image)
 //!     .max_dimensions(2048, 2048)
-//!     .output_format(Format::Png)
 //!     .build()?;
 //! let clean = disarm(&upload, &policy)?;
 //! assert_eq!(clean.matched.position(), 1);
@@ -28,13 +27,13 @@
 //! directly, and the matched alternative is named by its position and its name:
 //!
 //! ```
-//! use opencdr::{disarm, Format, Kind, Policy};
+//! use opencdr::{disarm, Kind, Policy};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # let upload = opencdr_testkit::pngs::build((8, 8), (0, 8), false, &[7; 64], &[]);
 //! let tiny = Policy::builder().name("tiny").kind(Kind::Image).max_dimensions(4, 4)
-//!     .oversize(opencdr::Oversize::Reject).output_format(Format::Png).build()?;
-//! let wide = Policy::builder().name("wide").kind(Kind::Image).output_format(Format::Png).build()?;
+//!     .oversize(opencdr::Oversize::Reject).build()?;
+//! let wide = Policy::builder().name("wide").kind(Kind::Image).build()?;
 //! let clean = disarm(&upload, &[tiny, wide])?;
 //! assert_eq!((clean.matched.position(), clean.matched.name()), (2, "wide"));
 //! # Ok(())

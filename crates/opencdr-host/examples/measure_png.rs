@@ -1,6 +1,6 @@
 //! The PNG size-ladder measurement (ADR-0003 decision 10; issue #33). Runs every row of `png_ladder()` through the real
 //! PNG host. The first line is the contract: the tolerance, the fixed-point scale of the constants, the constants in
-//! `Constant::ALL` order and the IR layouts in table order. Then, without a flag, one JSON object per row with every field
+//! `Constant::PNG` order and the IR layouts in table order. Then, without a flag, one JSON object per row with every field
 //! of the measurement, the row's bounds (the same `upper_bound` the check uses; `null` is a lower bound only) and the model's
 //! basis for the row's features, which the fit (`scripts/budgets_fit.py`) reads. With `--check`, no JSON: every row is
 //! evaluated against the committed constants (`Calibration::png`), violations are printed, and a summary table closes the
@@ -145,7 +145,7 @@ fn refuse(name: &str, error: &str) {
 /// The first line: the contract the fit and the check read, the constants' scale, the constants and the IR layouts in
 /// their table order, and the number of ladder rows.
 fn meta_line(rows: usize) -> String {
-    let constants: Vec<String> = Constant::ALL
+    let constants: Vec<String> = Constant::PNG
         .iter()
         .map(|constant| {
             format!(

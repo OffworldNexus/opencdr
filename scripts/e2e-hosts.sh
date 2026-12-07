@@ -36,6 +36,7 @@ RUST="$target/host/examples/e2e_surface"
 # name | expected outcome | input | policy tokens (snake_case keys; --or between alternatives)
 cases=(
   "gray8|disarmed|$inputs/gray8.png|kind=image output_format=png"
+  "default-output|disarmed|$inputs/gray8.png|kind=image"
   "rgba16|disarmed|$inputs/rgba16.png|kind=image output_format=png"
   "photo-fit|disarmed|$inputs/big.png|kind=image output_format=png max_dimensions=2048x2048"
   "reject-oversize|dimensions-exceeded|$inputs/gray8.png|kind=image output_format=png max_dimensions=8x8 oversize=reject"
@@ -101,6 +102,10 @@ for entry in "${cases[@]}"; do
   cli_err="$out/cli/$name.err"
   cli_sha=""
   if [[ $cli_status == 0 ]]; then cli_sha=$(sha256sum "$out/cli/$name.bin" | cut -d' ' -f1); fi
+  # A case with no output_format writes this build's default output, which is PNG (DX-1): its bytes must say so.
+  if [[ $name == default-output && $cli_status == 0 ]] && [[ "$(head -c 8 "$out/cli/$name.bin" | od -An -tx1 | tr -d ' \n')" != 89504e470d0a1a0a ]]; then
+    failed+=("$name: the default output is not PNG")
+  fi
 
   # 1. The CLI produces the expected outcome.
   cli_ok=DIFF

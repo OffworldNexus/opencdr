@@ -8,7 +8,7 @@
 """Fit the PNG resource model's constants to the measured ladder (issue #33) and write png_measured.rs.
 
 The input is the jsonl `measure_png` prints. Its first line is the contract, which Rust owns: the tolerance, the constants'
-scale and their symbols in `Constant::ALL` order, the IR layouts in table order and the ladder's record. Every row carries
+scale and their symbols in `Constant::PNG` order, the IR layouts in table order and the ladder's record. Every row carries
 the model's basis for its features and its bounds, computed by the same Rust code the check uses (`bounds`: per quantity a
 `ratio_permille` and `slack`, with `null` for a lower bound only; `exact` for IR bytes, which must equal their model). This
 script holds no copy of the contract: it reads it from that line and those rows.
@@ -30,7 +30,7 @@ import json
 import math
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -74,7 +74,7 @@ class Contract:
 
     tolerance: Tolerance
     scale: int
-    constants: list[tuple[str, str]]  # (symbol, Rust variant) in `Constant::ALL` order
+    constants: list[tuple[str, str]]  # (symbol, Rust variant) in `Constant::PNG` order
     layouts: list[str]  # IR layout names in table order
     ladder: dict
 
@@ -136,6 +136,24 @@ def bound_of(row: dict, quantity: str) -> tuple[int, int] | None:
     if entry["ratio_permille"] is None:
         return None
     return (entry["ratio_permille"], entry["slack"])
+
+
+def fitted_constants(contract: Contract, rows: list[dict]) -> Contract:
+    """The contract with only the constants the PNG model reads: those with a basis column in some row.
+
+    A constant the ladder cannot separate has no column and is not fitted; a TIFF constant has no PNG column at all, so it
+    is never written into `SCALARS` as a measured zero.
+    """
+    columns = {
+        cid
+        for row in rows
+        for quantity in QUANTITIES
+        for cid in row["basis"][quantity]["cols"]
+    }
+    kept = [
+        (symbol, variant) for symbol, variant in contract.constants if symbol in columns
+    ]
+    return replace(contract, constants=kept)
 
 
 def design_of(rows: list[dict], quantity: str) -> Design:
@@ -326,7 +344,7 @@ def render(
         "/// Whether the values below come from a measurement. True: they were fitted to the ladder.",
         "pub const MEASURED: bool = true;",
         "",
-        "/// The scalar constants, in the order of `Constant::ALL`.",
+        "/// The scalar constants, in the order of `Constant::PNG`.",
         f"pub const SCALARS: [(Constant, u64); {len(contract.constants)}] = [",
     ]
     lines += [
@@ -383,6 +401,7 @@ def report(
 
 def run(measurement: Path, out: Path) -> str:
     contract, rows = read_measurement(measurement)
+    contract = fitted_constants(contract, rows)
     designs: dict[str, tuple[Design, list[int]]] = {}
     results = {}
     for name in QUANTITIES:

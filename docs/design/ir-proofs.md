@@ -195,7 +195,7 @@ $ make proofs-measure   # the keys of §6
 1. **T4 and the spec sign-off** (`proofs/**`; architect or implementer). Prove `canonical`; the independent person review of §2 signs off; add the spec mutants of §5. Afterwards `lake build Gate` fails only for want of #87's verifier.
 2. **Table generator** (`tools/gen_ucd_tables.py`, `crates/opencdr-ir/src/tables/v1.rs`, `proofs/OpenCDR/IR/Tables/V1.lean`). One `uv` script writes both, from the pinned UCD files with SHA-256 recorded. `make tables-check` regenerates and diffs. It also runs the §4 exhaustive tests.
 3. **Lean verifier, T1 and T2** (#87). Covers `Verifier.lean`, the wasm build in `crates/opencdr-verifier/`, `scripts/proofs.sh` (with `measure`), and the `proofs` and `proofs-measure` Makefile targets (`proofs` joins `GATES` and `check`). It also adds the verifier mutants and the allow list.
-4. **Reference verifier and differential** (`crates/opencdr-ir`). Covers the Rust reference written from the spec by an author who did not write the Lean verifier, its fuzz and mutation gates, and the differential: wasm, Rust, bignum-trapping native, the spec's `parse` against the encoder's reader.
+4. **Reference verifier and differential** (`crates/opencdr-ir`). Covers the Rust reference written from the spec by an author who did not write the Lean verifier, its fuzz and mutation gates, and the differential: wasm, Rust, bignum-trapping native, the spec's `parse` against the encoder's reader. The implemented differential, its gates and the follow-ups are in [ir-reference-verifier.md](ir-reference-verifier.md).
 
 ## 9. Review resolution
 

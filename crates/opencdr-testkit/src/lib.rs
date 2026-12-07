@@ -9,6 +9,8 @@ pub mod exif;
 pub mod ir_gen;
 pub mod oracle;
 pub mod pngs;
+pub mod tiff;
+pub mod tiff_oracle;
 
 pub use artefacts::{GUESTS_DIR, Guest, guest_bytes, guest_path, guests_dir, workspace_root};
 

@@ -91,7 +91,7 @@ fn terms_table() -> String {
 /// Every scalar constant: symbol, value in its unit (stored ÷ `RATIO_SCALE`) and the unit.
 fn constants_table(calibration: &Calibration) -> Result<String, String> {
     let mut out = String::from("| Symbol | Value | Unit |\n|---|---:|---|\n");
-    for constant in Constant::ALL {
+    for constant in Constant::PNG {
         let stored = value_of(calibration, constant)?;
         let shown = if stored == 0 {
             "0 (no measurable term)".to_owned()

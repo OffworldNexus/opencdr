@@ -13,6 +13,7 @@ import struct
 from collections.abc import Callable
 
 from .core import Variant, be16, be32, le16, le32, mk
+from .identify_codes import typed_code
 from .tifflib import (
     Tag,
     ascii_,
@@ -29,6 +30,12 @@ Build = Callable[[bytes], bytes]
 
 def entry(fmt: str, name: str, title: str, build: Build, **kw) -> Variant:
     kw.setdefault("affected", AFFECTED)
+    typed = typed_code(f"class-{FAMILY}-{fmt}-{name}")
+    if typed.keys() & kw.keys():
+        raise ValueError(
+            f"identify entry {name}: the typed code comes from identify_codes"
+        )
+    kw.update(typed)
     return mk(fmt, FAMILY, name, title, BUG, "rejected", build, **kw)
 
 

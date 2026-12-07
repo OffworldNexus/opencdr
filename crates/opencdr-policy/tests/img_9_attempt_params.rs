@@ -248,6 +248,7 @@ fn img_9_background_and_oversize_reach_the_decoder_options() -> TestResult {
 fn img_9_bit_depth_and_channels_the_output_cannot_hold_are_refused() -> TestResult {
     let sixteen_webp = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Webp)
         .bit_depth(BitDepth::Sixteen)
         .build()?
         .attempt_params()
@@ -258,6 +259,7 @@ fn img_9_bit_depth_and_channels_the_output_cannot_hold_are_refused() -> TestResu
 
     let gray_webp = Policy::builder()
         .kind(Kind::Image)
+        .output_format(Format::Webp)
         .channels(Channels::Gray)
         .build()?
         .attempt_params()

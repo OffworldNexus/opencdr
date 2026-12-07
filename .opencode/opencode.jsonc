@@ -218,6 +218,7 @@
     { "action": "shell", "resource": "gh api *-XDELETE*", "effect": "deny" },
     { "action": "shell", "resource": "gh api *--method DELETE*", "effect": "deny" },
     { "action": "shell", "resource": "gh api -X DELETE repos/OffworldNexus/opencdr/issues/*/dependencies/*", "effect": "allow" },
+    { "action": "shell", "resource": "gh api -X DELETE repos/OffworldNexus/opencdr/issues/*/sub_issue*", "effect": "allow" },
     { "action": "shell", "resource": "gh api *branches/*/protection*", "effect": "deny" },
 
     // 4. Filesystem & package-manager safety.

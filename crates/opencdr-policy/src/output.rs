@@ -21,13 +21,28 @@ impl Format {
         matches!(self, Self::Png)
     }
 
-    /// The default output of a kind: WebP for an image and an animation, TIFF for pages.
+    /// The preferred output of a kind, whether or not this build offers it: WebP for an image and an
+    /// animation, TIFF for pages.
     #[must_use]
-    pub const fn default_for(kind: Kind) -> Self {
+    pub const fn preferred_for(kind: Kind) -> Self {
         match kind {
             Kind::Image | Kind::Animation => Self::Webp,
             Kind::Pages => Self::Tiff,
         }
+    }
+
+    /// The order a default prefers the outputs in: the first one that holds the kind and is offered wins.
+    pub const PREFERENCE: [Self; 4] = [Self::Webp, Self::Png, Self::Jpeg, Self::Tiff];
+
+    /// The output an alternative writes when it names none: the first of [`Format::PREFERENCE`] that `offered`
+    /// accepts and that can hold `kind`. When no output qualifies (pages, until TIFF is offered), it is the preferred
+    /// output, which the policy then refuses with `output-not-available`. The builder passes [`Format::enabled`].
+    #[must_use]
+    pub fn resolved_default_for(kind: Kind, offered: impl Fn(Self) -> bool) -> Self {
+        Self::PREFERENCE
+            .into_iter()
+            .find(|output| offered(*output) && output.holds_kind(kind))
+            .unwrap_or_else(|| Self::preferred_for(kind))
     }
 
     /// Whether the output can hold `kind`: WebP and PNG hold one still or an animation, TIFF holds
@@ -122,7 +137,12 @@ pub fn output_refusal(policy: &Policy) -> Option<Rejected> {
     // output that holds it but is not released names the released outputs that do.
     if !output.enabled() {
         let allowed = enabled_that(|other| other.holds_kind(kind) && other.holds(channels, depth));
-        return Some(not_available(key::OUTPUT_FORMAT, allowed).with_kind(kind));
+        let mut rejection = not_available(key::OUTPUT_FORMAT, allowed).with_kind(kind);
+        // A WebP-only setting resolves the output to WebP, so its remedy is PNG without that setting.
+        if let Some(setting) = policy.webp_only_setting() {
+            rejection = rejection.with_drop_setting(setting);
+        }
+        return Some(rejection);
     }
     if policy.metadata() == MetadataMode::External {
         // No sidecar is written in this release: the fields are refused, never dropped without a word.

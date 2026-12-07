@@ -79,3 +79,10 @@ Non-obvious traps and their fixes, appended by `expert` and `researcher`. Read b
 ## C guest recipe (#124)
 
 - **A C stub must match the SDK's declaration of `stdio` objects.** wasi-sdk 34 declares `extern FILE *const stderr` and `stdout`; a stub written `FILE *stderr = NULL` fails with "redefinition with a different type". Define them with the header's `const`.
+
+## Rust reference verifier (#133)
+
+- **`max_pixels = 0` is refused at different frames by the two verifiers.** `VerifierParams::from_bytes` refuses it at the first step, while `Spec.lean` admits the params and refuses the first header; the verdict agrees and only the refusal index differs, so the differential must compare verdicts before indices.
+- **Follow the spec's refusal index, not the wire owner's (#133 pass 2).** The shipped module and `Spec.lean` admit a zero side and a zero `max_pixels` as params, and both refuse at the first header. The reference now reads the params as the spec does (`RefParams`), and the vectors name frame 1. Pass 1's expectation of frame 0 came from `VerifierParams::from_bytes` and was wrong; the zero-width vector is renamed to match.
+- **A differential needs a negative control before it is trusted (#133 pass 2).** Refusing `max_pixels = 0` in the reference (the pass-1 behaviour) failed the zero-pixel vector and seed 1, stream 22, at frame 0. A green differential that was never shown red proves nothing.
+- **cargo-mutants exits 2 on any missed mutant.** The gate reads `mutants.out/outcomes.json` and judges the ratio (`scripts/mutants-gate.sh`), so a non-zero cargo-mutants status is not the verdict.

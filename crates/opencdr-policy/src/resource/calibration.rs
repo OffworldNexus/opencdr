@@ -8,11 +8,18 @@ use opencdr_ir::Layout;
 use super::png_measured;
 
 /// The number of scalar constants; the length of a [`Calibration`]'s scalars.
-const SCALAR_COUNT: usize = 19;
+const SCALAR_COUNT: usize = 22;
+
+/// The number of constants of the PNG model: the ones the ladder fits, [`Constant::PNG`].
+const PNG_COUNT: usize = 19;
 
 /// The unit of every constant: a stored constant `c` is `c / RATIO_SCALE` of the constant's unit. Ratios such as 2.59
 /// bytes per band byte are integers at this scale. A quantity's constant part is rounded up once, in `evaluate`; a term
 /// with no constant is exact. The fit (`scripts/budgets_fit.py`) reads this value from the measurement's first line.
+///
+/// The TIFF constants (`c_te`, `k_te`, `k_z`) use the same scale, so a measured TIFF value is stored as its real value
+/// times `RATIO_SCALE`, like every other constant. [`crate::resource::tiff_pixel_budget`] works at that scale, so it
+/// rounds nothing before its final floor.
 pub const RATIO_SCALE: u64 = 1 << 16;
 
 /// The number of pixel layouts the IR carries; a rate table is this square.
@@ -82,10 +89,40 @@ pub enum Constant {
     EZero,
     /// `e_row`.
     ERow,
+    /// `c_te`: TIFF encoder state (the Deflate state), in bytes.
+    CTiffEncode,
+    /// `k_te`: TIFF encoder bytes per output column and sample: one strip's raw rows.
+    KTiffEncode,
+    /// `k_z`: the compressed fraction of a page's samples: at most one plus Deflate's stored-block overhead on
+    /// incompressible pixels, and zero for uncompressed strips.
+    KZ,
 }
 
 impl Constant {
-    /// Every scalar constant, in the order of [`Calibration`]'s slots.
+    /// The constants of the PNG model, in the order of the generated `SCALARS`: the ones the ladder fits.
+    pub const PNG: [Self; PNG_COUNT] = [
+        Self::CDec,
+        Self::KBand,
+        Self::KBandIn,
+        Self::KAcc,
+        Self::KIn,
+        Self::KAdam,
+        Self::CVer,
+        Self::CEnc,
+        Self::KRow,
+        Self::KEBand,
+        Self::FZero,
+        Self::FRow,
+        Self::FFit,
+        Self::FAdam,
+        Self::VZero,
+        Self::VFrame,
+        Self::VWindow,
+        Self::EZero,
+        Self::ERow,
+    ];
+
+    /// Every scalar constant, in the order of [`Calibration`]'s slots: the PNG constants, then the TIFF encoder's.
     pub const ALL: [Self; SCALAR_COUNT] = [
         Self::CDec,
         Self::KBand,
@@ -106,6 +143,9 @@ impl Constant {
         Self::VWindow,
         Self::EZero,
         Self::ERow,
+        Self::CTiffEncode,
+        Self::KTiffEncode,
+        Self::KZ,
     ];
 
     /// The symbol of this constant in the model, such as `c_dec`.
@@ -131,6 +171,9 @@ impl Constant {
             Self::VWindow => "v_b",
             Self::EZero => "e0",
             Self::ERow => "e_row",
+            Self::CTiffEncode => "c_te",
+            Self::KTiffEncode => "k_te",
+            Self::KZ => "k_z",
         }
     }
 
@@ -144,6 +187,9 @@ impl Constant {
             Self::KAcc | Self::KIn | Self::KRow => "bytes per column byte",
             Self::FZero | Self::VZero | Self::VFrame | Self::EZero => "fuel units",
             Self::FRow | Self::ERow => "fuel units per row",
+            Self::CTiffEncode => "bytes",
+            Self::KTiffEncode => "bytes per row byte",
+            Self::KZ => "ratio",
             Self::VWindow => "fuel units per window byte",
             Self::FFit | Self::FAdam => "fuel units per input pixel",
         }
@@ -176,6 +222,13 @@ impl Constant {
             Self::VWindow => "verifier work per byte of the window it reads",
             Self::EZero => "fixed encoder work",
             Self::ERow => "encoder work per output row",
+            Self::CTiffEncode => "TIFF encoder state (the Deflate state), in bytes",
+            Self::KTiffEncode => {
+                "TIFF encoder bytes per output column and sample: one strip's raw rows"
+            }
+            Self::KZ => {
+                "the compressed fraction of a page's samples: at most one plus Deflate's stored-block overhead on incompressible pixels, and zero for uncompressed strips"
+            }
         }
     }
 
