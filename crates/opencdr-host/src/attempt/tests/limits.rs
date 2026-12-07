@@ -8,7 +8,7 @@ use opencdr_policy::{Code, Format};
 
 use super::{attempt, disarmed, limits, png_route, rejected, run};
 use crate::testkit::{
-    decoder_module, decoder_writing, echo_encoder, golden_frames, host, TestResult,
+    TestResult, decoder_module, decoder_writing, echo_encoder, golden_frames, host,
 };
 use crate::vm;
 
@@ -58,8 +58,8 @@ fn res_3_a_decoder_past_its_deadline_is_time_exceeded_naming_max_time() -> TestR
 /// The deadline is armed before the verifier VM starts: a budget of zero has passed by then, whatever the load, so the
 /// verifier's setup cannot be what reports it as an internal error (#313).
 #[test]
-fn res_3_a_deadline_already_past_when_the_verifier_starts_is_time_exceeded_naming_max_time(
-) -> TestResult {
+fn res_3_a_deadline_already_past_when_the_verifier_starts_is_time_exceeded_naming_max_time()
+-> TestResult {
     let host = host(
         &[(Format::Png, decoder_writing(&[], 0))],
         &[(Format::Png, echo_encoder())],
