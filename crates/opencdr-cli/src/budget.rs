@@ -25,7 +25,7 @@ pub fn run(budget: &Budget, sink: &mut Sink<'_, '_>) -> u8 {
     };
     let policy = match policies::budget_policy(&budget.group, budget.policy_file.as_deref()) {
         Ok(policy) => policy,
-        Err(message) => return sink.fail(Failure::usage(message)),
+        Err(failure) => return sink.fail(failure),
     };
     let input = PngInput {
         width: size.0,

@@ -19,7 +19,7 @@ pub fn run(disarm: &Disarm, sink: &mut Sink<'_, '_>) -> u8 {
     sink.set_verbosity(disarm.verbosity);
     let alternatives = match policies::alternatives(disarm) {
         Ok(list) => list,
-        Err(message) => return sink.fail(Failure::usage(message)),
+        Err(failure) => return sink.fail(failure),
     };
     let target = named(disarm.output.as_deref()).map(Path::new);
     let input = named(disarm.input.as_deref()).map(Path::new);
