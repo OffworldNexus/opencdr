@@ -150,7 +150,12 @@ pub(crate) fn run_encoder(vm: &Vm<'_>, call: EncodeCall) {
     let mut store = Store::new(vm.engine, guest);
     store.limiter(|guest| guest);
     let status = match instance(&mut store, vm, link_encoder) {
-        Ok(instance) => call_encoder(&mut store, instance, call),
+        Ok(instance) => {
+            let status = call_encoder(&mut store, instance, call);
+            #[cfg(any(test, feature = "testkit"))]
+            vm.link.note_memory(memory_size(&mut store, instance));
+            status
+        }
         Err(kind) => Err(kind),
     };
     let end = VmEnd {
@@ -163,6 +168,16 @@ pub(crate) fn run_encoder(vm: &Vm<'_>, call: EncodeCall) {
     };
     vm.link.finish(Turn::Encoder, end, output);
     exit.finished();
+}
+
+/// The size of an instance's linear memory in bytes, which only grows: its high-water mark after a call (testkit builds
+/// only). Zero when the instance exports no memory.
+#[cfg(any(test, feature = "testkit"))]
+fn memory_size(store: &mut Store<Guest>, instance: Instance) -> u64 {
+    let Some(memory) = instance.get_memory(&mut *store, "memory") else {
+        return 0;
+    };
+    u64::try_from(memory.data_size(&*store)).unwrap_or(0)
 }
 
 /// The encoder's export, called with its quality and its options word.

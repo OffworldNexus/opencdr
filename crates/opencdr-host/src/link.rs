@@ -83,6 +83,8 @@ struct Diag {
     encoder_high: u64,
     /// The end of the last frame the verifier accepted.
     accepted_end: u64,
+    /// The encoder's memory high-water mark after its call: its linear memory's size, which only grows.
+    encoder_memory: u64,
 }
 
 /// The state every party reads and writes under the lock.
@@ -242,6 +244,18 @@ impl Link {
             ended: state.ended,
             bytes: &state.frame,
         })
+    }
+
+    /// Encoder side: records the encoder's memory size after its call (testkit builds only).
+    #[cfg(any(test, feature = "testkit"))]
+    pub(crate) fn note_memory(&self, bytes: u64) {
+        self.lock().diag.encoder_memory = bytes;
+    }
+
+    /// The encoder's memory high-water mark, once it has run (testkit builds only).
+    #[cfg(any(test, feature = "testkit"))]
+    pub(crate) fn encoder_memory(&self) -> u64 {
+        self.lock().diag.encoder_memory
     }
 
     /// Encoder side: records one read that copied bytes, which ended at `end` (testkit builds only).

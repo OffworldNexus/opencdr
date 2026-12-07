@@ -35,7 +35,7 @@ define gate
 @if [ -f scripts/$(1).sh ]; then bash scripts/$(1).sh $(2); else echo "NOT WIRED: $(1) (scripts/$(1).sh does not exist yet)" >&2; fi
 endef
 
-.PHONY: help setup fast-check check clean guard inputs-check wiring wiring-report \
+.PHONY: help setup fast-check check clean guard inputs-check forbid-gate wiring wiring-report \
         rs-format rs-fmt rs-lint rs-doc rs-test rs-test-light guests modules deny notices coverage mutants \
         py-format py-lint host-test node-addon fixtures cve-test tools-test \
         wasm cve cve-check cve-links budgets budgets-check e2e-hosts fuzz verifier \
@@ -47,7 +47,7 @@ help: ## Show available Make targets
 setup: ## One-time toolchain setup: the WASM target the guests build for
 	rustup target add wasm32-unknown-unknown
 
-fast-check: guard rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
+fast-check: guard forbid-gate rs-fmt rs-lint rs-doc rs-test py-lint cve-test tools-test host-test wiring-report ## Per-task gate (seconds to minutes)
 
 check: fast-check deny notices cve-check budgets-check e2e-hosts fuzz docs-check tables-check ## Epic/release gate (run once per epic)
 
@@ -58,6 +58,9 @@ guard: ## Refuse .env secrets, committed WASM and archives, files over 5 MiB, pl
 
 inputs-check: ## Refuse Git LFS pointer files in tests/inputs and corpus (fails on a tree with no LFS inputs: exit 4)
 	$(UV) run --no-project tools/lfs_check.py tests/inputs corpus
+
+forbid-gate: ## TIFF writer forbid gate: every crate of its wasm32 tree forbids unsafe code; no build script or proc-macro; miniz_oxide and adler2 as pinned (tools/forbid_gate.py)
+	$(UV) run --no-project tools/forbid_gate.py
 
 rs-format: ## Format the Rust workspace
 	$(call rs,$(CARGO) fmt --all)

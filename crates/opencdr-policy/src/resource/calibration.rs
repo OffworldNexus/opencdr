@@ -3,7 +3,7 @@
 //! formula that needs one reports `Unmeasured` instead of inventing a number.
 
 /// The number of constants; the length of a [`Calibration`].
-const CONSTANT_COUNT: usize = 17;
+const CONSTANT_COUNT: usize = 20;
 
 /// A provisional constant: `c_*` bytes, `k_*` bytes per unit, or a fuel weight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +42,13 @@ pub enum Constant {
     E0,
     /// `e_px`: encode fuel per output pixel.
     EPixel,
+    /// `c_te`: TIFF encoder state (the Deflate state), in bytes.
+    CTiffEncode,
+    /// `k_te`: TIFF encoder bytes per output column and sample: one strip's raw rows.
+    KTiffEncode,
+    /// `k_z`: the compressed fraction of a page's samples: at most one plus Deflate's stored-block overhead on
+    /// incompressible pixels, and zero for uncompressed strips.
+    KZ,
 }
 
 impl Constant {
@@ -64,6 +71,9 @@ impl Constant {
         Self::VControlByte,
         Self::E0,
         Self::EPixel,
+        Self::CTiffEncode,
+        Self::KTiffEncode,
+        Self::KZ,
     ];
 
     /// The symbol of this constant in the model, such as `c_png`.
@@ -87,6 +97,9 @@ impl Constant {
             Self::VControlByte => "v_b",
             Self::E0 => "e0",
             Self::EPixel => "e_px",
+            Self::CTiffEncode => "c_te",
+            Self::KTiffEncode => "k_te",
+            Self::KZ => "k_z",
         }
     }
 
@@ -110,6 +123,9 @@ impl Constant {
             Self::VControlByte => 14,
             Self::E0 => 15,
             Self::EPixel => 16,
+            Self::CTiffEncode => 17,
+            Self::KTiffEncode => 18,
+            Self::KZ => 19,
         }
     }
 }

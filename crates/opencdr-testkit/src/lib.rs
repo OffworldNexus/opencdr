@@ -9,6 +9,8 @@ pub mod exif;
 pub mod ir_gen;
 pub mod oracle;
 pub mod pngs;
+pub mod tiff;
+pub mod tiff_oracle;
 
 pub use artefacts::{
     GUESTS_DIR, Guest, build_all, guest_bytes, guest_path, guests_dir, workspace_root,
@@ -41,6 +43,12 @@ pub const PNG_ENCODER_FLAGS: &str =
 /// memory maximum. The host's limiter caps every run lower (`max_memory`), so the maximum only bounds what the module may
 /// ask for.
 pub const PNG_DECODER_FLAGS: &str =
+    "-C link-arg=-zstack-size=262144 -C link-arg=--max-memory=1073741824";
+
+/// The link flags of the TIFF encoder module: a 256 KiB shadow stack and the decoders' 1 GiB declared memory maximum. A
+/// page's held compressed strips grow with its pixels (ADR-0003 decision 3), so a 16 MiB maximum would refuse a page the
+/// policy's `max_memory` admits, as an internal error; the host's limiter caps each run at `max_memory` instead.
+pub const TIFF_ENCODER_FLAGS: &str =
     "-C link-arg=-zstack-size=262144 -C link-arg=--max-memory=1073741824";
 
 /// The feature set of the PNG encoder module: the default role, with no PNG reader linked (ADR-0002 decision 7).

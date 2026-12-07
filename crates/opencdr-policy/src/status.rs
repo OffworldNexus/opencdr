@@ -146,18 +146,33 @@ fn refused(rejected: Rejected) -> DecodeOutcome {
     DecodeOutcome::Refused(rejected)
 }
 
-/// The typed outcome of an encoder's return value: `0` done; `1` output not available; anything
-/// else (including `6`) is `internal-error`.
+/// The typed outcome of an encoder's return value: `0` done; `1` output not available; `2` the output passed its
+/// byte ceiling, which is `output-bytes-exceeded` (key `max_output_bytes`, the `applied_limit` as the limit) for
+/// TIFF and an internal error for any other format; anything else (including `6`) is `internal-error`.
+///
+/// `applied_limit` is the ceiling the attempt ran under: the policy's `max_output_bytes`, or the classic TIFF
+/// ceiling when that is lower (ADR-0002 decision 7).
 ///
 /// # Errors
 ///
 /// The rejection of the encoder's refusal.
-pub fn encoder_outcome(status: i32) -> Result<(), Box<Rejected>> {
+pub fn encoder_outcome(
+    status: i32,
+    output: Format,
+    applied_limit: u64,
+) -> Result<(), Box<Rejected>> {
     match status {
         encoder::DONE => Ok(()),
         encoder::OUTPUT_NOT_AVAILABLE => Err(Box::new(
             Rejected::new(Code::OutputNotAvailable).with_key(key::OUTPUT_FORMAT),
         )),
+        encoder::OUTPUT_BYTES_EXCEEDED if output == Format::Tiff => {
+            Err(Box::new(Rejected::exceeded(
+                Code::OutputBytesExceeded,
+                key::MAX_OUTPUT_BYTES,
+                LimitValue::Bytes(applied_limit),
+            )))
+        }
         _ => Err(Box::new(Rejected::new(Code::InternalError))),
     }
 }
