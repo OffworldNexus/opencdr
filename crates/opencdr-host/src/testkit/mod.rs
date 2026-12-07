@@ -5,6 +5,7 @@
 
 mod builders;
 mod guests;
+pub mod ladder;
 
 pub use builders::{TEST_ENCODER_NAME, TEST_ENCODER_VERSION};
 pub use builders::{

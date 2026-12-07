@@ -12,6 +12,7 @@ use wasmtime::{Engine, Instance, Linker, Module, Store};
 
 use crate::config::ImportFuel;
 use crate::guest::{DecoderSide, EncoderSide, Guest, Pipe};
+use crate::host::VmUsage;
 use crate::link::{Exit, Link, Turn, VmEnd};
 use crate::outcome::Budgets;
 use crate::pipe::{link_decoder, link_encoder};
@@ -95,6 +96,7 @@ pub(crate) fn run_decoder(vm: &Vm<'_>, call: DecodeCall) {
     let end = VmEnd {
         record: store.data().first,
         status,
+        usage: usage_of(&store, vm.budgets.max_fuel),
     };
     vm.link.finish(Turn::Decoder, end, Vec::new());
     exit.finished();
@@ -156,6 +158,7 @@ pub(crate) fn run_encoder(vm: &Vm<'_>, call: EncodeCall) {
     let end = VmEnd {
         record: store.data().first,
         status,
+        usage: usage_of(&store, vm.budgets.max_fuel),
     };
     let output = match &mut store.data_mut().pipe {
         Pipe::Encoder(side) => std::mem::take(&mut side.output),
@@ -177,6 +180,17 @@ fn call_encoder(
     encode
         .call(&mut *store, (call.quality, call.options))
         .map_err(|err| trap_kind(&err))
+}
+
+/// What a VM used: its peak linear memory, and the fuel its budget has lost (the budget less what the store has left).
+/// A store whose fuel cannot be read reports no fuel rather than a guess.
+fn usage_of(store: &Store<Guest>, budget: u64) -> VmUsage {
+    VmUsage {
+        memory_bytes: u64::try_from(store.data().peak_memory).unwrap_or(u64::MAX),
+        fuel: store
+            .get_fuel()
+            .map_or(0, |left| budget.saturating_sub(left)),
+    }
 }
 
 /// A fresh instance under the VM's budget, linked with its role's imports. The epoch deadline is the time the

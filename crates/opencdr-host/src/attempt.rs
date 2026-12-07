@@ -152,7 +152,7 @@ impl Host {
             permits,
             attempt: *plan.attempt,
         };
-        let finished = std::thread::scope(|scope| {
+        let result = std::thread::scope(|scope| {
             let decoder_thread = scope.spawn(|| run_decoder(&decoder_vm, decode));
             let encoder_thread = scope.spawn(|| run_encoder(&encoder_vm, encode));
             // Closes the link on any exit of the scheduler, a panic included, so no VM is left waiting.
@@ -164,7 +164,10 @@ impl Host {
             let _ = decoder_thread.join();
             let _ = encoder_thread.join();
             result
-        })?;
+        });
+        // The verifier belongs to this attempt alone, so its usage is recorded whatever the attempt's end.
+        plan.link.note_verifier(verifier.usage());
+        let finished = result?;
         Ok(Done {
             bytes: plan.link.take_output(),
             report: finished.report,

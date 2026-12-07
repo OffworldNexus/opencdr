@@ -14,6 +14,7 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use crate::guest::Record;
+use crate::host::VmUsage;
 use crate::vm::TrapKind;
 
 /// Which party holds the turn.
@@ -58,6 +59,8 @@ pub(crate) struct VmEnd {
     pub(crate) record: Option<Record>,
     /// The guest's status, or the trap's kind. The trap's text is never kept.
     pub(crate) status: Result<i32, TrapKind>,
+    /// What the VM used: its peak memory and the fuel it spent.
+    pub(crate) usage: VmUsage,
 }
 
 /// The encoder's view of the verified frame: its bounds in the IR stream, whether End was accepted, and the
@@ -102,6 +105,22 @@ struct State {
     decoder_end: Option<VmEnd>,
     encoder_end: Option<VmEnd>,
     output: Vec<u8>,
+    /// The attempt's usage per VM. Kept in every build; only the testkit accessor reads it.
+    #[cfg_attr(
+        not(any(test, feature = "testkit")),
+        allow(dead_code, reason = "read only by the testkit accessors")
+    )]
+    decoder_usage: VmUsage,
+    #[cfg_attr(
+        not(any(test, feature = "testkit")),
+        allow(dead_code, reason = "read only by the testkit accessors")
+    )]
+    verifier_usage: VmUsage,
+    #[cfg_attr(
+        not(any(test, feature = "testkit")),
+        allow(dead_code, reason = "read only by the testkit accessors")
+    )]
+    encoder_usage: VmUsage,
 }
 
 /// The lockstep handoff. One is made per attempt, and shared by the host and both VM threads.
@@ -135,6 +154,9 @@ impl Link {
                 decoder_end: None,
                 encoder_end: None,
                 output: Vec::new(),
+                decoder_usage: VmUsage::default(),
+                verifier_usage: VmUsage::default(),
+                encoder_usage: VmUsage::default(),
             }),
             turn_changed: Condvar::new(),
         }
@@ -176,13 +198,16 @@ impl Link {
     /// waiting.
     pub(crate) fn finish(&self, me: Turn, end: VmEnd, output: Vec<u8>) {
         let mut state = self.lock();
+        let usage = end.usage;
         let yielded = match me {
             Turn::Encoder => {
+                state.encoder_usage = usage;
                 state.encoder_end = Some(end);
                 state.output = output;
                 Yield::EncoderEnd
             }
             Turn::Decoder | Turn::Host => {
+                state.decoder_usage = usage;
                 state.decoder_end = Some(end);
                 Yield::DecoderEnd
             }
@@ -199,6 +224,7 @@ impl Link {
         let host_fault = VmEnd {
             record: None,
             status: Err(TrapKind::Host),
+            usage: VmUsage::default(),
         };
         let mut state = self.lock();
         let yielded = match me {
@@ -331,6 +357,12 @@ impl Link {
         std::mem::take(&mut self.lock().output)
     }
 
+    /// Host side: records the verifier's usage once the attempt is over. The verifier is not a VM of the handoff, so
+    /// it reports here rather than through a [`VmEnd`].
+    pub(crate) fn note_verifier(&self, usage: VmUsage) {
+        self.lock().verifier_usage = usage;
+    }
+
     /// The furthest byte of the IR stream the encoder has read (test builds only).
     #[cfg(test)]
     pub(crate) fn encoder_high_water(&self) -> u64 {
@@ -345,6 +377,9 @@ impl Link {
             encoder_reads: state.diag.encoder_reads,
             encoder_high_water: state.diag.encoder_high,
             verified_end: state.diag.accepted_end,
+            decoder: state.decoder_usage,
+            verifier: state.verifier_usage,
+            encoder: state.encoder_usage,
         }
     }
 }

@@ -847,6 +847,7 @@ dependencies = [
 name = "opencdr-testkit"
 version = "0.0.0"
 dependencies = [
+ "miniz_oxide 0.8.9",
  "opencdr-ir",
  "png",
 ]

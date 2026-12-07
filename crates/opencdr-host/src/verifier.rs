@@ -15,7 +15,7 @@ use wasmtime::{Engine, Instance, Memory, Module, Store, StoreLimits, TypedFunc};
 
 use crate::config::Role;
 use crate::error::HostError;
-use crate::host::Host;
+use crate::host::{Host, VmUsage};
 use crate::vm::{self, Budget, TrapKind};
 
 #[cfg(test)]
@@ -52,6 +52,15 @@ pub struct VerifierVm {
     window: usize,
     params: [u8; VERIFIER_PARAMS_BYTES],
     state: [u8; VERIFIER_STATE_BYTES],
+    /// The fuel of every call so far, the window call and instantiation included.
+    fuel: u64,
+}
+
+/// The fuel a call of the verifier's store spent: its per-call budget less what the store has left.
+fn spent(store: &Store<StoreLimits>) -> u64 {
+    store
+        .get_fuel()
+        .map_or(0, |left| VERIFIER_CALL_FUEL.saturating_sub(left))
 }
 
 impl VerifierVm {
@@ -112,6 +121,7 @@ impl VerifierVm {
                 HostError::VerifierWindow
             }
         })?;
+        let fuel = spent(&store);
         let window = usize::try_from(base).map_err(|_| HostError::VerifierWindow)?;
         let window_end = window
             .checked_add(WINDOW_BYTES)
@@ -127,7 +137,16 @@ impl VerifierVm {
             window,
             params: params.verifier().to_bytes(),
             state: [0; VERIFIER_STATE_BYTES],
+            fuel,
         })
+    }
+
+    /// What the verifier has used so far: its memory (the size its module declares, fixed) and the fuel of every call.
+    pub(crate) fn usage(&self) -> VmUsage {
+        VmUsage {
+            memory_bytes: u64::try_from(self.memory.data_size(&self.store)).unwrap_or(u64::MAX),
+            fuel: self.fuel,
+        }
     }
 
     /// Verifies the next frame of the stream. `frame` is the whole frame (its tag, its length and its
@@ -151,7 +170,9 @@ impl VerifierVm {
         if self.refuel().is_err() {
             return Verdict::Refused;
         }
-        match self.step.call(&mut self.store, frame_len) {
+        let result = self.step.call(&mut self.store, frame_len);
+        self.fuel = self.fuel.saturating_add(spent(&self.store));
+        match result {
             Ok(0) => {
                 if self.read_state().is_err() {
                     return Verdict::Refused;
@@ -168,7 +189,9 @@ impl VerifierVm {
         if self.load_window(&[]).is_err() || self.refuel().is_err() {
             return Verdict::Refused;
         }
-        match self.end.call(&mut self.store, ()) {
+        let result = self.end.call(&mut self.store, ());
+        self.fuel = self.fuel.saturating_add(spent(&self.store));
+        match result {
             Ok(0) => Verdict::Accepted,
             Ok(_) => Verdict::Refused,
             Err(error) => verdict_of(&error),

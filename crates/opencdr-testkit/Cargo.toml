@@ -18,3 +18,6 @@ opencdr-ir = { path = "../opencdr-ir" }
 # The one pin of the independent PNG reader (ADR-0002 decision 7). The image tests and fuzz targets decode every
 # output with it through `oracle`; it is never part of a shipped artefact.
 png = "=0.18.1"
+# The deflate backend of `pngs::zlib_deflate`, which writes the Adam7 rows the `png` crate cannot. Pinned to the version
+# `png` already depends on, so the lock gains an edge and no crate or version.
+miniz_oxide = "=0.8.9"

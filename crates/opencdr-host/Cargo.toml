@@ -25,10 +25,17 @@ wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime
 # The `testkit` feature only: the WAT assembler the fixtures use, and the shared artifact builders.
 wat = { version = "=1.264.0", optional = true }
 opencdr-testkit = { path = "../opencdr-testkit", optional = true }
+# The `testkit` feature only: the PNG pins the size ladder builds its host with (the names and versions, no code).
+opencdr-guest-png = { path = "../opencdr-guest-png", optional = true }
 
 [features]
 # The shared test fixtures (`testkit`) and the diagnostic counters the tests read. Off in every shipped build.
-testkit = ["dep:wat", "dep:opencdr-testkit"]
+testkit = ["dep:wat", "dep:opencdr-testkit", "dep:opencdr-guest-png"]
+
+# The PNG size-ladder measurement (issue #33): prints one JSON object per ladder row. Needs the testkit fixtures.
+[[example]]
+name = "measure_png"
+required-features = ["testkit"]
 
 # The crate's own integration tests are built against the library without `cfg(test)`, so they need the feature:
 # this dev-dependency on the crate itself turns it on for them (and for its unit tests).
