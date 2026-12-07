@@ -1,0 +1,21 @@
+[package]
+name = "opencdr-tiff-writer"
+description = "OpenCDR TIFF writer: the in-house classic little-endian baseline writer (ADR-0002 decision 7, trust gate TC1 to TC10): one strip per IR band, Adobe Deflate per strip through opencdr-zlib, append-only output"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+opencdr-core = { path = "../opencdr-core" }
+opencdr-ir = { path = "../opencdr-ir" }
+opencdr-zlib = { path = "../opencdr-zlib" }
+
+[dev-dependencies]
+# Dev only: the valid-IR generator, the independent TIFF reader and the batch oracle (tifffile, Pillow). Never shipped.
+opencdr-testkit = { path = "../opencdr-testkit" }

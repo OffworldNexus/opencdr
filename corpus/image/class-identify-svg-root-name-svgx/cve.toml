@@ -10,6 +10,7 @@ bug_class = "codec-state-confusion"
 reproducer = "generator"
 analogue_note = ""
 expect = "rejected"
+expect_code = "unknown-format"
 canary = "OPENCDR-CANARY-A11B36E5"
 must_not_contain = ["<script", "/JavaScript", "/Launch", "OPENCDR-CANARY-A11B36E5"]
 max_memory_mb = 64

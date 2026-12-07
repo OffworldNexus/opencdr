@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use opencdr_core::status::CLASSIC_TIFF_CEILING;
 use opencdr_policy::{
     Code, DecodeOutcome, Format, LimitValue, PageCaps, Permits, Rejected, Source, decoder_outcome,
     encoder_outcome, key,
@@ -57,6 +58,20 @@ impl Budgets {
     /// The deadline in whole milliseconds, as the `max_time` limit value names it.
     pub(crate) fn max_time_ms(&self) -> u64 {
         u64::try_from(self.max_time.as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// The budgets an attempt runs under for `output`. A TIFF target's output cap is the lower of the policy's
+    /// `max_output_bytes` and the classic TIFF ceiling, since its offsets are 32-bit (ADR-0003 decision 5). Every other
+    /// output keeps the policy's value.
+    pub(crate) fn for_output(self, output: Format) -> Self {
+        if output == Format::Tiff {
+            Self {
+                max_output_bytes: self.max_output_bytes.min(CLASSIC_TIFF_CEILING),
+                ..self
+            }
+        } else {
+            self
+        }
     }
 }
 
@@ -163,13 +178,20 @@ pub(crate) fn decoder_verdict(
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 /// The encoder's end: the record first, then the trap, then the status through `encoder_outcome`.
-pub(crate) fn encoder_verdict(end: VmEnd, budgets: &Budgets) -> Result<(), Failure> {
+pub(crate) fn encoder_verdict(
+    end: VmEnd,
+    output: Format,
+    budgets: &Budgets,
+) -> Result<(), Failure> {
     if let Some(record) = end.record {
         return Err(record_rejection(record, Role::Encoder, budgets));
     }
     let status = end
         .status
         .map_err(|kind| trap_rejection(kind, Role::Encoder, budgets))?;
-    encoder_outcome(status)
+    encoder_outcome(status, output, budgets.max_output_bytes)
 }

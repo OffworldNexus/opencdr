@@ -4,15 +4,17 @@ Each test runs the real generator on a temporary repository, as test_cve_ledger.
 page, TOML manifests and inert input bytes that are hashed for real. The last test reads the
 committed corpus without running any gate and checks its floor: the 659 entries that predate the
 WebP odd-dimension positive-path entry. The corpus only grows, so the count is a floor, not an exact
-pin. This module does not pin which committed entries carry a typed code.
+pin. The last test also pins the typed code of the 35 committed identify entries.
 """
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import cve_expect_code as expect_code
 import cve_ledger as ledger
 from cve_model import BUG_CLASSES
 
@@ -35,6 +37,30 @@ IDENTIFY = {
     "expect": "rejected",
 }
 COMMITTED_ENTRIES_FLOOR = 659
+
+
+def identify_codes():
+    """The corpus generator's table of identify codes (corpus/image/_lib/identify_codes.py)."""
+    sys.path.insert(0, str(REPO / "corpus/image"))
+    try:
+        from _lib import identify_codes as codes
+    finally:
+        sys.path.remove(str(REPO / "corpus/image"))
+    return codes
+
+
+IDENTIFY_ENTRIES = 35
+# Identify inputs that match no rule of docs/design/images-ir.md section 4.3: refused as unknown-format.
+NEAR_MISSES = {
+    "class-identify-jp2-signature-box-truncated-11-bytes",
+    "class-identify-jp2-jp2-brand-in-ftyp-at-offset-4",
+    "class-identify-j2k-codestream-soc-then-eoc",
+    "class-identify-j2k-codestream-cod-before-siz",
+    "class-identify-svg-xml-stylesheet-prologue-before-root",
+    "class-identify-svg-uppercase-root-name",
+    "class-identify-svg-root-name-svgx",
+    "class-identify-svg-html-page-holding-an-svg",
+}
 
 
 class CveExpectCodeStoryTest(unittest.TestCase):
@@ -172,6 +198,50 @@ class CveExpectCodeStoryTest(unittest.TestCase):
         analysis = ledger.analyse(REPO)
         self.assertEqual(analysis.problems, [])
         self.assertGreaterEqual(len(analysis.manifests), COMMITTED_ENTRIES_FLOOR)
+
+    def test_CVE_2_committed_identify_entries_assert_their_typed_code(self) -> None:
+        identify = {
+            m.ident: m
+            for m in ledger.analyse(REPO).manifests
+            if m.ident.startswith("class-identify-")
+        }
+        self.assertEqual(len(identify), IDENTIFY_ENTRIES)
+        # The one entry whose bytes the design's ORF rule does not match (`IISR`, not `IIRS`):
+        # it asserts nothing until the guest or the entry is settled, never a guess.
+        untyped = {i for i, m in identify.items() if not m.expect_code}
+        self.assertEqual(untyped, {"class-identify-orf-iirs-little-endian"})
+        unknown = {i for i, m in identify.items() if m.expect_code == "unknown-format"}
+        self.assertEqual(unknown, NEAR_MISSES)
+        derived = {s for s, name in identify_codes().CODES.items() if name is None}
+        self.assertEqual(derived, NEAR_MISSES)
+        for ident, entry in identify.items():
+            if ident in NEAR_MISSES or ident in untyped:
+                self.assertEqual(entry.expect_input_format, "", ident)
+                continue
+            self.assertEqual(entry.expect_code, "unsupported-format", ident)
+            named = {"jp2": "jpeg2000", "j2k": "jpeg2000"}.get(entry.fmt, entry.fmt)
+            self.assertEqual(entry.expect_input_format, named, ident)
+
+    def test_CVE_2_every_identify_variant_has_a_row_and_every_row_a_variant(
+        self,
+    ) -> None:
+        codes = identify_codes()
+        sys.path.insert(0, str(REPO / "corpus/image"))
+        try:
+            from _lib import identify, identify_svg
+        finally:
+            sys.path.remove(str(REPO / "corpus/image"))
+        slugs = {v.slug for v in identify.variants() + identify_svg.variants()}
+        self.assertEqual(set(codes.CODES), slugs)
+        self.assertEqual(len(slugs), IDENTIFY_ENTRIES)
+        # The corpus layer keeps its own copy of the closed sets of scripts/cve_expect_code.py.
+        for name in codes.CODES.values():
+            if name is not None and name != codes.UNTYPED:
+                self.assertIn(name, expect_code.EXPECT_INPUT_FORMATS)
+        self.assertEqual({codes.UNSUPPORTED, codes.UNKNOWN}, expect_code.EXPECT_CODES)
+        with self.assertRaises(KeyError) as raised:
+            codes.typed_code("class-identify-svg-no-such-entry")
+        self.assertIn("class-identify-svg-no-such-entry", str(raised.exception))
 
 
 if __name__ == "__main__":

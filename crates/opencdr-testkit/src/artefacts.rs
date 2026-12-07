@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::{
-    PNG_DECODER_FEATURES, PNG_DECODER_FLAGS, PNG_ENCODER_FEATURES, PNG_ENCODER_FLAGS, WASM_FLAGS,
-    build_guest_wasm,
+    PNG_DECODER_FEATURES, PNG_DECODER_FLAGS, PNG_ENCODER_FEATURES, PNG_ENCODER_FLAGS,
+    TIFF_ENCODER_FLAGS, WASM_FLAGS, build_guest_wasm,
 };
 
 /// The directory the built guest modules live in, relative to the workspace root.
@@ -19,6 +19,9 @@ pub enum Guest {
     PngEncoder,
     /// The PNG decoder: the decoder role, with the `png` reader.
     PngDecoder,
+    /// The TIFF encoder: the in-house baseline writer, one classic little-endian TIFF per verified stream (ADR-0002
+    /// decision 7). Built for the tests only: the `opencdr` crate does not embed it yet.
+    TiffEncoder,
     /// The identify module.
     Identify,
     /// The hostile test decoder (`tests/guests/opencdr-hostile`).
@@ -27,9 +30,10 @@ pub enum Guest {
 
 impl Guest {
     /// Every guest, in build order.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::PngEncoder,
         Self::PngDecoder,
+        Self::TiffEncoder,
         Self::Identify,
         Self::Hostile,
     ];
@@ -39,6 +43,7 @@ impl Guest {
     pub const fn package(self) -> &'static str {
         match self {
             Self::PngEncoder | Self::PngDecoder => "opencdr-guest-png",
+            Self::TiffEncoder => "opencdr-guest-tiff",
             Self::Identify => "opencdr-guest-identify",
             Self::Hostile => "opencdr-hostile",
         }
@@ -50,6 +55,7 @@ impl Guest {
         match self {
             Self::PngEncoder => "png-encoder.wasm",
             Self::PngDecoder => "png-decoder.wasm",
+            Self::TiffEncoder => "tiff-encoder.wasm",
             Self::Identify => "identify.wasm",
             Self::Hostile => "hostile.wasm",
         }
@@ -60,6 +66,7 @@ impl Guest {
     pub const fn flags(self) -> &'static str {
         match self {
             Self::PngEncoder => PNG_ENCODER_FLAGS,
+            Self::TiffEncoder => TIFF_ENCODER_FLAGS,
             Self::PngDecoder | Self::Hostile => PNG_DECODER_FLAGS,
             Self::Identify => WASM_FLAGS,
         }
@@ -71,7 +78,7 @@ impl Guest {
         match self {
             Self::PngEncoder => PNG_ENCODER_FEATURES,
             Self::PngDecoder => PNG_DECODER_FEATURES,
-            Self::Identify | Self::Hostile => "",
+            Self::TiffEncoder | Self::Identify | Self::Hostile => "",
         }
     }
 

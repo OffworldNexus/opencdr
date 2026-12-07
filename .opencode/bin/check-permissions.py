@@ -152,6 +152,10 @@ CASES = {
         (".opencode/bin/bootstrap --dry-run", A),
         ("gh label create status:ready --force --color 0e8a16", A),
         ("gh api -X POST repos/OffworldNexus/opencdr/milestones -f title=t", A),
+        (
+            "gh api -X DELETE repos/OffworldNexus/opencdr/issues/3/sub_issue -F sub_issue_id=123",
+            A,
+        ),
         ("gh repo delete OffworldNexus/opencdr --yes", D),
         ("gh repo edit OffworldNexus/opencdr --visibility public", D),
         ("gh pr merge 162 --merge", D),
@@ -192,6 +196,10 @@ CASES = {
         ),
         (
             "gh api -X DELETE repos/OffworldNexus/opencdr/issues/164/dependencies/blocked_by/9",
+            A,
+        ),
+        (
+            "gh api -X DELETE repos/OffworldNexus/opencdr/issues/3/sub_issue -F sub_issue_id=123",
             A,
         ),
         ("gh pr view 161", A),
