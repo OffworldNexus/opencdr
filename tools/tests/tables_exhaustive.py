@@ -246,7 +246,8 @@ class ExhaustiveUcdTests(unittest.TestCase):
         self.assertGreaterEqual(
             len(assigned),
             UNICODE_17_ASSIGNED,
-            "fewer assigned code points than Unicode 17 (use a Python with unicodedata 17.0.0)",
+            "fewer assigned code points than Unicode 17: this interpreter's unicodedata is older. `make tables-exhaustive` "
+            "runs this test on UNICODEDATA_PYTHON (the Makefile, 3.15 = Unicode 17.0.0); run it with that interpreter",
         )
         for point in assigned:
             if self.allowed[point] or self.maybe[point]:

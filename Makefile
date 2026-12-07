@@ -12,6 +12,10 @@
 
 UV ?= uv
 UVX ?= uvx --offline
+# The interpreter of the exhaustive Unicode cross-check (tools/tests/tables_exhaustive.py, its `unicodedata` floor
+# UNICODE_17_ASSIGNED): CPython 3.15 ships Unicode 17.0.0. The runner's default Python (3.12) has 15.0.0 and fails the
+# floor. uv downloads 3.15 where it is missing. Change it only together with the floor.
+UNICODEDATA_PYTHON := 3.15
 CARGO ?= cargo
 
 CRATES := $(wildcard crates/*/Cargo.toml)
@@ -219,7 +223,7 @@ tools-test: ## Unit-test the tools/ scripts (notices generator: real cargo, real
 # The exhaustive Unicode cross-checks run in check-core. The regeneration check (`gen_ucd_tables.py --check`) runs once per
 # `make check`, in the proofs gate's tables step (scripts/proofs.sh); `make tables-check` runs both, for a developer.
 tables-exhaustive: ## The exhaustive Unicode cross-checks against the reference normaliser (ADR-0004; needs the UCD cache or network)
-	$(UV) run --no-project python -m unittest discover -s tools/tests -t tools -p 'tables_exhaustive.py'
+	$(UV) run --no-project --python $(UNICODEDATA_PYTHON) python -m unittest discover -s tools/tests -t tools -p 'tables_exhaustive.py'
 
 tables-check: tables-exhaustive ## Unicode tables: regenerate from the pinned UCD 18.0.0 and diff, then the exhaustive cross-checks (ADR-0004; needs the UCD cache or network)
 	$(UV) run --no-project tools/gen_ucd_tables.py --check
