@@ -1,5 +1,5 @@
 //! HOST-3, IMG-15 and DX-1 through the command's own rules, over injected streams: every usage class exits `2` before any
-//! input is read; a terminal is never written and a pipe is never coloured; a rejection exits `3` with its documented
+//! input is read; a terminal is never written and a pipe is coloured only by `--color always`; a rejection exits `3` with its documented
 //! lines and no byte of the input; the help lists every key with its default; notes follow the verbosity.
 
 #![allow(

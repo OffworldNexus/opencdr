@@ -19,8 +19,9 @@ and the limits the run used.
   [1m[4m-q, --quiet[0m      print nothing on success
   [1m[4m-v, --verbose[0m    add the encoder and the limits to the notes
   [1m[4m--color <WHEN>[0m   colour: error bold red, ok green, note cyan, key bold, code
-                   bold underline, number magenta, hint dimmed; a pipe is never
-                   coloured [possible values: auto, always, never]
+                   bold underline, number magenta, hint dimmed; a pipe is
+                   coloured only by always [possible values: auto, always,
+                   never]
 
 [1mpolicy flags:[0m
   [1m[4m--name <NAME>[0m                          text of 1 to 64 letters, digits, _ . or

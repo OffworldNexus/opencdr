@@ -180,7 +180,14 @@ pub(crate) fn color_arg() -> Arg {
         .global(true)
         .value_parser(ColorChoice::NAMES)
         .action(ArgAction::Set)
-        .help(["colour: ", legend().as_str(), "; a pipe is never coloured"].concat())
+        .help(
+            [
+                "colour: ",
+                legend().as_str(),
+                "; a pipe is coloured only by always",
+            ]
+            .concat(),
+        )
 }
 
 /// A flag that takes no value. A repeat is not a conflict (the command sets `args_override_self`).

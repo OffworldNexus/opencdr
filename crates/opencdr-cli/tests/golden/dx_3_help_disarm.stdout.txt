@@ -14,7 +14,7 @@ Options:
   --force          replace an existing output file
   -q, --quiet      print nothing on success
   -v, --verbose    add the encoder and the limits to the notes
-  --color <WHEN>   colour: error bold red, ok green, note cyan, key bold, code bold underline, number magenta, hint dimmed; a pipe is never coloured [possible values: auto, always, never]
+  --color <WHEN>   colour: error bold red, ok green, note cyan, key bold, code bold underline, number magenta, hint dimmed; a pipe is coloured only by always [possible values: auto, always, never]
 
 policy flags:
   --name <NAME>                          text of 1 to 64 letters, digits, _ . or -, unique in the list; default: its 1-based position

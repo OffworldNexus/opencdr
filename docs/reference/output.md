@@ -58,7 +58,7 @@ A refusal, a usage error and an I/O error are always printed in full, whatever t
 
 ## Palette
 
-Each role has one style. A pipe or a file gets none of them.
+Each role has one style. A pipe or a file gets none of them unless `--color always` asks for them.
 
 | Role | Colour | Used for |
 |---|---|---|
@@ -75,20 +75,20 @@ Each role has one style. A pipe or a file gets none of them.
 
 ## When colour is on
 
-Each stream decides alone. A stream that is not a terminal, such as a pipe or a file, is never coloured, whatever `--color` says. On a terminal, `--color` picks the mode:
+Each stream decides alone, and an explicit `--color` beats every variable:
 
-| `--color` | On a terminal |
-|---|---|
-| `never` | plain |
-| `always` | coloured, whatever the variables say |
-| `auto` (the default) | the variables below decide |
+| `--color` | Terminal | Pipe or file |
+|---|---|---|
+| `never` | plain | plain |
+| `always` | coloured, even under `NO_COLOR` | coloured, even under `NO_COLOR` (for `less -R`) |
+| `auto` (the default) | the variables below decide | plain |
 
-Under `auto`, the first variable that matches decides, in this order:
+`always` is the only way to put colour into a pipe or a file; the text is the plain text with its codes added, never reflowed. Under `auto` on a terminal, the first variable that matches decides, in this order:
 
 | Variable | Effect |
 |---|---|
 | `NO_COLOR` | plain, when set to a value that is not empty |
-| `CLICOLOR_FORCE` | coloured, when set to a value other than `0` |
+| `CLICOLOR_FORCE` | coloured, when set to a value other than `0`; a terminal only, a pipe stays plain |
 | `CLICOLOR` | plain, when set to `0` |
 | `TERM=dumb` | plain |
 
@@ -96,7 +96,7 @@ Without any of them, a terminal is coloured.
 
 ## Standard output
 
-Standard output carries the image bytes and nothing else, and it is never styled. `disarm` refuses to write the image to a terminal: that is a usage error, exit `2`, raised before any input is read, even with `--color always`.
+With `disarm`, standard output carries the image bytes and nothing else, and they are never styled; `--color always` colours the text of `budget` and `help` on standard output, and the result, notes and errors on standard error. `disarm` refuses to write the image to a terminal: that is a usage error, exit `2`, raised before any input is read, even with `--color always`.
 
 ## What the text cannot do
 

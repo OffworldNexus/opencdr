@@ -111,3 +111,6 @@ Self-contained rule sets whose combinatorics are clearer to verify directly:
 
 - **DX-1 The quickstart is true:** The three commands at the top of the documentation work verbatim on a clean machine without `sudo`, and the package needs no network at run time.
 - **DX-2 A rejection teaches:** Every rejection says what happened (stable code), why (the limit or rule and its value), and which setting changes it, or, when none does, what the sender or developer must do instead, and never repeats content from the file.
+- **DX-3 Completions:** A developer asks the command for the completion script of their shell (bash, zsh or fish) and gets one that offers every command and every policy flag; asking for a shell that is not supported says which ones are.
+- **DX-4 Colour is for people, never for pipes:** On a terminal, errors, notes and results are coloured by meaning; in a pipe, in a file, with `NO_COLOR`, with `TERM=dumb` or with `--color never`, the same text appears with no escape codes; `--color always` forces colour. The text is identical with and without colour apart from the codes.
+- **DX-5 Levels of information:** A run says one concise result line and, on a refusal, the one change to make; `-q` says only errors; `-v` adds the details (matched alternative, conversions applied, the encoder, the budgets).
