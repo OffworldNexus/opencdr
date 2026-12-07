@@ -8,7 +8,7 @@
 )]
 
 use opencdr_guest_png::{DECODER_PIN, ENCODER_PIN};
-use opencdr_ir::BAND_BYTES;
+use opencdr_ir::{BAND_BYTES, Layout};
 use opencdr_policy::Format;
 use opencdr_testkit::{Guest, pngs};
 
@@ -39,6 +39,8 @@ pub struct Measurement {
     pub output_c: u8,
     /// The output's IR layout name: the channels and depth the encoder wrote (`rgba8`, `gray-alpha16`).
     pub out_layout: &'static str,
+    /// The output's IR layout, the same as `out_layout` by value.
+    pub out: Layout,
     /// The output file's length in bytes.
     pub output_bytes: u64,
     /// The verified IR stream's length in bytes.
@@ -100,6 +102,7 @@ pub fn measure(host: &Host, case: &Case) -> Result<Measurement, String> {
         output_c: channels,
         out_layout: layout_name(colour, depth)
             .map_err(|error| format!("{}: {error}", case.name))?,
+        out: ir_layout(colour, depth).map_err(|error| format!("{}: {error}", case.name))?,
         output_bytes: u64::try_from(disarmed.bytes.len()).unwrap_or(u64::MAX),
         ir_bytes: run.verified_end,
         band_rows,
@@ -166,6 +169,25 @@ fn output_c(colour: u8, depth: u8) -> Result<u8, String> {
         }
     };
     Ok(channels * samples)
+}
+
+/// The IR layout of a PNG colour type and depth: the encoder writes the verified layout as the PNG's.
+fn ir_layout(colour: u8, depth: u8) -> Result<Layout, String> {
+    Ok(match (colour, depth) {
+        (0, 8) => Layout::Gray8,
+        (4, 8) => Layout::GrayAlpha8,
+        (2, 8) => Layout::Rgb8,
+        (6, 8) => Layout::Rgba8,
+        (0, 16) => Layout::Gray16,
+        (4, 16) => Layout::GrayAlpha16,
+        (2, 16) => Layout::Rgb16,
+        (6, 16) => Layout::Rgba16,
+        _ => {
+            return Err(format!(
+                "the output layout ({colour}, {depth}) is not one OpenCDR writes"
+            ));
+        }
+    })
 }
 
 /// The IR layout name of a PNG colour type and depth: the encoder writes the verified layout as the PNG's.

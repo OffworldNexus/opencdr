@@ -1,7 +1,8 @@
 //! RES-1 and RES-2 (ADR-0003 decisions 1, 3 and 10): a subset of the PNG size ladder, measured through the real decoder,
 //! verifier and encoder. Every row must be disarmed, every VM's usage must be read, the verifier's memory is one constant
 //! no larger than 1 MiB, and the decoder's and the encoder's memory do not move when only the height doubles. The rows
-//! are the ladder's own, selected by name, so a missing row is a failure and never a silent skip.
+//! are the ladder's own, selected by name, so a missing row is a failure and never a silent skip. The rows are the
+//! encode-reference shapes (stored alpha8, pass 1f); the resource figures do not depend on the content.
 
 #![allow(
     clippy::arithmetic_side_effects,
@@ -14,14 +15,14 @@ use opencdr_host::testkit::ladder::{Case, Measurement, measure, png_host, png_la
 /// The ladder rows the RES-1 subset names: the smallest picture, a medium one, the height and width pairs, one
 /// interlaced, one very wide and one very tall.
 const SUBSET: [&str; 8] = [
-    "size-8x8-rgba8-noise",
-    "layout-256x256-rgba8-noise",
-    "size-1024x1024-rgba8-noise",
-    "pair-1024x2048-rgba8-noise",
-    "pair-2048x1024-rgba8-noise",
-    "adam7-256x256-rgba8-noise",
-    "wide-65535x16-rgba8-noise",
-    "tall-16x65535-rgba8-noise",
+    "size-8x8-rgba8-alpha8",
+    "layout-256x256-rgba8-alpha8",
+    "size-1024x1024-rgba8-alpha8",
+    "pair-1024x2048-rgba8-alpha8",
+    "pair-2048x1024-rgba8-alpha8",
+    "adam7-256x256-rgba8-alpha8",
+    "wide-65535x16-rgba8-alpha8",
+    "tall-16x65535-rgba8-alpha8",
 ];
 
 /// The ladder row called `name`.
@@ -72,8 +73,8 @@ fn res_1_the_ladder_subset_disarms_and_reports_every_vms_usage() -> TestResult {
 #[test]
 fn res_2_decoder_and_encoder_memory_do_not_move_when_only_the_height_doubles() -> TestResult {
     let host = png_host()?;
-    let short = measure(&host, &row("size-1024x1024-rgba8-noise")?)?;
-    let tall = measure(&host, &row("pair-1024x2048-rgba8-noise")?)?;
+    let short = measure(&host, &row("size-1024x1024-rgba8-alpha8")?)?;
+    let tall = measure(&host, &row("pair-1024x2048-rgba8-alpha8")?)?;
     if short.decoder.memory_bytes != tall.decoder.memory_bytes {
         return Err(format!(
             "the decoder's memory moves with the height: {} bytes at 1024 high, {} at 2048",

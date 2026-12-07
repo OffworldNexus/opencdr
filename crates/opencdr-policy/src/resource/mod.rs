@@ -1,21 +1,29 @@
-//! The resource model as plain data (ADR-0003, design §6): one term per quantity, each with its
-//! tag, its aggregation and its reason. A term's formula is its expression, rendered by
-//! [`Expr`]'s `Display`, so the text and the arithmetic cannot drift apart. The PNG variant's terms
-//! are here; the other formats follow with their measurement (#33).
+//! The resource model as plain data (ADR-0003, design §6): one term per quantity, each with its tag, its aggregation
+//! and its reason. A term's formula is its expression, rendered by [`Expr`]'s `Display`, so the text and the
+//! arithmetic cannot drift apart. The PNG variant is [`png_model`]; its constants come only from the generated
+//! measurement ([`Calibration::png`]).
 //!
-//! Constants are provisional: [`Calibration::unmeasured`] carries none, so a formula that needs one
-//! reports [`ModelError::Unmeasured`] instead of an invented number. A test supplies explicit
-//! values through [`Calibration::with`] only to check the shape of a formula, never as a claim.
+//! A formula that needs a constant with no value reports [`ModelError::Unmeasured`] and never an invented number.
+//! Tests supply explicit values through [`Calibration::with`] only to check the shape of a formula, never as a claim.
 
-mod budget;
+mod basis;
 mod calibration;
 mod expr;
-mod terms;
+mod features;
+mod file_size;
+mod png_measured;
+mod report;
+mod terms_png;
 
-pub use budget::{Figure, Row, png_budget};
-pub use calibration::{Calibration, Constant};
-pub use expr::{DocFeatures, Env, Expr, Feature, ModelError, PageFeatures, eval};
-pub use terms::png_model;
+pub use basis::{BasisRow, ColumnId, PngShape, png_basis, png_value, rate_column};
+pub use calibration::{Calibration, Constant, LAYOUTS, LadderInfo, RateTable, Table};
+pub use expr::{Env, Expr, ModelError, eval};
+pub use features::{DocFeatures, Feature, PageFeatures};
+pub use report::{
+    Assumption, BudgetReport, Dimensions, EffectiveLimit, EffectiveLimits, Figure, Origin,
+    PngInput, Source, Unit, VmBudget, png_budget_report, png_budget_report_with,
+};
+pub use terms_png::png_model;
 
 /// A quantity the model bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,10 +42,25 @@ pub enum Quantity {
     IrBytes,
     /// A decoder's fuel, over every page and frame.
     FuelDecode,
-    /// The verifier's fuel, over every frame.
+    /// The verifier's fuel, over the whole stream.
     FuelVerify,
     /// An encoder's fuel, over every page and frame.
     FuelEncode,
+}
+
+impl Quantity {
+    /// Every quantity, in the order of the resource page.
+    pub const ALL: [Self; 9] = [
+        Self::DecoderMemory,
+        Self::VerifierMemory,
+        Self::EncoderMemory,
+        Self::HostBuffer,
+        Self::HostResult,
+        Self::IrBytes,
+        Self::FuelDecode,
+        Self::FuelVerify,
+        Self::FuelEncode,
+    ];
 }
 
 /// What a term scales with (ADR-0003 decision 2).
@@ -60,8 +83,8 @@ pub enum Scope {
     Document,
 }
 
-/// One term of the model: the quantity it adds to, what it scales with, how it aggregates, why it
-/// exists, and the expression that computes it.
+/// One term of the model: the quantity it adds to, what it scales with, how it aggregates, why it exists, and the
+/// expression that computes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Term {
     /// The quantity this term adds to.
@@ -84,8 +107,8 @@ impl Term {
     }
 }
 
-/// The value of `quantity` for one document: every document-scope term summed once, plus the
-/// largest page's sum of the page-scope terms.
+/// The value of `quantity` for one document: every document-scope term summed once, plus the largest page's sum of
+/// the page-scope terms.
 ///
 /// # Errors
 ///

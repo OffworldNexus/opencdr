@@ -1,13 +1,13 @@
-//! `opencdr budget image WxH`: the rows of a PNG of that size under the policy, and the budgets the policy runs under.
-//! Every figure is the policy's own: the model supplies the rows (`opencdr_policy::resource::png_budget`), the policy
-//! the budgets (`resolved_limits`), and this module only prints them.
+//! `opencdr budget image WxH`: the figures the resource model gives a PNG of that size under the policy, and the budgets the
+//! policy runs under. Every figure is the model's (`opencdr_policy::resource::png_budget_report`), the budgets the policy's
+//! (`resolved_limits`), and this module only prints them. The text is a throwaway rendering until the typed output layer lands.
 
-use opencdr::resource::{Figure, png_budget};
+use opencdr::resource::{Figure, PngInput, Source, Unit, png_budget_report};
 use opencdr::{LimitValue, Limits, parse_dimensions};
 
 use crate::args::{Budget, usage};
 use crate::disarm::say;
-use crate::exit::{Failure, INTERNAL};
+use crate::exit::Failure;
 use crate::policies;
 use crate::streams::{Env, Streams};
 
@@ -26,31 +26,55 @@ pub fn run(budget: &Budget, env: Env, streams: &mut Streams<'_>) -> u8 {
         Ok(policy) => policy,
         Err(text) => return fail(streams, env, Failure::Usage(text)),
     };
-    let limits = policy.resolved_limits();
-    let Ok(rows) = png_budget(&limits, size) else {
-        let rejected = opencdr::Rejected::new(opencdr::Code::InternalError);
-        say(
-            streams.stderr,
-            &env.style(streams.terminal.stderr).error(&rejected.render()),
-        );
-        return INTERNAL;
+    let input = PngInput {
+        width: size.0,
+        height: size.1,
+        input_layout: None,
+        interlaced: None,
+        file_bytes: None,
     };
+    let report = match png_budget_report(&policy, &input) {
+        Ok(report) => report,
+        Err(rejected) => {
+            say(
+                streams.stderr,
+                &env.style(streams.terminal.stderr).error(&rejected.render()),
+            );
+            return rejected.code().exit_status();
+        }
+    };
+    let rows = [
+        ("decoder memory", report.decoder.memory),
+        ("verifier memory", report.verifier.memory),
+        ("encoder memory", report.encoder.memory),
+        ("host frame buffer", report.host_buffer),
+        ("host results", report.host_result),
+        ("IR bytes", report.ir_bytes),
+        ("input bytes", report.input_bytes),
+        ("fuel: decoder", report.decoder.fuel),
+        ("fuel: verifier", report.verifier.fuel),
+        ("fuel: encoder", report.encoder.fuel),
+    ];
     let mut text = format!(
-        "budget: image {}x{}, PNG; worst case: interlaced, 8 bytes per pixel, input at its cap\n",
+        "budget: image {}x{}, PNG; worst case over the input layouts and interlacing\n",
         size.0, size.1
     );
-    for row in rows {
-        text.push_str(&format!("  {:<19}{}\n", row.label, figure(row.figure)));
+    for (label, figure) in rows {
+        text.push_str(&format!("  {:<19}{}\n", label, figure_text(figure)));
     }
     text.push_str("budgets (the policy's own value, else the default):\n");
-    text.push_str(&budget_lines(&limits));
+    text.push_str(&budget_lines(&policy.resolved_limits()));
     say(streams.stdout, text.trim_end());
     0
 }
 
-/// One figure as its text.
-fn figure(figure: Figure) -> String {
-    figure.to_string()
+/// One figure as its text: its value in its unit, or `unmeasured` while its constant has no measurement.
+fn figure_text(figure: Figure) -> String {
+    match (figure.source, figure.unit) {
+        (Source::Unmeasured, _) => "unmeasured".to_owned(),
+        (_, Unit::Bytes) => LimitValue::Bytes(figure.value).to_string(),
+        (_, Unit::FuelUnits) => LimitValue::Fuel(figure.value).to_string(),
+    }
 }
 
 /// The budgets the policy runs under, each with its value in its unit.

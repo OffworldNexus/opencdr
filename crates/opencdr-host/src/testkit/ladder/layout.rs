@@ -1,5 +1,7 @@
 //! The input layouts of the ladder: a PNG's colour type and bit depth, with the sizes the rows need.
 
+use opencdr_ir::Layout;
+
 /// The colour type and bit depth of an input PNG.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputLayout {
@@ -26,6 +28,21 @@ pub enum InputLayout {
 }
 
 impl InputLayout {
+    /// The IR layout the decoder reads this input as: sub-byte greys are expanded to eight-bit grey.
+    #[must_use]
+    pub const fn ir_layout(self) -> Layout {
+        match self {
+            Self::Gray1 | Self::Gray4 | Self::Gray8 => Layout::Gray8,
+            Self::GrayAlpha8 => Layout::GrayAlpha8,
+            Self::Rgb8 => Layout::Rgb8,
+            Self::Rgba8 => Layout::Rgba8,
+            Self::Gray16 => Layout::Gray16,
+            Self::GrayAlpha16 => Layout::GrayAlpha16,
+            Self::Rgb16 => Layout::Rgb16,
+            Self::Rgba16 => Layout::Rgba16,
+        }
+    }
+
     /// The layout's name, as a row prints it.
     #[must_use]
     pub const fn name(self) -> &'static str {

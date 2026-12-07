@@ -32,22 +32,26 @@ const FUEL_UNITS: u64 = 1 << 40;
 /// The wall-clock backstop of every row: generous, so no row is refused for time.
 const MAX_TIME_SECS: u64 = 300;
 
-/// The decode reference: literal-dense fixed-Huffman deflate with the paeth filter on every row, the costliest of the
-/// filter contents at rgba8 1024 × 1024 (pass 1e: paeth 1151.8 units per input pixel, up 910.0, sub 897.1, average
-/// 938.0, mix 950.0, and no filter 854.0). Its rows, in its reference writer, carry `ref_decode` at every size. The
-/// filter is the cost: the same flit stream without a filter is 854.0, and the png crate's text rows (adaptive filters,
-/// pass 1d) reached 903.9.
+/// The decode reference: literal-dense fixed-Huffman deflate with the paeth filter on every row (pass 1e: 1151.8 units
+/// per input pixel at rgba8 1024, against 854.0 with no filter and 903.9 for the png crate's adaptive text rows). Its
+/// rows, in its reference writer, carry `ref_decode` at every size.
 pub const DECODE_REFERENCE: Content = Content::Flit(Filter::Paeth);
 
-/// The stream writer of a deflated row. Every writer emits filter-0 scanlines (or, for Adam7, the Adam7 passes) and
-/// wraps them in a zlib stream; they differ only in the deflate stream.
+/// The encode reference: the content whose stored file costs the encoder the most per output pixel at rgba8 1024 (pass
+/// 1f: alpha8 12,608.9 units per pixel, alpha4 11,385.5, alpha3 10,189.9, lit16 9,000.7, alpha2 8,273.8, period17
+/// 4,574.5, alpha6 6,279.2, noise 5,255.8, period3 3,759.2). Its stored rows carry `ref_encode` at every size. The
+/// encoder never sees how its input was compressed, so only stored rows of this content are references.
+pub const ENCODE_REFERENCE: Content = Content::Alpha8;
+
+/// The stream writer of a deflated row. Every writer emits scanlines (or the Adam7 passes) and wraps them in a zlib
+/// stream; they differ only in the deflate stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Writer {
     /// The `png` crate's own writer (flate2, adaptive filters). It cannot write an interlaced file.
     Png,
-    /// Filter-0 scanlines deflated by `miniz_oxide` at level 6.
+    /// Filter-0 scanlines (or the content's filter) deflated by `miniz_oxide` at level 6.
     Miniz,
-    /// Filter-0 scanlines in a hand-built fixed-Huffman stream of literals only.
+    /// Filter-0 scanlines (or the content's filter) in a hand-built fixed-Huffman stream of literals only.
     Fixed,
 }
 
@@ -137,7 +141,7 @@ impl Case {
     }
 
     /// Whether the row is the decode reference: the reference content, deflated in its reference writer, at a depth
-    /// the sub-byte rows do not have. The decoder's worst case per input pixel is this content (pass 1d).
+    /// the sub-byte rows do not have.
     #[must_use]
     pub fn ref_decode(&self) -> bool {
         self.content == DECODE_REFERENCE
@@ -146,11 +150,25 @@ impl Case {
             && self.writer == reference_writer(DECODE_REFERENCE, self.interlaced)
     }
 
-    /// Whether the row is the encode reference: noise, stored or deflated. The encoder's cost depends on the decoded
-    /// samples, not on how the input was compressed, and noise is its worst case.
+    /// Whether the row is the encode reference: the encode reference content, stored, and not resized to its box. The
+    /// encoder's cost depends on the decoded samples, not on how the input was compressed; a stored file keeps the
+    /// reference to one form. A resized page's averaged pixels lose the reference content, so such a row is bounded
+    /// from above only.
     #[must_use]
     pub fn ref_encode(&self) -> bool {
-        self.content == Content::Noise
+        self.content == ENCODE_REFERENCE && !self.compressed && !self.resized()
+    }
+
+    /// Whether the page is resized to its box: over a side of the box, or over the box's pixel count (a box sets that
+    /// cap to its own area, as the policy does).
+    #[must_use]
+    pub fn resized(&self) -> bool {
+        self.max_box.is_some_and(|(box_width, box_height)| {
+            self.width > box_width
+                || self.height > box_height
+                || u64::from(self.width) * u64::from(self.height)
+                    > u64::from(box_width) * u64::from(box_height)
+        })
     }
 
     /// The writer's name for a row: `stored` for a stored file, else the deflate writer's name.
@@ -211,8 +229,8 @@ impl Case {
     }
 
     /// The row's PNG file. A stored file is written by the testkit's stored-block writer (interlaced or not). A
-    /// deflated file is written by its writer: the `png` crate for a plain file, or the testkit's Adam7 passes and
-    /// scanlines wrapped in `miniz_oxide` or the fixed-literal stream.
+    /// deflated file is written by its writer: the `png` crate for a plain file, or the testkit's scanlines and Adam7
+    /// passes, filtered by the content's filter, wrapped in `miniz_oxide` or the fixed-literal stream.
     ///
     /// # Errors
     ///
@@ -335,36 +353,44 @@ pub const fn channels_name(channels: Channels) -> &'static str {
     }
 }
 
-/// A deflated reference row of `kind` at `size` and `layout`, in the reference content's writer.
+/// A deflated decode-reference row of `kind` at `size` and `layout`, in the reference content's writer.
 fn reference(kind: &str, size: (u32, u32), layout: InputLayout) -> Case {
     Case::new(kind, size, layout, DECODE_REFERENCE)
         .deflate(reference_writer(DECODE_REFERENCE, false))
 }
 
+/// A stored encode-reference row of `kind` at `size` and `layout`.
+fn encode_reference(kind: &str, size: (u32, u32), layout: InputLayout) -> Case {
+    Case::new(kind, size, layout, ENCODE_REFERENCE)
+}
+
 /// The PNG size ladder, in the order the example prints it. Every row is a real file.
 ///
-/// Each shape has a stored noise row (the encode reference) and a deflated reference row (`DECODE_REFERENCE` in its
-/// writer). At 1024 and 4096 square the other contents are kept as rows with `ref_decode` false, so the spread stays
-/// visible: gradient, text, lit4, lit16 and flit, plus the checker and stripes at 1024. Two control rows deflate gradient
-/// and text through the miniz writer, so a writer difference can be read apart from a content difference.
+/// Each shape carries its encode reference (`ENCODE_REFERENCE`, stored) and its decode reference (`DECODE_REFERENCE`,
+/// deflated in its writer). At 1024 and 4096 square the noise rows stay with `ref_encode` false, and the other
+/// contents are kept as rows with both flags false, so the spread stays visible. The 1024 candidates for the encode
+/// reference are stored files, and three stored rows (lit4, lit16, text) check that the encoder's cost does not depend on
+/// how a file is compressed.
 #[must_use]
 pub fn png_ladder() -> Vec<Case> {
-    use Content::{Checker, Flat, Flit, Gradient, Lit4, Lit16, Noise, Stripes, Text};
+    use Content::{Checker, Flat, Gradient, Lit4, Lit16, Noise, Stripes, Text};
     use InputLayout::{GrayAlpha8, Rgb8, Rgb16, Rgba8, Rgba16};
     let mut ladder = vec![
-        // The size ladder, RGBA8.
-        Case::new("size", (8, 8), Rgba8, Noise),
+        // The size ladder, RGBA8: the encode reference stored at every size, and noise kept at 1024 and 4096.
+        encode_reference("size", (8, 8), Rgba8),
         reference("size", (8, 8), Rgba8),
-        Case::new("size", (64, 64), Rgba8, Noise),
+        encode_reference("size", (64, 64), Rgba8),
         reference("size", (64, 64), Rgba8),
         Case::new("size", (1024, 1024), Rgba8, Noise),
         Case::new("size", (1024, 1024), Rgba8, Noise).compressed(),
+        encode_reference("size", (1024, 1024), Rgba8),
         Case::new("size", (1024, 1024), Rgba8, Gradient),
         reference("size", (1024, 1024), Rgba8),
-        Case::new("size", (4000, 3000), Rgba8, Noise),
+        encode_reference("size", (4000, 3000), Rgba8),
         reference("size", (4000, 3000), Rgba8),
         Case::new("size", (4096, 4096), Rgba8, Noise),
         Case::new("size", (4096, 4096), Rgba8, Noise).compressed(),
+        encode_reference("size", (4096, 4096), Rgba8),
         reference("size", (4096, 4096), Rgba8),
         // Flat content, as before: stored at 64 and 4096, deflated at 1024 and 4096.
         Case::new("size", (64, 64), Rgba8, Flat),
@@ -372,24 +398,24 @@ pub fn png_ladder() -> Vec<Case> {
         Case::new("size", (1024, 1024), Rgba8, Flat).compressed(),
         Case::new("size", (4096, 4096), Rgba8, Flat).compressed(),
         // Doubling pairs at 1024: the height doubles, then the width.
-        Case::new("pair", (1024, 2048), Rgba8, Noise),
-        Case::new("pair", (2048, 1024), Rgba8, Noise),
+        encode_reference("pair", (1024, 2048), Rgba8),
+        encode_reference("pair", (2048, 1024), Rgba8),
         reference("pair", (1024, 2048), Rgba8),
         reference("pair", (2048, 1024), Rgba8),
         Case::new("pair", (1024, 2048), Rgba8, Flat).compressed(),
         Case::new("pair", (2048, 1024), Rgba8, Flat).compressed(),
     ];
-    // Very wide and very tall: stored noise, the reference, and flat deflated.
+    // Very wide and very tall: the encode reference, the decode reference, and flat deflated.
     for (width, height) in [(65_535, 16), (16_384, 64), (16, 65_535), (64, 16_384)] {
         let kind = if width > height { "wide" } else { "tall" };
-        ladder.push(Case::new(kind, (width, height), Rgba8, Noise));
+        ladder.push(encode_reference(kind, (width, height), Rgba8));
         ladder.push(reference(kind, (width, height), Rgba8));
         ladder.push(Case::new(kind, (width, height), Rgba8, Flat).compressed());
     }
-    // Adam7 at three sizes: stored noise, and the reference deflated by miniz (the `png` crate cannot write it). The
-    // whole frame is held, so these rows carry the documented frame term.
+    // Adam7 at three sizes: the encode reference (stored) and the decode reference (deflated by miniz, which writes
+    // interlaced files). The whole frame is held, so these rows carry the documented frame term.
     for side in [256, 1024, 2048] {
-        ladder.push(Case::new("adam7", (side, side), Rgba8, Noise).adam7());
+        ladder.push(encode_reference("adam7", (side, side), Rgba8).adam7());
         ladder.push(
             Case::new("adam7", (side, side), Rgba8, DECODE_REFERENCE)
                 .adam7()
@@ -397,11 +423,11 @@ pub fn png_ladder() -> Vec<Case> {
         );
     }
     // Downscales: a page fitted into a box, with the source far larger than the box.
-    ladder.push(Case::new("fit", (4096, 4096), Rgba8, Noise).boxed((1024, 1024)));
+    ladder.push(encode_reference("fit", (4096, 4096), Rgba8).boxed((1024, 1024)));
     ladder.push(reference("fit", (4096, 4096), Rgba8).boxed((1024, 1024)));
-    ladder.push(Case::new("fit", (4000, 3000), Rgba8, Noise).boxed((800, 600)));
+    ladder.push(encode_reference("fit", (4000, 3000), Rgba8).boxed((800, 600)));
     ladder.push(reference("fit", (4000, 3000), Rgba8).boxed((800, 600)));
-    // Every input layout at 256 × 256: stored noise, and the reference.
+    // Every input layout at 256 × 256: the encode reference, and the decode reference.
     for layout in [
         InputLayout::Gray8,
         GrayAlpha8,
@@ -412,10 +438,10 @@ pub fn png_ladder() -> Vec<Case> {
         InputLayout::Gray16,
         InputLayout::GrayAlpha16,
     ] {
-        ladder.push(Case::new("layout", (256, 256), layout, Noise));
+        ladder.push(encode_reference("layout", (256, 256), layout));
         ladder.push(reference("layout", (256, 256), layout));
     }
-    // Every output channel and depth, from RGBA8 at 256 × 256: stored noise, and the reference.
+    // Every output channel and depth, from RGBA8 at 256 × 256: the encode reference, and the decode reference.
     for channels in [
         Channels::Auto,
         Channels::Gray,
@@ -424,22 +450,22 @@ pub fn png_ladder() -> Vec<Case> {
         Channels::Rgba,
     ] {
         for depth in [BitDepth::Eight, BitDepth::Sixteen] {
-            ladder.push(Case::new("out", (256, 256), Rgba8, Noise).out(channels, depth));
+            ladder.push(encode_reference("out", (256, 256), Rgba8).out(channels, depth));
             ladder.push(reference("out", (256, 256), Rgba8).out(channels, depth));
         }
     }
-    // The 1024 × 1024 layouts with `auto` output at 8 and at 16 bits: the reference and stored noise.
+    // The 1024 × 1024 layouts with `auto` output at 8 and at 16 bits: the decode reference and the encode reference.
     for depth in [BitDepth::Eight, BitDepth::Sixteen] {
         for layout in [InputLayout::Gray8, Rgb8, Rgba16] {
             ladder.push(reference("layout", (1024, 1024), layout).out(Channels::Auto, depth));
             ladder
-                .push(Case::new("layout", (1024, 1024), layout, Noise).out(Channels::Auto, depth));
+                .push(encode_reference("layout", (1024, 1024), layout).out(Channels::Auto, depth));
         }
     }
-    // Two shapes that are not squares, RGBA8: stored noise and the reference.
-    ladder.push(Case::new("shape", (4096, 256), Rgba8, Noise));
+    // Two shapes that are not squares, RGBA8: the encode reference and the decode reference.
+    ladder.push(encode_reference("shape", (4096, 256), Rgba8));
     ladder.push(reference("shape", (4096, 256), Rgba8));
-    ladder.push(Case::new("shape", (256, 4096), Rgba8, Noise));
+    ladder.push(encode_reference("shape", (256, 4096), Rgba8));
     ladder.push(reference("shape", (256, 4096), Rgba8));
     // The two sub-byte greys, packed and deflated by the `png` crate; the decoder expands them to eight-bit grey.
     for layout in [InputLayout::Gray1, InputLayout::Gray4] {
@@ -449,9 +475,9 @@ pub fn png_ladder() -> Vec<Case> {
                 .named(format!("lowdepth-256x256-{}-z", layout.name())),
         );
     }
-    // The contents other than the reference, at 1024 and 4096 square, each in its own writer.
+    // The contents other than the references, at 1024 and 4096 square, each in its own writer.
     for size in [(1024, 1024), (4096, 4096)] {
-        for content in [Gradient, Text, Lit4, Lit16, Flit(Filter::None)] {
+        for content in [Gradient, Text, Lit4, Lit16, Content::Flit(Filter::None)] {
             if content != DECODE_REFERENCE {
                 ladder.push(Case::new("content", size, Rgba8, content).deflate(writer_of(content)));
             }
@@ -465,7 +491,7 @@ pub fn png_ladder() -> Vec<Case> {
         Filter::Paeth,
         Filter::Mix,
     ] {
-        let content = Flit(filter);
+        let content = Content::Flit(filter);
         if content != DECODE_REFERENCE {
             ladder.push(
                 Case::new("content", (1024, 1024), Rgba8, content).deflate(writer_of(content)),
@@ -475,12 +501,39 @@ pub fn png_ladder() -> Vec<Case> {
     // Paeth on the other layouts at 1024: the filter's cost depends on the bytes per pixel.
     for layout in [InputLayout::Gray8, InputLayout::Rgb16] {
         ladder.push(
-            Case::new("content", (1024, 1024), layout, Flit(Filter::Paeth))
-                .deflate(writer_of(Flit(Filter::Paeth))),
+            Case::new(
+                "content",
+                (1024, 1024),
+                layout,
+                Content::Flit(Filter::Paeth),
+            )
+            .deflate(writer_of(Content::Flit(Filter::Paeth))),
         );
     }
     for content in [Checker, Stripes] {
         ladder.push(Case::new("content", (1024, 1024), Rgba8, content).compressed());
+    }
+    // The encoder candidates at 1024 square, stored: each uniform alphabet, the periodic patterns, and text, plus the
+    // stored forms of lit4, lit16 and text that check the encoder does not see the compression.
+    for content in [
+        Content::Alpha2,
+        Content::Alpha3,
+        Lit4,
+        Content::Alpha6,
+        Content::Alpha8,
+        Lit16,
+        Content::Period3,
+        Content::Period17,
+        Text,
+    ] {
+        if content != ENCODE_REFERENCE {
+            ladder.push(Case::new("content", (1024, 1024), Rgba8, content));
+        }
+    }
+    // The encoder at gray8 and rgb16, 1024 square, `auto` output at 8 bits: noise, and the encode reference (stored).
+    for layout in [InputLayout::Gray8, InputLayout::Rgb16] {
+        ladder.push(Case::new("content", (1024, 1024), layout, Noise));
+        ladder.push(Case::new("content", (1024, 1024), layout, ENCODE_REFERENCE));
     }
     // Writer controls at 1024: gradient and text through the miniz writer, the same writer the lit rows use.
     for content in [Gradient, Text] {

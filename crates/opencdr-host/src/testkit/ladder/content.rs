@@ -37,6 +37,18 @@ pub enum Content {
     /// The noise pixels (uniform random bytes), written as a hand-built fixed-Huffman stream of literals only: the
     /// densest symbol stream of any row. Its pixels are the noise rows' pixels, so its encoder cost is theirs.
     Flit(Filter),
+    /// Uniform bytes from a 2-symbol alphabet (the encoder's pixel stress: the match-rich end of the uniform family).
+    Alpha2,
+    /// Uniform bytes from a 3-symbol alphabet.
+    Alpha3,
+    /// Uniform bytes from a 6-symbol alphabet.
+    Alpha6,
+    /// Uniform bytes from an 8-symbol alphabet.
+    Alpha8,
+    /// A random 3-byte pattern repeated, with one random byte replaced in every 64-byte block.
+    Period3,
+    /// A random 17-byte pattern repeated, with one random byte replaced in every 64-byte block.
+    Period17,
 }
 
 /// The PNG row filter of a literal-only row (PNG 9.2): one type on every row, or the five types cycling by row.
@@ -90,6 +102,12 @@ impl Content {
             Self::Flit(Filter::Average) => "flit-avg",
             Self::Flit(Filter::Paeth) => "flit-paeth",
             Self::Flit(Filter::Mix) => "flit-mix",
+            Self::Alpha2 => "alpha2",
+            Self::Alpha3 => "alpha3",
+            Self::Alpha6 => "alpha6",
+            Self::Alpha8 => "alpha8",
+            Self::Period3 => "period3",
+            Self::Period17 => "period17",
         }
     }
 }
@@ -102,6 +120,8 @@ const TEXT_SEED: u64 = 0x5DEE_CE66_D1CE_4E5B;
 const PATTERN_SEED: u64 = 0xC0FF_EE00_DEAD_BEEF;
 /// The seed of the uniform-symbol generators (`lit16`, `lit4`).
 const LIT_SEED: u64 = 0x1B87_3593_85EB_CA6B;
+/// The seed of the periodic patterns.
+const PERIOD_SEED: u64 = 0x27D4_EB2F_1656_67C5;
 /// The sixteen symbols of the text: lower-case letters, space, comma, full stop and line feed.
 const ALPHABET: [u8; 16] = *b"etaoinshrdlu ,.\n";
 
@@ -125,6 +145,12 @@ pub fn pixels(content: Content, width: u32, height: u32, layout: InputLayout) ->
         Content::Noise | Content::Flit(_) => noise(len, noise_seed),
         Content::Lit16 => symbols(len, 16, LIT_SEED),
         Content::Lit4 => symbols(len, 4, LIT_SEED),
+        Content::Alpha2 => symbols(len, 2, LIT_SEED),
+        Content::Alpha3 => symbols(len, 3, LIT_SEED),
+        Content::Alpha6 => symbols(len, 6, LIT_SEED),
+        Content::Alpha8 => symbols(len, 8, LIT_SEED),
+        Content::Period3 => periodic(len, 3, PERIOD_SEED),
+        Content::Period17 => periodic(len, 17, PERIOD_SEED),
         Content::Flat => vec![0x5A; len],
         Content::Gradient if layout.sub_byte() => packed_ramp(width, height, layout),
         Content::Gradient => gradient(width, height, layout),
@@ -186,6 +212,21 @@ fn packed_ramp(width: u32, height: u32, layout: InputLayout) -> Vec<u8> {
             }
         }
         out.extend_from_slice(&packed);
+    }
+    out
+}
+
+/// A random `period`-byte pattern repeated over `len` bytes, with one byte of every 64-byte block replaced by a random
+/// byte at a random offset within the block.
+fn periodic(len: usize, period: usize, seed: u64) -> Vec<u8> {
+    let mut state = seed;
+    let pattern: Vec<u8> = (0..period).map(|_| xorshift(&mut state) as u8).collect();
+    let mut out: Vec<u8> = (0..len).map(|i| pattern[i % period]).collect();
+    for block in 0..len / 64 {
+        let at = block * 64 + (xorshift(&mut state) % 64) as usize;
+        if let Some(byte) = out.get_mut(at) {
+            *byte = xorshift(&mut state) as u8;
+        }
     }
     out
 }

@@ -5,7 +5,9 @@
 
 use opencdr_policy::{BitDepth, Channels};
 
-use super::{Case, Content, DECODE_REFERENCE, InputLayout, channels_name, reference_writer};
+use super::{
+    Case, DECODE_REFERENCE, ENCODE_REFERENCE, InputLayout, channels_name, reference_writer,
+};
 
 /// The input layouts of the cross: the eight non-sub-byte layouts.
 const INPUTS: [InputLayout; 8] = [
@@ -48,9 +50,9 @@ pub fn rows() -> Vec<Case> {
                 depth.bits()
             );
             rows.push(
-                Case::new("cross", (128, 128), layout, Content::Noise)
+                Case::new("cross", (128, 128), layout, ENCODE_REFERENCE)
                     .out(channels, depth)
-                    .named(format!("{stem}-noise")),
+                    .named(format!("{stem}-{}", ENCODE_REFERENCE.name())),
             );
             rows.push(
                 Case::new("cross", (128, 128), layout, DECODE_REFERENCE)
