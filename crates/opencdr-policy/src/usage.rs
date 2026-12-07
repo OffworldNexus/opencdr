@@ -159,6 +159,22 @@ impl UsageError {
         self.key
     }
 
+    /// What is wrong, in one sentence: the key at fault (when there is one) and [`UsageReason::describe`].
+    /// The `error[usage]: ` prefix, the notes and the valid choices are the other parts of the text.
+    #[must_use]
+    pub fn what(&self) -> String {
+        match self.key {
+            Some(key) => format!("{key}: {}", self.reason.describe()),
+            None => self.reason.describe().to_owned(),
+        }
+    }
+
+    /// The detail that names the offending items, such as two alternatives' positions, when one was given.
+    #[must_use]
+    pub fn detail(&self) -> Option<&str> {
+        self.detail.as_deref()
+    }
+
     /// The developer's text, echoed when it was short printable ASCII.
     #[must_use]
     pub fn echoed(&self) -> Option<&str> {
@@ -180,26 +196,22 @@ impl UsageError {
 
 impl fmt::Display for UsageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("error[usage]: ")?;
-        if let Some(key) = self.key {
-            write!(f, "{key}: ")?;
-        }
-        f.write_str(self.reason.describe())?;
+        write!(f, "error[usage]: {}", self.what())?;
         let mut notes = Vec::new();
-        if let Some(echo) = &self.echoed {
+        if let Some(echo) = self.echoed() {
             notes.push(format!("got \"{echo}\""));
         }
-        if let Some(detail) = &self.detail {
-            notes.push(detail.clone());
+        if let Some(detail) = self.detail() {
+            notes.push(detail.to_owned());
         }
         if !notes.is_empty() {
             write!(f, " ({})", notes.join("; "))?;
         }
-        if let Some(hint) = self.hint {
+        if let Some(hint) = self.hint() {
             write!(f, "; did you mean {hint}?")?;
         }
-        if !self.valid.is_empty() {
-            write!(f, "; valid: {}", self.valid.join(", "))?;
+        if !self.valid().is_empty() {
+            write!(f, "; valid: {}", self.valid().join(", "))?;
         }
         Ok(())
     }
