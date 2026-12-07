@@ -599,3 +599,72 @@ fn dx_1_an_explicit_webp_output_is_refused_with_its_remedy_and_a_named_png_print
     }
     Ok(())
 }
+
+#[test]
+fn host_3_a_missing_input_file_is_exit_1_naming_its_change_and_writes_nothing() -> TestResult {
+    let input = fresh("host_3_missing_input.png")?;
+    let output = fresh("host_3_missing_input.out.png")?;
+    let (status, stdout, stderr) = opencdr(
+        &[
+            "disarm",
+            &text(&input),
+            "--kind",
+            "image",
+            "--output-format",
+            "png",
+            "-o",
+            &text(&output),
+        ],
+        b"",
+    )?;
+    if status != 1
+        || !stdout.is_empty()
+        || !stderr.starts_with("error[io]: cannot read the input file\n")
+        || !stderr.contains("change: pass an existing, readable file as INPUT")
+        || output.exists()
+        || stderr.contains(&text(&input))
+    {
+        return Err(format!("status {status}: {stderr}"));
+    }
+    // The twin: the same command over a file that exists disarms.
+    std::fs::write(&input, grey_png(8, 8)).map_err(|error| format!("cannot write: {error}"))?;
+    let (status, _, stderr) = opencdr(
+        &[
+            "disarm",
+            &text(&input),
+            "--kind",
+            "image",
+            "--output-format",
+            "png",
+            "-o",
+            &text(&output),
+        ],
+        b"",
+    )?;
+    if status != 0 || !output.exists() {
+        return Err(format!("the twin was status {status}: {stderr}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn host_3_a_missing_policy_file_is_exit_1_and_a_policy_that_is_not_text_stays_a_usage_error()
+-> TestResult {
+    let policy = fresh("host_3_missing_policy.toml")?;
+    let (status, stdout, stderr) =
+        opencdr(&["disarm", "--policy", &text(&policy)], &grey_png(8, 8))?;
+    if status != 1
+        || !stdout.is_empty()
+        || !stderr.starts_with("error[io]: cannot read the policy file\n")
+        || !stderr.contains("change: pass an existing, readable file to --policy FILE")
+    {
+        return Err(format!("status {status}: {stderr}"));
+    }
+    std::fs::write(&policy, [0xff_u8, 0xfe, 0x00])
+        .map_err(|error| format!("cannot write: {error}"))?;
+    let (status, _, stderr) = opencdr(&["disarm", "--policy", &text(&policy)], &grey_png(8, 8))?;
+    if status != 2 || !stderr.starts_with("error[usage]: the policy file is not UTF-8 text") {
+        return Err(format!("status {status}: {stderr}"));
+    }
+    Ok(())
+}

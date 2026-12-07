@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use super::{Verdict, VerifierVm};
 use crate::engine::build_engine;
+use crate::error::HostError;
 
 /// The attempt deadline the window tests run under: far longer than any step takes.
 const DEADLINE: Duration = Duration::from_secs(10);
@@ -60,6 +61,17 @@ fn wall_1_a_frame_written_where_the_window_says_is_accepted() -> Result<(), Stri
         return Err("the canonical Begin was refused at its window offset".to_owned());
     }
     Ok(())
+}
+
+/// A deadline that is already behind the clock is the deadline's own error, never a setup fault (#313).
+#[test]
+fn res_3_a_verifier_started_past_its_deadline_reports_the_deadline() -> Result<(), String> {
+    let (engine, module) = verifier_module()?;
+    match VerifierVm::instantiate(&engine, &module, &gray_params()?, Instant::now()) {
+        Err(HostError::DeadlinePassed) => Ok(()),
+        Err(other) => Err(format!("a past deadline was reported as: {other}")),
+        Ok(_) => Err("a verifier started past its deadline".to_owned()),
+    }
 }
 
 #[test]
